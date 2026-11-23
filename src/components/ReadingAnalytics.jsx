@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import { format, subDays } from 'date-fns';
 import { de } from 'date-fns/locale';
@@ -21,29 +21,77 @@ import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import TranslateIcon from '@mui/icons-material/Translate';
+import StarIcon from '@mui/icons-material/Star';
+import LocalOfferIcon from '@mui/icons-material/LocalOffer';
+import FlagIcon from '@mui/icons-material/Flag';
 import BookCover from './BookCover';
 import { LanguagePill } from './LanguageBadge';
 import {
   normalizeLanguages,
   getLanguageMeta,
   getSessionLanguage,
+  getBookEditions,
   isBilingual,
+  isBookFullyCompleted,
 } from '../utils/bookLanguages';
+import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
 
 const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
+const PillSwitch = ({ options, value, onChange }) => {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  return (
+    <Box
+      sx={{
+        display: 'inline-flex',
+        p: 0.4,
+        borderRadius: 9999,
+        bgcolor: 'background.surfaceVariant',
+        gap: 0.35,
+        flexWrap: 'wrap',
+      }}
+    >
+      {options.map(opt => {
+        const active = value === opt.value;
+        return (
+          <Box
+            key={opt.value}
+            onClick={() => onChange(opt.value)}
+            sx={{
+              px: 1.4,
+              py: 0.45,
+              borderRadius: 9999,
+              cursor: 'pointer',
+              userSelect: 'none',
+              fontSize: '0.76rem',
+              fontWeight: active ? 600 : 500,
+              bgcolor: active ? 'background.paper' : 'transparent',
+              color: active ? 'text.primary' : 'text.secondary',
+              boxShadow: active ? (isDark ? '0 1px 4px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.08)') : 'none',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            {opt.label}
+          </Box>
+        );
+      })}
+    </Box>
+  );
+};
+
 const ReadingAnalytics = () => {
-  const { readingSessions, books } = useTaskContext();
+  const { readingSessions, books, readingGoalBooksPerYear } = useTaskContext();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
 
-  const [filterType, setFilterType] = useState('all'); // 'all', 'book', 'author', 'language'
+  const [filterType, setFilterType] = useState('all'); // 'all', 'book', 'author', 'language', 'category', 'tag'
   const [filterValue, setFilterValue] = useState('');
   const [trendView, setTrendView] = useState('months');
   const [trendMetric, setTrendMetric] = useState('speed');
   const [expandedChart, setExpandedChart] = useState(null); // null | 'speed' | 'pages' | 'readingTime' | 'weekday'
 
-  // Available languages across books & sessions
+  // Available languages, genres & tags across books & sessions
   const availableLanguages = useMemo(() => {
     const set = new Set();
     books.forEach((b) => normalizeLanguages(b).forEach((c) => set.add(c)));
@@ -53,18 +101,38 @@ const ReadingAnalytics = () => {
     return normalizeLanguages(Array.from(set));
   }, [books, readingSessions]);
 
-  // Language comparison summary across all sessions & books
+  const availableCategories = useMemo(() => {
+    const set = new Set();
+    books.forEach((b) => normalizeCategories(b).forEach((c) => set.add(c)));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [books]);
+
+  const availableTags = useMemo(() => {
+    const set = new Set();
+    books.forEach((b) => normalizeTags(b).forEach((t) => set.add(t)));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [books]);
+
+  // Language comparison summary across all sessions & books (including independent per-language ratings)
   const languageSummary = useMemo(() => {
     const map = {};
     const bookCounts = {};
+    const ratingStats = {};
     let bilingualBooksCount = 0;
 
     books.forEach((b) => {
       const langs = normalizeLanguages(b);
       if (isBilingual(langs)) bilingualBooksCount++;
-      langs.forEach((c) => {
+      const eds = getBookEditions(b);
+      eds.forEach((ed) => {
+        const c = ed.code;
         bookCounts[c] = (bookCounts[c] || 0) + 1;
         if (!map[c]) map[c] = { code: c, pages: 0, seconds: 0, sessions: 0 };
+        if (ed.rating) {
+          if (!ratingStats[c]) ratingStats[c] = { sum: 0, count: 0 };
+          ratingStats[c].sum += ed.rating;
+          ratingStats[c].count += 1;
+        }
       });
     });
 
@@ -82,16 +150,91 @@ const ReadingAnalytics = () => {
     const items = normalizeLanguages(Object.keys(map)).map((code) => {
       const entry = map[code];
       const meta = getLanguageMeta(code);
+      const rs = ratingStats[code];
       return {
         ...entry,
         ...meta,
         bookCount: bookCounts[code] || 0,
         speed: entry.seconds > 0 ? Math.round(entry.pages / (entry.seconds / 3600)) : 0,
+        avgRating: rs && rs.count > 0 ? (rs.sum / rs.count).toFixed(1) : null,
+        ratingCount: rs ? rs.count : 0,
       };
     });
 
     return { items, bilingualBooksCount };
   }, [books, readingSessions]);
+
+  // Genre & thematic tag breakdown
+  const genreTagSummary = useMemo(() => {
+    const catMap = {};
+    const tagMap = {};
+
+    books.forEach((b) => {
+      const cats = normalizeCategories(b);
+      const tags = normalizeTags(b);
+      const eds = getBookEditions(b);
+      const ratings = eds.length > 0
+        ? eds.map((e) => e.rating).filter(Boolean)
+        : (b.rating ? [b.rating] : []);
+      const bookAvgRating = ratings.length > 0
+        ? ratings.reduce((acc, r) => acc + r, 0) / ratings.length
+        : null;
+
+      cats.forEach((cat) => {
+        if (!catMap[cat]) catMap[cat] = { name: cat, count: 0, ratingSum: 0, ratingCount: 0 };
+        catMap[cat].count += 1;
+        if (bookAvgRating !== null) {
+          catMap[cat].ratingSum += bookAvgRating;
+          catMap[cat].ratingCount += 1;
+        }
+      });
+
+      tags.forEach((tag) => {
+        if (!tagMap[tag]) tagMap[tag] = { name: tag, count: 0 };
+        tagMap[tag].count += 1;
+      });
+    });
+
+    const topGenres = Object.values(catMap)
+      .map((g) => ({
+        ...g,
+        avgRating: g.ratingCount > 0 ? (g.ratingSum / g.ratingCount).toFixed(1) : null,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .slice(0, 6);
+
+    const topTags = Object.values(tagMap)
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .slice(0, 12);
+
+    return { topGenres, topTags };
+  }, [books]);
+
+  // Optional annual reading goal progress
+  const annualGoalStats = useMemo(() => {
+    if (!readingGoalBooksPerYear || readingGoalBooksPerYear <= 0) return null;
+    const currentYear = String(new Date().getFullYear());
+    let completedThisYear = 0;
+
+    books.forEach((b) => {
+      if (!isBookFullyCompleted(b)) return;
+      const bSessions = readingSessions.filter((s) => s.bookId === b.id);
+      if (bSessions.length > 0) {
+        const hasSessionThisYear = bSessions.some((s) => String(s.date || '').startsWith(currentYear));
+        if (hasSessionThisYear) completedThisYear += 1;
+      } else if (String(b.createdAt || '').startsWith(currentYear)) {
+        completedThisYear += 1;
+      }
+    });
+
+    const pct = Math.min(100, Math.round((completedThisYear / readingGoalBooksPerYear) * 100));
+    return {
+      year: currentYear,
+      completed: completedThisYear,
+      target: readingGoalBooksPerYear,
+      pct,
+    };
+  }, [books, readingSessions, readingGoalBooksPerYear]);
 
   const {
     totalPages,
@@ -127,6 +270,12 @@ const ReadingAnalytics = () => {
         if (sLang) return sLang === filterValue;
         return normalizeLanguages(book).includes(filterValue);
       });
+    } else if (filterType === 'category' && filterValue) {
+      const catBooks = new Set(books.filter((b) => normalizeCategories(b).includes(filterValue)).map((b) => b.id));
+      filteredSessions = readingSessions.filter((s) => s.bookId && catBooks.has(s.bookId));
+    } else if (filterType === 'tag' && filterValue) {
+      const tagBooks = new Set(books.filter((b) => normalizeTags(b).includes(filterValue)).map((b) => b.id));
+      filteredSessions = readingSessions.filter((s) => s.bookId && tagBooks.has(s.bookId));
     }
 
     const validSessions = filteredSessions
@@ -520,43 +669,6 @@ const ReadingAnalytics = () => {
     return alpha(theme.palette.success.main, opacities[intensity]);
   };
 
-  const PillSwitch = ({ options, value, onChange }) => (
-    <Box
-      sx={{
-        display: 'inline-flex',
-        p: 0.4,
-        borderRadius: 9999,
-        bgcolor: 'background.surfaceVariant',
-        gap: 0.35,
-      }}
-    >
-      {options.map(opt => {
-        const active = value === opt.value;
-        return (
-          <Box
-            key={opt.value}
-            onClick={() => onChange(opt.value)}
-            sx={{
-              px: 1.4,
-              py: 0.45,
-              borderRadius: 9999,
-              cursor: 'pointer',
-              userSelect: 'none',
-              fontSize: '0.76rem',
-              fontWeight: active ? 600 : 500,
-              bgcolor: active ? 'background.paper' : 'transparent',
-              color: active ? 'text.primary' : 'text.secondary',
-              boxShadow: active ? (isDark ? '0 1px 4px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.08)') : 'none',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {opt.label}
-          </Box>
-        );
-      })}
-    </Box>
-  );
-
   const maxTopBookPages = topBooks.length > 0 ? Math.max(...topBooks.map(b => b.pages), 1) : 1;
 
   return (
@@ -570,6 +682,10 @@ const ReadingAnalytics = () => {
               handleFilterTypeChange(nextType);
               if (nextType === 'language' && availableLanguages.length > 0) {
                 setFilterValue(availableLanguages[0]);
+              } else if (nextType === 'category' && availableCategories.length > 0) {
+                setFilterValue(availableCategories[0]);
+              } else if (nextType === 'tag' && availableTags.length > 0) {
+                setFilterValue(availableTags[0]);
               }
             }}
             options={[
@@ -577,6 +693,8 @@ const ReadingAnalytics = () => {
               { value: 'book', label: 'Buch' },
               { value: 'author', label: 'Autor' },
               ...(availableLanguages.length > 0 ? [{ value: 'language', label: 'Sprache' }] : []),
+              ...(availableCategories.length > 0 ? [{ value: 'category', label: 'Genre' }] : []),
+              ...(availableTags.length > 0 ? [{ value: 'tag', label: 'Tag' }] : []),
             ]}
           />
 
@@ -664,7 +782,94 @@ const ReadingAnalytics = () => {
             })}
           </Box>
         )}
+
+        {filterType === 'category' && (
+          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+            {availableCategories.map((cat) => {
+              const active = filterValue === cat;
+              return (
+                <Box
+                  key={cat}
+                  onClick={() => setFilterValue(cat)}
+                  sx={{
+                    px: 1.4,
+                    py: 0.5,
+                    borderRadius: 9999,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    fontSize: '0.78rem',
+                    fontWeight: active ? 700 : 500,
+                    bgcolor: active
+                      ? alpha(theme.palette.primary.main, isDark ? 0.22 : 0.14)
+                      : 'background.surfaceVariant',
+                    color: active ? 'primary.main' : 'text.secondary',
+                    border: '1.5px solid',
+                    borderColor: active ? 'primary.main' : 'transparent',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {cat}
+                </Box>
+              );
+            })}
+          </Box>
+        )}
+
+        {filterType === 'tag' && (
+          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+            {availableTags.map((tag) => {
+              const active = filterValue === tag;
+              return (
+                <Box
+                  key={tag}
+                  onClick={() => setFilterValue(tag)}
+                  sx={{
+                    px: 1.4,
+                    py: 0.5,
+                    borderRadius: 9999,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    fontSize: '0.78rem',
+                    fontWeight: active ? 700 : 500,
+                    bgcolor: active
+                      ? alpha(theme.palette.secondary.main, isDark ? 0.22 : 0.14)
+                      : 'background.surfaceVariant',
+                    color: active ? 'secondary.main' : 'text.secondary',
+                    border: '1.5px solid',
+                    borderColor: active ? 'secondary.main' : 'transparent',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  #{tag}
+                </Box>
+              );
+            })}
+          </Box>
+        )}
       </Card>
+
+      {/* Optional Annual Reading Goal Progress Card */}
+      {annualGoalStats && filterType === 'all' && (
+        <Card sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderRadius: '22px' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.85 }}>
+              <FlagIcon sx={{ fontSize: 18, color: annualGoalStats.pct >= 100 ? 'success.main' : 'primary.main' }} />
+              <Typography variant="subtitle2" fontWeight={700}>
+                Jahresziel {annualGoalStats.year}
+              </Typography>
+            </Box>
+            <Typography variant="body2" fontWeight={700} color={annualGoalStats.pct >= 100 ? 'success.main' : 'primary.main'} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+              {annualGoalStats.completed} / {annualGoalStats.target} Bücher · {annualGoalStats.pct}%
+            </Typography>
+          </Box>
+          <LinearProgress
+            variant="determinate"
+            value={annualGoalStats.pct}
+            color={annualGoalStats.pct >= 100 ? 'success' : 'primary'}
+            sx={{ height: 7, borderRadius: 9999 }}
+          />
+        </Card>
+      )}
 
       {/* Core 2x2 KPI Grid */}
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.75 }}>
@@ -880,14 +1085,35 @@ const ReadingAnalytics = () => {
               const maxLangPages = Math.max(...languageSummary.items.map((i) => i.pages), 1);
               return languageSummary.items.map((item) => (
                 <Box key={item.code} sx={{ display: 'flex', flexDirection: 'column', gap: 0.55 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography variant="body2" fontWeight={600} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.6 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                    <Typography variant="body2" fontWeight={600} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
                       <span>{item.flag}</span>
                       <span>{item.label}</span>
                       {item.bookCount > 0 && (
                         <Typography component="span" variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
                           ({item.bookCount} {item.bookCount === 1 ? 'Buch' : 'Bücher'})
                         </Typography>
+                      )}
+                      {item.avgRating && (
+                        <Box
+                          component="span"
+                          sx={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 0.2,
+                            px: 0.75,
+                            py: 0.1,
+                            borderRadius: 9999,
+                            bgcolor: alpha(theme.palette.warning.main, isDark ? 0.2 : 0.14),
+                            color: isDark ? '#FDD663' : '#C25E00',
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          <StarIcon sx={{ fontSize: 11 }} />
+                          Ø {item.avgRating}
+                        </Box>
                       )}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -913,6 +1139,104 @@ const ReadingAnalytics = () => {
               ));
             })()}
           </Box>
+        </Card>
+      )}
+
+      {/* Genres & Thematic Tags Breakdown Card */}
+      {filterType === 'all' && (genreTagSummary.topGenres.length > 0 || genreTagSummary.topTags.length > 0) && (
+        <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '22px' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.85, mb: 1.75 }}>
+            <LocalOfferIcon sx={{ fontSize: 18, color: 'secondary.main' }} />
+            <Typography variant="subtitle2" fontWeight={700}>
+              Genres &amp; Themen-Tags
+            </Typography>
+          </Box>
+
+          {genreTagSummary.topGenres.length > 0 && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, mb: genreTagSummary.topTags.length > 0 ? 2 : 0 }}>
+              {(() => {
+                const maxGenreCount = Math.max(...genreTagSummary.topGenres.map((g) => g.count), 1);
+                return genreTagSummary.topGenres.map((genre) => (
+                  <Box
+                    key={genre.name}
+                    onClick={() => {
+                      setFilterType('category');
+                      setFilterValue(genre.name);
+                    }}
+                    sx={{ display: 'flex', flexDirection: 'column', gap: 0.45, cursor: 'pointer' }}
+                  >
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.84rem' }}>
+                        {genre.name}
+                      </Typography>
+                      <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                        {genre.avgRating && (
+                          <Box
+                            sx={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 0.2,
+                              color: isDark ? '#FDD663' : '#C25E00',
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            <StarIcon sx={{ fontSize: 12 }} />
+                            {genre.avgRating}
+                          </Box>
+                        )}
+                        <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {genre.count} {genre.count === 1 ? 'Buch' : 'Bücher'}
+                        </Typography>
+                      </Box>
+                    </Box>
+                    <LinearProgress
+                      variant="determinate"
+                      value={Math.max(8, Math.round((genre.count / maxGenreCount) * 100))}
+                      color="secondary"
+                      sx={{ height: 5, borderRadius: 9999 }}
+                    />
+                  </Box>
+                ));
+              })()}
+            </Box>
+          )}
+
+          {genreTagSummary.topTags.length > 0 && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+              {genreTagSummary.topTags.map((tag) => (
+                <Box
+                  key={tag.name}
+                  onClick={() => {
+                    setFilterType('tag');
+                    setFilterValue(tag.name);
+                  }}
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 0.45,
+                    px: 1.25,
+                    py: 0.4,
+                    borderRadius: 9999,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    bgcolor: alpha(theme.palette.secondary.main, isDark ? 0.16 : 0.1),
+                    color: 'secondary.main',
+                    fontSize: '0.74rem',
+                    fontWeight: 600,
+                    transition: 'opacity 0.15s ease',
+                    '&:hover': { opacity: 0.85 },
+                  }}
+                >
+                  <span>#{tag.name}</span>
+                  <Typography component="span" variant="caption" sx={{ opacity: 0.75, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                    {tag.count}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          )}
         </Card>
       )}
 

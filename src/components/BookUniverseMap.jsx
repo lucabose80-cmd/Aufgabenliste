@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import {
   Box, Card, Typography, Collapse, LinearProgress, Dialog, DialogContent,
-  IconButton, TextField, Button, Menu, MenuItem, Autocomplete, Divider
+  IconButton, TextField, Button, Menu, MenuItem, Autocomplete, Divider, InputAdornment
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import PublicIcon from '@mui/icons-material/Public';
@@ -18,6 +18,8 @@ import ImageSearchIcon from '@mui/icons-material/ImageSearch';
 import FlipToFrontIcon from '@mui/icons-material/FlipToFront';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import TuneIcon from '@mui/icons-material/Tune';
+import SearchIcon from '@mui/icons-material/Search';
+import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import { ReactFlow, Handle, Position, Background, Controls } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import BookCover from './BookCover';
@@ -34,8 +36,8 @@ import { PRESET_BOOK_CATEGORIES, normalizeCategories, PRESET_BOOK_TAGS, normaliz
 
 /**
  * Builds visual edition descriptors for a single book or a grouped stack of separate books.
- * Respects user-selected `frontLanguage` if set; otherwise orders active (uncompleted)
- * editions in FRONT, then DE first.
+ * Respects user-selected `frontLanguage` if set; otherwise orders active (uncompleted, non-planned)
+ * editions in FRONT, then planned, then completed, and DE first.
  */
 const buildVisualEditionsForGroup = (groupBooks) => {
   const entries = [];
@@ -50,6 +52,7 @@ const buildVisualEditionsForGroup = (groupBooks) => {
           langCode: ed.code,
           coverUrl: ed.coverUrl || book.coverUrl || null,
           completed: !!ed.completed,
+          planned: !ed.completed && !!ed.planned,
           rating: ed.rating ?? null,
           notes: ed.notes || '',
           totalPages: ed.totalPages || book.totalPages || null,
@@ -64,6 +67,7 @@ const buildVisualEditionsForGroup = (groupBooks) => {
         langCode: null,
         coverUrl: book.coverUrl || null,
         completed: !!book.completed,
+        planned: !book.completed && !!book.planned,
         rating: book.rating ?? null,
         notes: book.notes || '',
         totalPages: book.totalPages || null,
@@ -80,7 +84,8 @@ const buildVisualEditionsForGroup = (groupBooks) => {
       const bFront = b.langCode === preferredFront;
       if (aFront !== bFront) return aFront ? -1 : 1;
     }
-    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+    const rank = (e) => (e.completed ? 2 : (e.planned ? 1 : 0));
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
     if (a.langCode === 'de' && b.langCode !== 'de') return -1;
     if (b.langCode === 'de' && a.langCode !== 'de') return 1;
     return 0;
@@ -105,6 +110,10 @@ const buildShelfItems = (bookList, allowEditionStacking = false) => {
     const fullyCompleted = totalEditions > 0
       ? doneEditions === totalEditions
       : groupBooks.every((b) => isBookFullyCompleted(b));
+    const isPlannedItem = !fullyCompleted
+      && visualEditions.length > 0
+      && visualEditions.every((e) => e.completed || e.planned)
+      && visualEditions.some((e) => e.planned);
     // Show the front edition's rating on the front cover (or fallback if single-book legacy)
     const frontRating = visualEditions[0]?.rating ?? (visualEditions.length === 1 ? (primaryBook.rating || null) : null);
     const num = primaryBook.seriesNumber ? parseInt(primaryBook.seriesNumber, 10) : null;
@@ -119,6 +128,7 @@ const buildShelfItems = (bookList, allowEditionStacking = false) => {
       tags: combinedTags,
       bilingual: isBilingual(combinedLangs) || visualEditions.length >= 2,
       completed: fullyCompleted,
+      planned: isPlannedItem,
       doneEditions,
       totalEditions,
       partiallyCompleted: doneEditions > 0 && doneEditions < totalEditions,
@@ -461,7 +471,7 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
             height={isStacked ? 138 : 142}
             borderRadius="12px"
             sx={{
-              opacity: item.completed ? 0.85 : 1,
+              opacity: item.planned ? 0.72 : (item.completed ? 0.85 : 1),
               ...(isStacked ? {
                 border: '1.5px solid',
                 borderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.85)',
@@ -495,7 +505,7 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
             </Box>
           )}
 
-          {/* Completion status in top-right: full green check ONLY when all languages done; partial pill otherwise */}
+          {/* Completion / SUB status in top-right */}
           {item.completed ? (
             <Box
               sx={{
@@ -535,6 +545,28 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
               }}
             >
               {item.doneEditions}/{item.totalEditions} ✓
+            </Box>
+          ) : item.planned ? (
+            <Box
+              sx={{
+                position: 'absolute',
+                top: 6,
+                right: 6,
+                px: 0.65,
+                py: 0.12,
+                borderRadius: 9999,
+                bgcolor: 'rgba(19, 19, 20, 0.84)',
+                backdropFilter: 'blur(6px)',
+                color: '#D7AEFB',
+                border: '1px solid rgba(215, 174, 251, 0.45)',
+                fontSize: '0.58rem',
+                fontWeight: 700,
+                letterSpacing: '0.03em',
+                lineHeight: 1.25,
+                boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
+              }}
+            >
+              SUB
             </Box>
           ) : null}
 
@@ -595,13 +627,15 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
 const BookUniverseMap = () => {
   const {
     books, readingSessions, updateBookReview, updateBookLanguages,
-    updateBookEdition, updateBook, updateBookCategories, updateBookTags, updateBookFrontLanguage
+    updateBookEdition, updateBookPlanned, updateBook, updateBookCategories, updateBookTags, updateBookFrontLanguage
   } = useTaskContext();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
 
   const [viewMode, setViewMode] = useState('explorer'); // 'explorer' | '2d'
   const [selectedFilter, setSelectedFilter] = useState('all'); // 'all' | 'uni:<name>' | 'series' | 'standalone'
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState('all'); // 'all' | 'bilingual' | 'de' | 'en' | ...
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | '<categoryName>'
   const [tagFilter, setTagFilter] = useState('all'); // 'all' | '<tagName>'
@@ -680,6 +714,7 @@ const BookUniverseMap = () => {
   }, [books]);
 
   const hierarchy = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     const data = {
       universes: {},
       standaloneSeries: {},
@@ -715,12 +750,24 @@ const BookUniverseMap = () => {
       }
     });
 
-    // Apply languageFilter, categoryFilter, and tagFilter cleanly
+    // Apply searchQuery, languageFilter, categoryFilter, and tagFilter cleanly
     const matchesFilters = (item) => {
       if (languageFilter === 'bilingual' && !item.bilingual) return false;
       if (languageFilter !== 'all' && languageFilter !== 'bilingual' && !item.languages.includes(languageFilter)) return false;
       if (categoryFilter !== 'all' && !item.categories.includes(categoryFilter)) return false;
       if (tagFilter !== 'all' && !item.tags.includes(tagFilter)) return false;
+      if (q) {
+        const b = item.primaryBook;
+        const haystack = [
+          b.name,
+          b.author,
+          b.series,
+          b.universe,
+          ...item.categories,
+          ...item.tags,
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
       return true;
     };
 
@@ -748,7 +795,7 @@ const BookUniverseMap = () => {
     });
 
     return filtered;
-  }, [books, languageFilter, categoryFilter, tagFilter]);
+  }, [books, languageFilter, categoryFilter, tagFilter, searchQuery]);
 
   const universeNames = useMemo(() => Object.keys(hierarchy.universes).sort((a, b) => a.localeCompare(b)), [hierarchy]);
   const standaloneSeriesNames = useMemo(() => Object.keys(hierarchy.standaloneSeries).sort((a, b) => a.localeCompare(b)), [hierarchy]);
@@ -943,8 +990,32 @@ const BookUniverseMap = () => {
           })}
         </Box>
 
-        {/* Compact Right Controls: Subtle Genre & Tag Filter + Shelf/2D Switch */}
+        {/* Compact Right Controls: Search + Subtle Genre & Tag Filter + Shelf/2D Switch */}
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+          <IconButton
+            size="small"
+            title="Map durchsuchen"
+            onClick={() => {
+              if (searchOpen) {
+                setSearchOpen(false);
+                setSearchQuery('');
+              } else {
+                setSearchOpen(true);
+              }
+            }}
+            sx={{
+              width: 34,
+              height: 34,
+              bgcolor: (searchOpen || searchQuery.trim())
+                ? alpha(theme.palette.primary.main, isDark ? 0.22 : 0.14)
+                : 'background.paper',
+              border: '1px solid',
+              borderColor: (searchOpen || searchQuery.trim()) ? 'primary.main' : 'divider',
+              color: (searchOpen || searchQuery.trim()) ? 'primary.main' : 'text.secondary',
+            }}
+          >
+            <SearchIcon sx={{ fontSize: 16 }} />
+          </IconButton>
           {(availableCategories.length > 0 || availableTags.length > 0) && (
             <>
               <IconButton
@@ -1093,6 +1164,35 @@ const BookUniverseMap = () => {
         </Box>
       </Box>
 
+      <Collapse in={searchOpen} timeout={180}>
+        <TextField
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setSelectedFilter('all');
+          }}
+          placeholder="Map durchsuchen (Titel, Autor, Reihe, Universum, Genre, Tag)..."
+          size="small"
+          fullWidth
+          autoFocus={searchOpen}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+              </InputAdornment>
+            ),
+            endAdornment: searchQuery ? (
+              <InputAdornment position="end">
+                <IconButton size="small" onClick={() => setSearchQuery('')} edge="end">
+                  <CloseIcon sx={{ fontSize: 16 }} />
+                </IconButton>
+              </InputAdornment>
+            ) : null,
+            sx: { borderRadius: '14px', bgcolor: 'background.paper' },
+          }}
+        />
+      </Collapse>
+
       {/* Compact Language Filter Row (shown once at least one book has a language) */}
       {(availableLanguages.length > 0 || categoryFilter !== 'all' || tagFilter !== 'all') && (
         <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', py: 0.15, alignItems: 'center' }}>
@@ -1187,12 +1287,13 @@ const BookUniverseMap = () => {
             Keine Bücher für diesen Filter
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Setze den Sprach-, Kategorie- oder Tag-Filter zurück, um alle Bücher wieder zu sehen.
+            Setze Suche, Sprach-, Kategorie- oder Tag-Filter zurück, um alle Bücher wieder zu sehen.
           </Typography>
           <Button
             size="small"
             variant="outlined"
             onClick={() => {
+              setSearchQuery('');
               setLanguageFilter('all');
               setCategoryFilter('all');
               setTagFilter('all');
@@ -1512,57 +1613,90 @@ const BookUniverseMap = () => {
                   )}
 
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.65, mt: 1.25 }}>
-                    {/* Interactive completion toggle for the currently viewed edition */}
-                    <Box
-                      onClick={() => {
+                    {/* Interactive 3-state status toggle (Aktiv -> SUB -> Gelesen) for the currently viewed edition */}
+                    {(() => {
+                      const status = activeVisualEdition.completed
+                        ? 'completed'
+                        : (activeVisualEdition.planned ? 'planned' : 'active');
+                      const shortPrefix = activeVisualEdition.meta ? `${activeVisualEdition.meta.short} ` : '';
+                      const label = status === 'completed'
+                        ? `${shortPrefix}Gelesen`
+                        : status === 'planned'
+                          ? `${shortPrefix}SUB`
+                          : `${shortPrefix}Aktiv`;
+                      const paletteColor = status === 'completed'
+                        ? theme.palette.success.main
+                        : status === 'planned'
+                          ? theme.palette.secondary.main
+                          : theme.palette.primary.main;
+
+                      const handleCycleStatus = () => {
+                        const nextCompleted = status === 'planned';
+                        const nextPlanned = status === 'active';
                         if (activeVisualEdition.langCode) {
                           updateBookEdition(selectedBook.id, activeVisualEdition.langCode, {
-                            completed: !activeVisualEdition.completed,
+                            completed: nextCompleted,
+                            planned: nextPlanned,
                           });
+                        } else if (nextPlanned) {
+                          updateBookPlanned(selectedBook.id, true);
                         } else {
                           updateBook(
                             selectedBook.id,
                             selectedBook.name,
                             selectedBook.author,
                             selectedBook.series,
-                            !selectedBook.completed,
+                            nextCompleted,
                             selectedBook.wordsPerPage,
                             selectedBook.seriesNumber,
                             selectedBook.universe,
-                            selectedBook.totalPages
+                            selectedBook.totalPages,
+                            undefined,
+                            undefined,
+                            undefined,
+                            undefined,
+                            undefined,
+                            undefined,
+                            undefined,
+                            false
                           );
                         }
-                      }}
-                      sx={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 0.4,
-                        px: 1,
-                        py: 0.25,
-                        borderRadius: 9999,
-                        cursor: 'pointer',
-                        userSelect: 'none',
-                        bgcolor: activeVisualEdition.completed
-                          ? alpha(theme.palette.success.main, isDark ? 0.2 : 0.14)
-                          : alpha(theme.palette.primary.main, isDark ? 0.2 : 0.14),
-                        color: activeVisualEdition.completed ? 'success.main' : 'primary.main',
-                        border: '1px solid',
-                        borderColor: activeVisualEdition.completed
-                          ? alpha(theme.palette.success.main, 0.4)
-                          : alpha(theme.palette.primary.main, 0.35),
-                        fontSize: '0.7rem',
-                        fontWeight: 700,
-                        transition: 'transform 0.12s ease',
-                        '&:active': { transform: 'scale(0.96)' },
-                      }}
-                    >
-                      {activeVisualEdition.completed
-                        ? <CheckCircleIcon sx={{ fontSize: 13 }} />
-                        : <CheckCircleOutlinedIcon sx={{ fontSize: 13 }} />}
-                      {activeVisualEdition.completed
-                        ? (activeVisualEdition.meta ? `${activeVisualEdition.meta.short} Gelesen` : 'Gelesen')
-                        : (activeVisualEdition.meta ? `${activeVisualEdition.meta.short} Aktiv` : 'Aktiv')}
-                    </Box>
+                      };
+
+                      return (
+                        <Box
+                          title="Status wechseln: Aktiv → SUB → Gelesen"
+                          onClick={handleCycleStatus}
+                          sx={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 0.4,
+                            px: 1,
+                            py: 0.25,
+                            borderRadius: 9999,
+                            cursor: 'pointer',
+                            userSelect: 'none',
+                            bgcolor: alpha(paletteColor, isDark ? 0.2 : 0.14),
+                            color: status === 'completed' ? 'success.main' : status === 'planned' ? 'secondary.main' : 'primary.main',
+                            border: '1px solid',
+                            borderColor: alpha(paletteColor, 0.38),
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            transition: 'transform 0.12s ease',
+                            '&:active': { transform: 'scale(0.96)' },
+                          }}
+                        >
+                          {status === 'completed' ? (
+                            <CheckCircleIcon sx={{ fontSize: 13 }} />
+                          ) : status === 'planned' ? (
+                            <BookmarkBorderIcon sx={{ fontSize: 13 }} />
+                          ) : (
+                            <CheckCircleOutlinedIcon sx={{ fontSize: 13 }} />
+                          )}
+                          {label}
+                        </Box>
+                      );
+                    })()}
                     {selectedBook.series && (
                       <Box
                         sx={{

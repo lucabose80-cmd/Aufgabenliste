@@ -1,15 +1,13 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import { format } from 'date-fns';
 import {
   Box, Card, Typography, TextField, Button, IconButton,
   Select, MenuItem, Dialog, DialogTitle, DialogContent, DialogActions,
-  LinearProgress
+  LinearProgress, CircularProgress
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
-import ReadingAnalytics from './ReadingAnalytics';
 import BookManager from './BookManager';
-import BookUniverseMap from './BookUniverseMap';
 import BookCover from './BookCover';
 import { LanguagePill } from './LanguageBadge';
 import {
@@ -22,6 +20,7 @@ import {
   getPrimaryActiveLanguage,
   getBookCoverForLanguage,
   isBookFullyCompleted,
+  isBookPlanned,
 } from '../utils/bookLanguages';
 import TimerIcon from '@mui/icons-material/Timer';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
@@ -40,6 +39,9 @@ import SpeedIcon from '@mui/icons-material/Speed';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import { syncNativeTimer, syncNativeBooks, requestNativeNotificationPermission } from '../utils/nativeBridge';
 
+const ReadingAnalytics = lazy(() => import('./ReadingAnalytics'));
+const BookUniverseMap = lazy(() => import('./BookUniverseMap'));
+
 const SUB_TABS = [
   { id: 0, label: 'Timer', icon: TimerIcon },
   { id: 1, label: 'Bücher', icon: MenuBookIcon },
@@ -52,7 +54,8 @@ const ReadingSpeed = () => {
     readingSessions, saveReadingSession, deleteReadingSession, updateReadingSession,
     timerRunning, setTimerRunning, timerSeconds, setTimerSeconds,
     books, pendingWidgetFinish, clearPendingWidgetFinish,
-    widgetSelectedBookId, setWidgetSelectedBookId
+    widgetSelectedBookId, setWidgetSelectedBookId,
+    readingGoalMinutesPerDay, getTodayDateString
   } = useTaskContext();
 
   const theme = useTheme();
@@ -178,7 +181,7 @@ const ReadingSpeed = () => {
       if (eds.length >= 2) {
         eds.forEach((ed) => {
           const isCurrent = b.id === selectedBookId && ed.code === effectiveSelectedLang;
-          if (!ed.completed || isCurrent) {
+          if ((!ed.completed && !ed.planned) || isCurrent) {
             opts.push({
               key: `${b.id}::${ed.code}`,
               bookId: b.id,
@@ -189,7 +192,7 @@ const ReadingSpeed = () => {
         });
       } else {
         const isCurrent = b.id === selectedBookId;
-        if (!isBookFullyCompleted(b) || isCurrent) {
+        if ((!isBookFullyCompleted(b) && !isBookPlanned(b)) || isCurrent) {
           const ed = eds[0] || null;
           opts.push({
             key: b.id,
@@ -202,6 +205,32 @@ const ReadingSpeed = () => {
     });
     return opts;
   }, [books, selectedBookId, effectiveSelectedLang]);
+
+  const todayReadMinutes = useMemo(() => {
+    if (!readingGoalMinutesPerDay) return 0;
+    const todayStr = getTodayDateString ? getTodayDateString() : format(new Date(), 'yyyy-MM-dd');
+    const savedSec = readingSessions
+      .filter((s) => s.date && String(s.date).slice(0, 10) === todayStr)
+      .reduce((acc, s) => acc + (s.timeSpent || 0), 0);
+    return Math.round((savedSec + (timerRunning ? timerSeconds : 0)) / 60);
+  }, [readingSessions, readingGoalMinutesPerDay, getTodayDateString, timerRunning, timerSeconds]);
+
+  const handleQuickStartReading = (bookId, langCode = null) => {
+    if (!bookId) return;
+    const resolvedLang = langCode || resolveDefaultBookLang(bookId);
+    setSelectedBookId(bookId);
+    setWidgetSelectedBookId(bookId);
+    syncNativeBooks(books, bookId);
+    setSessionLanguage(resolvedLang || '');
+    const lastPage = getBookLastPage(bookId, resolvedLang);
+    setEndedOnPage(lastPage > 0 ? lastPage.toString() : '');
+    setActiveTab(0);
+    if (!timerRunning) {
+      requestNativeNotificationPermission();
+      setTimerRunning(true);
+      syncNativeTimer(true, timerSeconds, bookId);
+    }
+  };
 
   const selectedTimerKey = useMemo(() => {
     if (!selectedBookId || !selectedBook) return '';
@@ -754,6 +783,34 @@ const ReadingSpeed = () => {
                   Session manuell nachtragen
                 </Button>
               )}
+
+              {readingGoalMinutesPerDay > 0 && (
+                <Box sx={{ width: '100%', maxWidth: 320, mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.6 }}>
+                    <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ fontSize: '0.72rem' }}>
+                      Tagesziel
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      fontWeight={700}
+                      sx={{
+                        fontSize: '0.72rem',
+                        fontVariantNumeric: 'tabular-nums',
+                        color: todayReadMinutes >= readingGoalMinutesPerDay ? 'success.main' : 'text.primary',
+                      }}
+                    >
+                      {todayReadMinutes} / {readingGoalMinutesPerDay} Min
+                      {todayReadMinutes >= readingGoalMinutesPerDay ? ' ✓' : ''}
+                    </Typography>
+                  </Box>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.min(100, Math.round((todayReadMinutes / readingGoalMinutesPerDay) * 100))}
+                    color={todayReadMinutes >= readingGoalMinutesPerDay ? 'success' : 'primary'}
+                    sx={{ height: 5, borderRadius: 9999 }}
+                  />
+                </Box>
+              )}
             </Box>
           </Card>
 
@@ -918,11 +975,15 @@ const ReadingSpeed = () => {
           )}
         </>
       ) : activeTab === 1 ? (
-        <BookManager />
+        <BookManager onStartReading={handleQuickStartReading} />
       ) : activeTab === 2 ? (
-        <BookUniverseMap />
+        <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress size={28} /></Box>}>
+          <BookUniverseMap />
+        </Suspense>
       ) : (
-        <ReadingAnalytics />
+        <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress size={28} /></Box>}>
+          <ReadingAnalytics />
+        </Suspense>
       )}
 
       {/* Save Session Dialog */}

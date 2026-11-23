@@ -1,37 +1,32 @@
-import React, { useState, useEffect } from 'react';
-import { ThemeProvider, CssBaseline, Box, AppBar, Toolbar, Typography, IconButton, Button, BottomNavigation, BottomNavigationAction, Paper, Snackbar, Badge, Dialog } from '@mui/material';
-import MenuIcon from '@mui/icons-material/Menu';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { ThemeProvider, CssBaseline, Box, AppBar, Toolbar, Typography, IconButton, Button, BottomNavigation, BottomNavigationAction, Paper, Snackbar, Badge, Dialog, CircularProgress } from '@mui/material';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
-import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
-import AddBoxIcon from '@mui/icons-material/AddBox';
-import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment';
-import CategoryIcon from '@mui/icons-material/Category';
 import SettingsIcon from '@mui/icons-material/Settings';
-import BarChartIcon from '@mui/icons-material/BarChart';
-import HistoryIcon from '@mui/icons-material/History';
 import { createAppTheme } from './Theme';
 import { TaskProvider, useTaskContext } from './context/TaskContext';
 import Sidebar from './components/Sidebar';
 import TaskGrid from './components/TaskGrid';
 import TaskCreator from './components/TaskCreator';
-import CategoriesManager from './components/CategoriesManager';
-import PastReview from './components/PastReview';
-import ReadingSpeed from './components/ReadingSpeed';
 import AuthModal from './components/AuthModal';
 import NotificationManager from './components/NotificationManager';
 import Invitations from './components/Invitations';
-import Settings from './components/Settings';
-import ShoppingList from './components/ShoppingList';
 import ProfileModal from './components/ProfileModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { db } from './firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { initOfflineFirstOtaUpdater, notifyNativeAppResumed } from './utils/nativeBridge';
 import { APP_VERSION } from './data/changelog';
+
+// Code-split secondary views so initial app startup stays lean and fast
+const CategoriesManager = lazy(() => import('./components/CategoriesManager'));
+const PastReview = lazy(() => import('./components/PastReview'));
+const ReadingSpeed = lazy(() => import('./components/ReadingSpeed'));
+const Settings = lazy(() => import('./components/Settings'));
+const ShoppingList = lazy(() => import('./components/ShoppingList'));
 
 const CURRENT_APP_VERSION = APP_VERSION;
 
@@ -47,8 +42,8 @@ function MainApp() {
     return localStorage.getItem('app_version') !== CURRENT_APP_VERSION;
   });
   
-  const { user, logout } = useAuth();
-  const { theme, accentColor, pinnedNavItems, snackbarInfo, closeSnackbar, pendingTasks, pendingLists, enableReadingFeature, pendingWidgetFinish } = useTaskContext();
+  const { user } = useAuth();
+  const { snackbarInfo, closeSnackbar, pendingTasks, pendingLists, enableReadingFeature, pendingWidgetFinish } = useTaskContext();
   const [otaApplyFn, setOtaApplyFn] = useState(null);
   
   const pendingCount = (pendingTasks?.length || 0) + (pendingLists?.length || 0) + (hasUpdate ? 1 : 0);
@@ -280,7 +275,7 @@ function MainApp() {
                       display: 'flex',
                       alignItems: 'center',
                       gap: 1,
-                      px: { xs: 1, sm: 1.5 },
+                      px: { xs: 1.15, sm: 1.5 },
                       py: 0.65,
                       borderRadius: 9999,
                       bgcolor: 'background.paper',
@@ -299,25 +294,6 @@ function MainApp() {
                       {userDisplayName || user.email}
                     </Typography>
                   </Box>
-                  <Button
-                    variant="outlined"
-                    color="inherit"
-                    onClick={logout}
-                    size="small"
-                    sx={{
-                      borderRadius: 9999,
-                      borderColor: 'divider',
-                      color: 'text.secondary',
-                      px: 2,
-                      '&:hover': {
-                        borderColor: 'text.secondary',
-                        color: 'text.primary',
-                        bgcolor: 'transparent',
-                      },
-                    }}
-                  >
-                    Logout
-                  </Button>
                 </>
               ) : (
                 <Button
@@ -345,7 +321,15 @@ function MainApp() {
           }}
         >
           <Box sx={{ maxWidth: 1120, mx: 'auto', width: '100%' }}>
-            {renderContent()}
+            <Suspense
+              fallback={
+                <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', py: 10 }}>
+                  <CircularProgress size={28} />
+                </Box>
+              }
+            >
+              {renderContent()}
+            </Suspense>
           </Box>
         </Box>
 

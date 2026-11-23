@@ -126,7 +126,7 @@ const parsePagesValue = (val) => {
 
 /**
  * Normalizes a book's per-language edition map so every language in `languages`
- * has `{ coverUrl, completed, rating, notes, totalPages }` with no undefined Firestore values.
+ * has `{ coverUrl, completed, planned, rating, notes, totalPages }` with no undefined Firestore values.
  */
 export const normalizeLanguageEditions = (
   languages,
@@ -135,19 +135,27 @@ export const normalizeLanguageEditions = (
   fallbackCompleted = false,
   fallbackRating = null,
   fallbackNotes = '',
-  fallbackTotalPages = null
+  fallbackTotalPages = null,
+  fallbackPlanned = false
 ) => {
   const langs = normalizeLanguages(languages);
   const result = {};
   langs.forEach((code, idx) => {
     const existing = rawEditions && typeof rawEditions === 'object' ? rawEditions[code] : null;
+    const isCompleted = existing && existing.completed !== undefined
+      ? !!existing.completed
+      : (idx === 0 ? !!fallbackCompleted : false);
+    const isPlanned = !isCompleted && (
+      existing && existing.planned !== undefined
+        ? !!existing.planned
+        : (idx === 0 ? !!fallbackPlanned : false)
+    );
     result[code] = {
       coverUrl: existing && existing.coverUrl !== undefined
         ? (existing.coverUrl || null)
         : (idx === 0 ? (fallbackCoverUrl || null) : null),
-      completed: existing && existing.completed !== undefined
-        ? !!existing.completed
-        : (idx === 0 ? !!fallbackCompleted : false),
+      completed: isCompleted,
+      planned: isPlanned,
       rating: existing && existing.rating !== undefined
         ? parseRatingValue(existing.rating)
         : (idx === 0 ? parseRatingValue(fallbackRating) : null),
@@ -164,7 +172,7 @@ export const normalizeLanguageEditions = (
 
 /**
  * Returns an ordered array of per-language editions for a book:
- * [{ code, coverUrl, completed, rating, notes, totalPages, meta }]
+ * [{ code, coverUrl, completed, planned, rating, notes, totalPages, meta }]
  */
 export const getBookEditions = (book) => {
   if (!book) return [];
@@ -173,14 +181,21 @@ export const getBookEditions = (book) => {
   const rawMap = book.languageEditions || {};
   return langs.map((code, idx) => {
     const existing = rawMap[code];
+    const isCompleted = existing && existing.completed !== undefined
+      ? !!existing.completed
+      : (idx === 0 ? !!book.completed : false);
+    const isPlanned = !isCompleted && (
+      existing && existing.planned !== undefined
+        ? !!existing.planned
+        : (idx === 0 ? !!book.planned : false)
+    );
     return {
       code,
       coverUrl: existing && existing.coverUrl !== undefined
         ? (existing.coverUrl || null)
         : (idx === 0 ? (book.coverUrl || null) : null),
-      completed: existing && existing.completed !== undefined
-        ? !!existing.completed
-        : (idx === 0 ? !!book.completed : false),
+      completed: isCompleted,
+      planned: isPlanned,
       rating: existing && existing.rating !== undefined
         ? parseRatingValue(existing.rating)
         : (idx === 0 ? parseRatingValue(book.rating) : null),
@@ -211,13 +226,24 @@ export const isBookFullyCompleted = (book) => {
   return editions.every((ed) => ed.completed);
 };
 
+export const isBookPlanned = (book) => {
+  if (!book) return false;
+  const editions = getBookEditions(book);
+  if (editions.length === 0) return !book.completed && !!book.planned;
+  const openEds = editions.filter((ed) => !ed.completed);
+  return openEds.length > 0 && openEds.every((ed) => ed.planned);
+};
+
 /**
- * Returns the first uncompleted language code on a multi-language book, or the only language on a single-language book.
+ * Returns the first actively-reading (uncompleted, non-planned) language code on a multi-language book,
+ * or falls back to the first uncompleted language / single language.
  */
 export const getPrimaryActiveLanguage = (book) => {
   const editions = getBookEditions(book);
   if (editions.length === 0) return null;
   if (editions.length === 1) return editions[0].code;
+  const readingEd = editions.find((ed) => !ed.completed && !ed.planned);
+  if (readingEd) return readingEd.code;
   const activeEd = editions.find((ed) => !ed.completed);
   return activeEd ? activeEd.code : null;
 };
@@ -229,7 +255,8 @@ export const getBookCoverForLanguage = (book, langCode = null) => {
     const found = editions.find((ed) => ed.code === langCode);
     if (found?.coverUrl) return found.coverUrl;
   }
-  const activeEd = editions.find((ed) => !ed.completed && ed.coverUrl);
+  const activeEd = editions.find((ed) => !ed.completed && !ed.planned && ed.coverUrl)
+    || editions.find((ed) => !ed.completed && ed.coverUrl);
   if (activeEd) return activeEd.coverUrl;
   const firstWithCover = editions.find((ed) => ed.coverUrl);
   if (firstWithCover) return firstWithCover.coverUrl;

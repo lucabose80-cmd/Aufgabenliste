@@ -1,6 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useTaskContext } from '../context/TaskContext';
-import { Box, Card, Typography, Grid, Button, Select, MenuItem, FormControl, InputLabel, Switch, Divider, CircularProgress, Dialog, DialogTitle, DialogContent, IconButton } from '@mui/material';
+import {
+  Box, Card, Typography, Grid, Button, Select, MenuItem, FormControl, InputLabel,
+  Switch, Divider, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions,
+  IconButton, TextField
+} from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
@@ -10,6 +14,8 @@ import GridViewIcon from '@mui/icons-material/GridView';
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import HistoryIcon from '@mui/icons-material/History';
 import CloseIcon from '@mui/icons-material/Close';
+import DownloadIcon from '@mui/icons-material/Download';
+import SaveIcon from '@mui/icons-material/Save';
 import CategoriesManager from './CategoriesManager';
 import { isNativeAndroid, checkOtaUpdate } from '../utils/nativeBridge';
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../data/changelog';
@@ -25,23 +31,24 @@ const COLORS = [
   { name: 'Pink', hex: '#ec4899' }
 ];
 
-const NAV_ITEMS = [
-  { id: 'home', label: 'Aufgaben' },
-  { id: 'past-review', label: 'Rückblick' },
-  { id: 'reading-speed', label: 'Lesegeschwindigkeit' },
-  { id: 'shopping', label: 'Einkaufsliste' },
-  { id: 'categories', label: 'Kategorien verwalten' },
-  { id: 'create', label: 'Aufgabe erstellen' },
-];
-
 const Settings = () => {
-  const { theme, accentColor, pinnedNavItems, saveSettings, resetHour, vacationMode, saveVacationMode, resetTaskStatistics, enableReadingFeature, taskColumns, saveTaskColumns } = useTaskContext();
+  const {
+    theme, accentColor, pinnedNavItems, saveSettings, resetHour, vacationMode, saveVacationMode,
+    resetTaskStatistics, enableReadingFeature, taskColumns, saveTaskColumns,
+    readingGoalBooksPerYear, readingGoalMinutesPerDay, saveReadingGoals,
+    tasks, categories, books, readingSessions
+  } = useTaskContext();
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
   const [otaChecking, setOtaChecking] = useState(false);
   const [otaStatusMsg, setOtaStatusMsg] = useState('');
   const [otaApplyFn, setOtaApplyFn] = useState(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [backupNotice, setBackupNotice] = useState('');
+  const [goalBooksInput, setGoalBooksInput] = useState(readingGoalBooksPerYear ? String(readingGoalBooksPerYear) : '');
+  const [goalMinutesInput, setGoalMinutesInput] = useState(readingGoalMinutesPerDay ? String(readingGoalMinutesPerDay) : '');
+  const [goalsSaved, setGoalsSaved] = useState(false);
 
   const handleManualOtaCheck = async () => {
     setOtaChecking(true);
@@ -66,42 +73,66 @@ const Settings = () => {
     saveSettings(theme, accentColor, undefined, pinnedNavItems, undefined, undefined, e.target.value);
   };
 
-  const handleNavToggle = (itemId) => {
-    let newPinned = [...(pinnedNavItems || [])];
-    if (newPinned.includes(itemId)) {
-      newPinned = newPinned.filter(id => id !== itemId);
-    } else {
-      if (newPinned.length >= 5) {
-        alert('Du kannst maximal 5 Menüpunkte anpinnen.');
+  const handleSaveGoals = async () => {
+    await saveReadingGoals(goalBooksInput, goalMinutesInput);
+    setGoalsSaved(true);
+    setTimeout(() => setGoalsSaved(false), 2200);
+  };
+
+  const handleExportBackup = async () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      appVersion: APP_VERSION,
+      books,
+      readingSessions,
+      tasks,
+      categories,
+      settings: {
+        theme,
+        accentColor,
+        resetHour,
+        vacationMode,
+        enableReadingFeature,
+        taskColumns,
+        readingGoalBooksPerYear,
+        readingGoalMinutesPerDay,
+      },
+    };
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const filename = `aufgabenliste-backup-${dateStamp}.json`;
+
+    try {
+      const file = new File([jsonStr], filename, { type: 'application/json' });
+      if (isNativeAndroid() && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Aufgabenliste Backup' });
+        setBackupNotice(`Backup (${books.length} Bücher, ${readingSessions.length} Sessions, ${tasks.length} Aufgaben) geteilt.`);
         return;
       }
-      newPinned.push(itemId);
+    } catch {
+      // Fall back to standard download / clipboard below
     }
-    saveSettings(theme, accentColor, undefined, newPinned);
-  };
 
-  const moveNav = (e, itemId, direction) => {
-    e.stopPropagation();
-    let newPinned = [...(pinnedNavItems || [])];
-    const index = newPinned.indexOf(itemId);
-    if (index === -1) return;
-    
-    if (direction === 'up' && index > 0) {
-      [newPinned[index - 1], newPinned[index]] = [newPinned[index], newPinned[index - 1]];
-    } else if (direction === 'down' && index < newPinned.length - 1) {
-      [newPinned[index + 1], newPinned[index]] = [newPinned[index], newPinned[index + 1]];
+    try {
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setBackupNotice(`Backup gespeichert (${books.length} Bücher, ${readingSessions.length} Sessions, ${tasks.length} Aufgaben).`);
+    } catch {
+      try {
+        await navigator.clipboard.writeText(jsonStr);
+        setBackupNotice('Backup als JSON in die Zwischenablage kopiert.');
+      } catch {
+        setBackupNotice('Export konnte auf diesem Gerät nicht gestartet werden.');
+      }
     }
-    saveSettings(theme, accentColor, undefined, newPinned);
   };
-
-  const sortedNavItems = [...NAV_ITEMS].sort((a, b) => {
-    const aIndex = (pinnedNavItems || []).indexOf(a.id);
-    const bIndex = (pinnedNavItems || []).indexOf(b.id);
-    if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex;
-    if (aIndex !== -1) return -1;
-    if (bIndex !== -1) return 1;
-    return 0;
-  });
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pb: 10, maxWidth: 760, mx: 'auto' }}>
@@ -336,6 +367,72 @@ const Settings = () => {
             color="primary"
           />
         </Box>
+
+        {enableReadingFeature !== false && (
+          <>
+            <Divider />
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              <Box>
+                <Typography variant="subtitle2" fontWeight={600}>Leseziele (optional)</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Leer lassen zum Ausblenden — sonst erscheint ein dezenter Fortschrittsbalken im Timer &amp; in der Statistik.
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr auto' }, gap: 1.25, alignItems: 'center' }}>
+                <TextField
+                  label={`Jahresziel ${new Date().getFullYear()} (Bücher)`}
+                  type="number"
+                  size="small"
+                  value={goalBooksInput}
+                  onChange={(e) => setGoalBooksInput(e.target.value)}
+                  placeholder="z. B. 24"
+                  fullWidth
+                />
+                <TextField
+                  label="Tagesziel (Minuten)"
+                  type="number"
+                  size="small"
+                  value={goalMinutesInput}
+                  onChange={(e) => setGoalMinutesInput(e.target.value)}
+                  placeholder="z. B. 30"
+                  fullWidth
+                />
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<SaveIcon fontSize="small" />}
+                  onClick={handleSaveGoals}
+                  sx={{ borderRadius: 9999, px: 2, height: 40 }}
+                >
+                  {goalsSaved ? 'Gespeichert ✓' : 'Speichern'}
+                </Button>
+              </Box>
+            </Box>
+          </>
+        )}
+      </Card>
+
+      {/* Daten-Backup (JSON Export) */}
+      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '24px' }}>
+        <Typography variant="h6" fontWeight={700} sx={{ mb: 0.75 }}>
+          Daten-Backup
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Sichere alle Bücher, Bewertungen, Fazits, Lese-Sessions und Aufgaben als kompakte JSON-Datei auf deinem Gerät.
+        </Typography>
+        <Button
+          variant="outlined"
+          startIcon={<DownloadIcon fontSize="small" />}
+          onClick={handleExportBackup}
+          sx={{ borderRadius: 9999 }}
+        >
+          Backup als JSON sichern
+        </Button>
+        {backupNotice && (
+          <Typography variant="caption" color="success.main" fontWeight={600} sx={{ display: 'block', mt: 1.25 }}>
+            ✓ {backupNotice}
+          </Typography>
+        )}
       </Card>
 
       {/* App-Updates & Verlauf */}
@@ -419,15 +516,38 @@ const Settings = () => {
         <Button 
           variant="contained" 
           color="error" 
-          onClick={() => {
-            if (window.confirm("Bist du sicher? Alle abgeschlossenen Aufgaben und Streaks werden unwiderruflich gelöscht!")) {
-              resetTaskStatistics();
-            }
-          }}
+          onClick={() => setResetConfirmOpen(true)}
+          sx={{ borderRadius: 9999 }}
         >
           Statistiken zurücksetzen
         </Button>
       </Card>
+
+      {/* Bestätigungs-Dialog für Statistik-Reset */}
+      <Dialog open={resetConfirmOpen} onClose={() => setResetConfirmOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>Statistiken zurücksetzen?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            Alle abgeschlossenen Aufgaben und Streaks werden unwiderruflich gelöscht. Deine Bücher und Lese-Statistiken bleiben vollständig erhalten.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button onClick={() => setResetConfirmOpen(false)} sx={{ borderRadius: 9999 }}>
+            Abbrechen
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={() => {
+              setResetConfirmOpen(false);
+              resetTaskStatistics();
+            }}
+            sx={{ borderRadius: 9999, px: 2.5 }}
+          >
+            Unwiderruflich löschen
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Update-Verlauf Dialog */}
       <Dialog open={changelogOpen} onClose={() => setChangelogOpen(false)} maxWidth="sm" fullWidth>

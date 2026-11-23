@@ -17,7 +17,7 @@ export const syncNativeBooks = async (books, selectedBookId = '') => {
   if (!isNativeAndroid()) return;
   try {
     const activeBooks = (books || [])
-      .filter((b) => !b.completed)
+      .filter((b) => !b.completed && !b.planned)
       .map((b) => ({
         id: b.id,
         name: b.name || 'Buch',

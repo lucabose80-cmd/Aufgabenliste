@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, Typography, CircularProgress, Box } from '@mui/material';
+import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 const ProfileModal = ({ open, onClose }) => {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [displayName, setDisplayName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -45,9 +46,14 @@ const ProfileModal = ({ open, onClose }) => {
     setIsLoading(false);
   };
 
+  const handleLogout = async () => {
+    onClose();
+    await logout();
+  };
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>Profil bearbeiten</DialogTitle>
+      <DialogTitle>Profil &amp; Konto</DialogTitle>
       <DialogContent>
         {isLoading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -55,12 +61,18 @@ const ProfileModal = ({ open, onClose }) => {
           </Box>
         ) : (
           <>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 3, mt: 1 }}>
+            {user?.email && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5, mt: 0.5 }}>
+                Angemeldet als <strong>{user.email}</strong>
+              </Typography>
+            )}
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
               Lege einen Anzeigenamen fest. Dieser Name wird anstelle deiner E-Mail-Adresse für andere Nutzer angezeigt.
             </Typography>
             <TextField
               label="Anzeigename"
               fullWidth
+              size="small"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="z.B. Alex"
@@ -69,9 +81,21 @@ const ProfileModal = ({ open, onClose }) => {
           </>
         )}
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={isLoading}>Abbrechen</Button>
-        <Button onClick={handleSave} variant="contained" disabled={isLoading}>Speichern</Button>
+      <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2.5 }}>
+        <Button
+          color="error"
+          size="small"
+          startIcon={<LogoutIcon fontSize="small" />}
+          onClick={handleLogout}
+          disabled={isLoading}
+          sx={{ borderRadius: 9999 }}
+        >
+          Abmelden
+        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button onClick={onClose} disabled={isLoading} sx={{ borderRadius: 9999 }}>Abbrechen</Button>
+          <Button onClick={handleSave} variant="contained" disabled={isLoading} sx={{ borderRadius: 9999, px: 2.5 }}>Speichern</Button>
+        </Box>
       </DialogActions>
     </Dialog>
   );

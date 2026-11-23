@@ -1,6 +1,18 @@
-export const APP_VERSION = '2.4.3';
+export const APP_VERSION = '2.5.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.5.0',
+    date: '23.11.2026',
+    title: 'Großes Qualitäts- & Komfort-Update (Suche, SUB, Weiterlesen, Analyse, Einkauf & Backup)',
+    highlights: [
+      'Unauffällige Schnellsuche unter „Bücher“ und in der „Map“ (durchsucht Titel, Autor, Reihe, Universum, Genres & Tags).',
+      'Neuer 3. Buch-Status „Geplant / SUB“ (inkl. einklappbarer SUB-Sektion, dezenter SUB-Anzeige in der Map und 1-Tap-Start zum aktiven Lesen).',
+      '1-Tap „Weiterlesen“-Button direkt an aktiven Büchern: springt sofort in den Timer, wählt Buch & Sprache vor und startet die Stoppuhr.',
+      'Erweiterte Lese-Statistiken: Filter nach Genre & Tag, getrennte Ø-Bewertungen pro Sprache (DE vs. EN), Top-Genres & Tags sowie optionale Leseziele (Bücher/Jahr & Minuten/Tag in den Einstellungen).',
+      'Einkaufsliste & Komfort: Kompakter −/+-Mengenzähler direkt am Artikel, „Erledigte leeren“-Button, saubere Bestätigungs-Dialoge, ruhigere Kopfzeile (Abmelden im Profil), 1-Tap JSON-Backup in den Einstellungen und schnellerer App-Start durch Code-Splitting.',
+    ],
+  },
   {
     version: '2.4.3',
     date: '21.11.2026',

@@ -56,6 +56,14 @@ export const TaskProvider = ({ children }) => {
     const saved = localStorage.getItem('taskColumns');
     return saved === '2' ? 2 : 1;
   });
+  const [readingGoalBooksPerYear, setReadingGoalBooksPerYear] = useState(() => {
+    const saved = parseInt(localStorage.getItem('readingGoalBooksPerYear') || '', 10);
+    return saved > 0 ? saved : null;
+  });
+  const [readingGoalMinutesPerDay, setReadingGoalMinutesPerDay] = useState(() => {
+    const saved = parseInt(localStorage.getItem('readingGoalMinutesPerDay') || '', 10);
+    return saved > 0 ? saved : null;
+  });
   const [isLoading, setIsLoading] = useState(true);
 
   // Global Reading Timer
@@ -258,6 +266,18 @@ export const TaskProvider = ({ children }) => {
         if (data.taskColumns !== undefined) {
           setTaskColumns(data.taskColumns);
           localStorage.setItem('taskColumns', String(data.taskColumns));
+        }
+        if (data.readingGoalBooksPerYear !== undefined) {
+          const val = parseInt(data.readingGoalBooksPerYear, 10);
+          const clean = val > 0 ? val : null;
+          setReadingGoalBooksPerYear(clean);
+          localStorage.setItem('readingGoalBooksPerYear', clean ? String(clean) : '');
+        }
+        if (data.readingGoalMinutesPerDay !== undefined) {
+          const val = parseInt(data.readingGoalMinutesPerDay, 10);
+          const clean = val > 0 ? val : null;
+          setReadingGoalMinutesPerDay(clean);
+          localStorage.setItem('readingGoalMinutesPerDay', clean ? String(clean) : '');
         }
       }
       setIsLoading(false);
@@ -784,11 +804,12 @@ export const TaskProvider = ({ children }) => {
     }
   };
 
-  const addBook = async (name, author, series, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = null, rating = null, notes = '', languages = [], languageEditions = undefined, categories = [], tags = []) => {
+  const addBook = async (name, author, series, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = null, rating = null, notes = '', languages = [], languageEditions = undefined, categories = [], tags = [], planned = false) => {
     const parsedRating = rating !== null && rating !== '' && rating !== undefined ? parseInt(rating, 10) : null;
     const cleanRating = parsedRating && parsedRating >= 1 && parsedRating <= 10 ? parsedRating : null;
     const cleanNotes = (notes || '').trim();
     const cleanPages = totalPages ? parseInt(totalPages, 10) : null;
+    const isPlanned = !!planned;
     const normalizedLangs = normalizeLanguages(languages);
     const normalizedEditions = normalizeLanguageEditions(
       normalizedLangs,
@@ -797,7 +818,8 @@ export const TaskProvider = ({ children }) => {
       false,
       cleanRating,
       cleanNotes,
-      cleanPages
+      cleanPages,
+      isPlanned
     );
     const primaryCover = coverUrl || (normalizedLangs.length > 0 ? normalizedEditions[normalizedLangs[0]]?.coverUrl || null : null);
     const normalizedCats = normalizeCategories(categories);
@@ -808,6 +830,7 @@ export const TaskProvider = ({ children }) => {
       author: author || '',
       series: series || '',
       completed: false,
+      planned: isPlanned,
       wordsPerPage: wordsPerPage ? parseInt(wordsPerPage, 10) : null,
       seriesNumber: seriesNumber ? parseInt(seriesNumber, 10) : null,
       universe: universe || '',
@@ -828,7 +851,7 @@ export const TaskProvider = ({ children }) => {
     if (user) await setDoc(doc(db, 'users', user.uid, 'books', newBook.id), newBook);
   };
 
-  const updateBook = async (id, name, author, series, completed, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = undefined, rating = undefined, notes = undefined, languages = undefined, languageEditions = undefined, categories = undefined, tags = undefined) => {
+  const updateBook = async (id, name, author, series, completed, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = undefined, rating = undefined, notes = undefined, languages = undefined, languageEditions = undefined, categories = undefined, tags = undefined, planned = undefined) => {
     const book = books.find(b => b.id === id);
     if (!book) return;
     const resolvedRating = rating !== undefined
@@ -841,6 +864,7 @@ export const TaskProvider = ({ children }) => {
     const resolvedCover = coverUrl !== undefined ? (coverUrl || null) : (book.coverUrl || null);
     const resolvedCategories = categories !== undefined ? normalizeCategories(categories) : normalizeCategories(book);
     const resolvedTags = tags !== undefined ? normalizeTags(tags) : normalizeTags(book);
+    const fallbackPlanned = planned !== undefined ? !!planned : !!book.planned;
 
     let rawEditions = languageEditions !== undefined
       ? languageEditions
@@ -855,11 +879,12 @@ export const TaskProvider = ({ children }) => {
         !!book.completed,
         cleanRating,
         cleanNotes,
-        resolvedPages
+        resolvedPages,
+        !!book.planned
       );
       const next = {};
       resolvedLangs.forEach((code) => {
-        next[code] = { ...base[code], completed: !!completed };
+        next[code] = { ...base[code], completed: !!completed, planned: completed ? false : base[code].planned };
       });
       rawEditions = next;
     }
@@ -871,12 +896,19 @@ export const TaskProvider = ({ children }) => {
       completed !== undefined ? !!completed : !!book.completed,
       cleanRating,
       cleanNotes,
-      resolvedPages
+      resolvedPages,
+      fallbackPlanned
     );
 
     const resolvedCompleted = resolvedLangs.length > 0
       ? computeBookCompletedFromEditions(resolvedLangs, normalizedEditions, completed !== undefined ? !!completed : !!book.completed)
       : (completed !== undefined ? !!completed : !!book.completed);
+
+    const resolvedPlanned = resolvedCompleted
+      ? false
+      : (resolvedLangs.length > 0
+        ? resolvedLangs.filter((c) => !normalizedEditions[c]?.completed).every((c) => !!normalizedEditions[c]?.planned)
+        : fallbackPlanned);
 
     const syncedCover = resolvedCover || (resolvedLangs.length > 0 ? normalizedEditions[resolvedLangs[0]]?.coverUrl || null : null);
     const syncedFrontLang = book.frontLanguage && resolvedLangs.includes(book.frontLanguage) ? book.frontLanguage : null;
@@ -889,6 +921,7 @@ export const TaskProvider = ({ children }) => {
       author: author || '', 
       series: series || '', 
       completed: resolvedCompleted,
+      planned: resolvedPlanned,
       wordsPerPage: wordsPerPage ? parseInt(wordsPerPage, 10) : null,
       seriesNumber: seriesNumber !== undefined ? (seriesNumber ? parseInt(seriesNumber, 10) : null) : book.seriesNumber,
       universe: universe !== undefined ? universe : (book.universe || ''),
@@ -919,7 +952,8 @@ export const TaskProvider = ({ children }) => {
       !!book.completed,
       book.rating || null,
       book.notes || '',
-      book.totalPages || null
+      book.totalPages || null,
+      !!book.planned
     );
     const targetLang = langCode || (langs.length === 1 ? langs[0] : null);
     if (targetLang && langs.includes(targetLang)) {
@@ -952,7 +986,8 @@ export const TaskProvider = ({ children }) => {
         !!book.completed,
         book.rating || null,
         book.notes || '',
-        book.totalPages || null
+        book.totalPages || null,
+        !!book.planned
       );
       editions[normalizedLang] = {
         ...editions[normalizedLang],
@@ -991,15 +1026,18 @@ export const TaskProvider = ({ children }) => {
       !!book.completed,
       book.rating || null,
       book.notes || '',
-      book.totalPages || null
+      book.totalPages || null,
+      !!book.planned
     );
 
     const mergedEditions = {};
     nextLangs.forEach((code) => {
       if (languageEditions && languageEditions[code]) {
+        const isComp = !!languageEditions[code].completed;
         mergedEditions[code] = {
           coverUrl: languageEditions[code].coverUrl || null,
-          completed: !!languageEditions[code].completed,
+          completed: isComp,
+          planned: isComp ? false : !!languageEditions[code].planned,
           rating: languageEditions[code].rating ?? null,
           notes: String(languageEditions[code].notes || '').trim(),
           totalPages: languageEditions[code].totalPages ? parseInt(languageEditions[code].totalPages, 10) : null,
@@ -1008,9 +1046,11 @@ export const TaskProvider = ({ children }) => {
         mergedEditions[code] = prevEditions[code];
       } else {
         // Newly added language starts as NOT completed and with independent empty rating/notes!
+        const isComp = prevLangs.length === 0 ? !!book.completed : false;
         mergedEditions[code] = {
           coverUrl: prevLangs.length === 0 ? (book.coverUrl || null) : null,
-          completed: prevLangs.length === 0 ? !!book.completed : false,
+          completed: isComp,
+          planned: !isComp && prevLangs.length === 0 ? !!book.planned : false,
           rating: prevLangs.length === 0 ? (book.rating || null) : null,
           notes: prevLangs.length === 0 ? (book.notes || '') : '',
           totalPages: prevLangs.length === 0 ? (book.totalPages || null) : null,
@@ -1021,6 +1061,11 @@ export const TaskProvider = ({ children }) => {
     const nextCompleted = nextLangs.length > 0
       ? computeBookCompletedFromEditions(nextLangs, mergedEditions, !!book.completed)
       : !!book.completed;
+    const nextPlanned = nextCompleted
+      ? false
+      : (nextLangs.length > 0
+        ? nextLangs.filter((c) => !mergedEditions[c]?.completed).every((c) => !!mergedEditions[c]?.planned)
+        : !!book.planned);
 
     const nextMainCover = book.coverUrl || (nextLangs.length > 0 ? mergedEditions[nextLangs[0]]?.coverUrl || null : null);
     const nextFrontLang = book.frontLanguage && nextLangs.includes(book.frontLanguage) ? book.frontLanguage : null;
@@ -1030,6 +1075,7 @@ export const TaskProvider = ({ children }) => {
       languages: nextLangs,
       languageEditions: mergedEditions,
       completed: nextCompleted,
+      planned: nextPlanned,
       coverUrl: nextMainCover,
       frontLanguage: nextFrontLang,
     };
@@ -1050,20 +1096,26 @@ export const TaskProvider = ({ children }) => {
       !!book.completed,
       book.rating || null,
       book.notes || '',
-      book.totalPages || null
+      book.totalPages || null,
+      !!book.planned
     );
-    const existing = prevEditions[code] || { coverUrl: null, completed: false, rating: null, notes: '', totalPages: null };
+    const existing = prevEditions[code] || { coverUrl: null, completed: false, planned: false, rating: null, notes: '', totalPages: null };
 
     const parsedPatchRating = patch.rating !== undefined
       ? (patch.rating !== null && patch.rating !== '' ? parseInt(patch.rating, 10) : null)
       : existing.rating;
     const cleanPatchRating = parsedPatchRating && parsedPatchRating >= 1 && parsedPatchRating <= 10 ? parsedPatchRating : null;
+    const nextEdCompleted = patch.completed !== undefined ? !!patch.completed : !!existing.completed;
+    const nextEdPlanned = nextEdCompleted
+      ? false
+      : (patch.planned !== undefined ? !!patch.planned : !!existing.planned);
 
     const nextEditions = {
       ...prevEditions,
       [code]: {
         coverUrl: patch.coverUrl !== undefined ? (patch.coverUrl || null) : existing.coverUrl,
-        completed: patch.completed !== undefined ? !!patch.completed : !!existing.completed,
+        completed: nextEdCompleted,
+        planned: nextEdPlanned,
         rating: cleanPatchRating,
         notes: patch.notes !== undefined ? String(patch.notes || '').trim() : (existing.notes || ''),
         totalPages: patch.totalPages !== undefined
@@ -1073,6 +1125,9 @@ export const TaskProvider = ({ children }) => {
     };
 
     const nextCompleted = computeBookCompletedFromEditions(nextLangs, nextEditions, !!book.completed);
+    const nextPlanned = nextCompleted
+      ? false
+      : nextLangs.filter((c) => !nextEditions[c]?.completed).every((c) => !!nextEditions[c]?.planned);
     const nextMainCover = (nextLangs[0] === code && patch.coverUrl !== undefined)
       ? (patch.coverUrl || book.coverUrl || null)
       : (book.coverUrl || nextEditions[nextLangs[0]]?.coverUrl || null);
@@ -1082,7 +1137,50 @@ export const TaskProvider = ({ children }) => {
       languages: nextLangs,
       languageEditions: nextEditions,
       completed: nextCompleted,
+      planned: nextPlanned,
       coverUrl: nextMainCover,
+    };
+    if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
+    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+  };
+
+  const updateBookPlanned = async (id, planned, langCode = null) => {
+    const book = books.find(b => b.id === id);
+    if (!book) return;
+    const isPlanned = !!planned;
+    if (langCode) {
+      await updateBookEdition(id, langCode, { planned: isPlanned, completed: false });
+      return;
+    }
+    const langs = normalizeLanguages(book);
+    if (langs.length > 0) {
+      const base = normalizeLanguageEditions(
+        langs,
+        book.languageEditions || {},
+        book.coverUrl || null,
+        !!book.completed,
+        book.rating || null,
+        book.notes || '',
+        book.totalPages || null,
+        !!book.planned
+      );
+      const nextEditions = {};
+      langs.forEach((c) => {
+        nextEditions[c] = { ...base[c], planned: base[c].completed ? false : isPlanned };
+      });
+      const updatedBook = {
+        ...book,
+        planned: book.completed ? false : isPlanned,
+        languageEditions: nextEditions,
+      };
+      if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
+      if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+      return;
+    }
+    const updatedBook = {
+      ...book,
+      planned: isPlanned,
+      completed: isPlanned ? false : !!book.completed,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
     if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
@@ -1476,6 +1574,24 @@ export const TaskProvider = ({ children }) => {
     };
   }, []);
 
+  const saveReadingGoals = async (booksPerYear, minutesPerDay) => {
+    const parsedBooks = parseInt(booksPerYear, 10);
+    const parsedMins = parseInt(minutesPerDay, 10);
+    const cleanBooks = parsedBooks > 0 ? parsedBooks : null;
+    const cleanMins = parsedMins > 0 ? parsedMins : null;
+    setReadingGoalBooksPerYear(cleanBooks);
+    setReadingGoalMinutesPerDay(cleanMins);
+    localStorage.setItem('readingGoalBooksPerYear', cleanBooks ? String(cleanBooks) : '');
+    localStorage.setItem('readingGoalMinutesPerDay', cleanMins ? String(cleanMins) : '');
+    if (user) {
+      await setDoc(
+        doc(db, 'users', user.uid, 'settings', 'general'),
+        { readingGoalBooksPerYear: cleanBooks, readingGoalMinutesPerDay: cleanMins },
+        { merge: true }
+      );
+    }
+  };
+
   return (
     <TaskContext.Provider value={{
       tasks,
@@ -1489,6 +1605,7 @@ export const TaskProvider = ({ children }) => {
       updateBookReview,
       updateBookLanguages,
       updateBookEdition,
+      updateBookPlanned,
       updateBookCategories,
       updateBookTags,
       updateBookFrontLanguage,
@@ -1549,7 +1666,10 @@ export const TaskProvider = ({ children }) => {
       assignBookToUnassignedSessions,
       enableReadingFeature,
       taskColumns,
-      saveTaskColumns
+      saveTaskColumns,
+      readingGoalBooksPerYear,
+      readingGoalMinutesPerDay,
+      saveReadingGoals
     }}>
       {children}
     </TaskContext.Provider>

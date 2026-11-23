@@ -6,14 +6,13 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   Box, Typography, TextField, Button, IconButton, Select, MenuItem,
   CircularProgress, Divider, Checkbox, Dialog, DialogTitle, DialogContent,
-  DialogActions, Chip, Avatar, InputAdornment, Fab, Tooltip, Collapse, Paper, InputBase
+  DialogActions, Chip, Avatar, Tooltip, Collapse, Paper, InputBase
 } from '@mui/material';
 import { useTheme, alpha } from '@mui/material/styles';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
-import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -34,7 +33,7 @@ import { CSS } from '@dnd-kit/utilities';
 
 const UNITS = ['x', 'kg', 'g', 'L', 'ml', 'Pkg.'];
 
-function SortableItem({ item, toggleItem, deleteItem }) {
+function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, data: item });
 
   const style = {
@@ -58,7 +57,7 @@ function SortableItem({ item, toggleItem, deleteItem }) {
         alignItems: 'center',
         px: 2,
         py: 1.1,
-        gap: 1.25,
+        gap: 1.1,
         transition: 'background-color 0.15s ease',
         '&:hover': {
           bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
@@ -113,6 +112,75 @@ function SortableItem({ item, toggleItem, deleteItem }) {
         )}
       </Box>
 
+      {/* Compact inline +/- quantity stepper */}
+      {!item.completed && adjustQuantity && (
+        <Box
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            borderRadius: 9999,
+            bgcolor: 'background.surfaceVariant',
+            px: 0.25,
+            py: 0.1,
+            flexShrink: 0,
+          }}
+        >
+          <Box
+            component="button"
+            type="button"
+            aria-label="Menge verringern"
+            onClick={(e) => {
+              e.stopPropagation();
+              adjustQuantity(item, -1);
+            }}
+            sx={{
+              border: 'none',
+              bgcolor: 'transparent',
+              color: 'text.secondary',
+              width: 24,
+              height: 24,
+              borderRadius: '50%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              fontSize: '0.9rem',
+              fontWeight: 700,
+              lineHeight: 1,
+              '&:hover': { color: 'text.primary' },
+            }}
+          >
+            −
+          </Box>
+          <Box
+            component="button"
+            type="button"
+            aria-label="Menge erhöhen"
+            onClick={(e) => {
+              e.stopPropagation();
+              adjustQuantity(item, 1);
+            }}
+            sx={{
+              border: 'none',
+              bgcolor: 'transparent',
+              color: 'primary.main',
+              width: 24,
+              height: 24,
+              borderRadius: '50%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              fontSize: '0.9rem',
+              fontWeight: 700,
+              lineHeight: 1,
+            }}
+          >
+            +
+          </Box>
+        </Box>
+      )}
+
       {/* Delete */}
       <IconButton
         className="delete-btn"
@@ -132,7 +200,7 @@ function SortableItem({ item, toggleItem, deleteItem }) {
   );
 }
 
-function CategorySection({ id, title, items, toggleItem, deleteItem, accent }) {
+function CategorySection({ id, title, items, toggleItem, deleteItem, adjustQuantity, accent }) {
   const { setNodeRef } = useDroppable({ id });
 
   return (
@@ -173,7 +241,7 @@ function CategorySection({ id, title, items, toggleItem, deleteItem, accent }) {
           <Box ref={setNodeRef} sx={{ minHeight: 52 }}>
             {items.map((item, index) => (
               <React.Fragment key={item.id}>
-                <SortableItem item={item} toggleItem={toggleItem} deleteItem={deleteItem} />
+                <SortableItem item={item} toggleItem={toggleItem} deleteItem={deleteItem} adjustQuantity={adjustQuantity} />
                 {index < items.length - 1 && <Divider sx={{ mx: 2 }} />}
               </React.Fragment>
             ))}
@@ -211,6 +279,7 @@ const ShoppingList = () => {
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
+  const [clearCompletedOpen, setClearCompletedOpen] = useState(false);
 
   const [activeDragId, setActiveDragId] = useState(null);
 
@@ -362,6 +431,30 @@ const ShoppingList = () => {
   const deleteItem = async (id) => {
     if (!user || !activeList) return;
     await deleteDoc(doc(db, 'shared_lists', activeList.id, 'items', id));
+  };
+
+  const adjustQuantity = async (item, direction) => {
+    if (!user || !activeList || !item) return;
+    const unit = item.unit || 'x';
+    const current = parseFloat(String(item.quantity || '1').replace(',', '.')) || 1;
+    const step = (unit === 'g' || unit === 'ml') ? 100 : (unit === 'kg' || unit === 'L') ? 0.5 : 1;
+    const minVal = (unit === 'g' || unit === 'ml') ? 50 : (unit === 'kg' || unit === 'L') ? 0.5 : 1;
+    const nextRaw = Math.max(minVal, Math.round((current + direction * step) * 100) / 100);
+    if (nextRaw === current) return;
+    await updateDoc(doc(db, 'shared_lists', activeList.id, 'items', item.id), {
+      quantity: String(nextRaw),
+    });
+  };
+
+  const handleClearCompleted = async () => {
+    if (!user || !activeList || completedItems.length === 0) return;
+    const batch = writeBatch(db);
+    completedItems.forEach((item) => {
+      batch.delete(doc(db, 'shared_lists', activeList.id, 'items', item.id));
+    });
+    await batch.commit().catch(console.error);
+    setClearCompletedOpen(false);
+    setShowCompleted(false);
   };
 
   const dailyItems = items.filter(i => (i.category || 'daily') === 'daily' && !i.completed).sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -591,8 +684,8 @@ const ShoppingList = () => {
             onDragEnd={handleDragEnd}
           >
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <CategorySection id="daily-container" title="Täglicher Einkauf" items={dailyItems} toggleItem={toggleItem} deleteItem={deleteItem} accent={theme.palette.primary.main} />
-              <CategorySection id="general-container" title="Allgemein" items={generalItems} toggleItem={toggleItem} deleteItem={deleteItem} accent={theme.palette.secondary.main} />
+              <CategorySection id="daily-container" title="Täglicher Einkauf" items={dailyItems} toggleItem={toggleItem} deleteItem={deleteItem} adjustQuantity={adjustQuantity} accent={theme.palette.primary.main} />
+              <CategorySection id="general-container" title="Allgemein" items={generalItems} toggleItem={toggleItem} deleteItem={deleteItem} adjustQuantity={adjustQuantity} accent={theme.palette.secondary.main} />
             </Box>
 
             <DragOverlay>
@@ -606,27 +699,57 @@ const ShoppingList = () => {
 
           {/* Erledigte */}
           <Box sx={{ mt: 2.5 }}>
-            <Box
-              onClick={() => setShowCompleted(v => !v)}
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 1,
-                cursor: 'pointer',
-                userSelect: 'none',
-                px: 1.5,
-                py: 0.75,
-                borderRadius: 9999,
-                bgcolor: 'background.surfaceVariant',
-                color: 'text.secondary',
-                '&:hover': { color: 'text.primary' },
-              }}
-            >
-              {showCompleted ? <VisibilityOffIcon sx={{ fontSize: 16 }} /> : <CheckCircleIcon sx={{ fontSize: 16 }} />}
-              <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.8rem' }}>
-                {completedItems.length} erledigt {showCompleted ? 'ausblenden' : 'anzeigen'}
-              </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+              <Box
+                onClick={() => setShowCompleted(v => !v)}
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 1,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  px: 1.5,
+                  py: 0.75,
+                  borderRadius: 9999,
+                  bgcolor: 'background.surfaceVariant',
+                  color: 'text.secondary',
+                  '&:hover': { color: 'text.primary' },
+                }}
+              >
+                {showCompleted ? <VisibilityOffIcon sx={{ fontSize: 16 }} /> : <CheckCircleIcon sx={{ fontSize: 16 }} />}
+                <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.8rem' }}>
+                  {completedItems.length} erledigt {showCompleted ? 'ausblenden' : 'anzeigen'}
+                </Typography>
+              </Box>
+              {completedItems.length > 0 && (
+                <Button
+                  size="small"
+                  color="error"
+                  startIcon={<DeleteIcon sx={{ fontSize: 15 }} />}
+                  onClick={() => setClearCompletedOpen(true)}
+                  sx={{ borderRadius: 9999, fontSize: '0.76rem', px: 1.25, py: 0.45 }}
+                >
+                  Erledigte leeren
+                </Button>
+              )}
             </Box>
+
+            <Dialog open={clearCompletedOpen} onClose={() => setClearCompletedOpen(false)} maxWidth="xs" fullWidth>
+              <DialogTitle sx={{ fontWeight: 700 }}>Erledigte Artikel leeren?</DialogTitle>
+              <DialogContent>
+                <Typography variant="body2" color="text.secondary">
+                  Alle {completedItems.length} abgehakten Artikel werden aus dieser Liste entfernt. Deine „Häufig gekauft“-Vorschläge bleiben erhalten.
+                </Typography>
+              </DialogContent>
+              <DialogActions sx={{ px: 3, pb: 2.5 }}>
+                <Button onClick={() => setClearCompletedOpen(false)} sx={{ borderRadius: 9999 }}>
+                  Abbrechen
+                </Button>
+                <Button variant="contained" color="error" onClick={handleClearCompleted} sx={{ borderRadius: 9999, px: 2.5 }}>
+                  Leeren
+                </Button>
+              </DialogActions>
+            </Dialog>
 
             <Collapse in={showCompleted}>
               <Box sx={{ mt: 1.5, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '20px', overflow: 'hidden', opacity: 0.75 }}>
