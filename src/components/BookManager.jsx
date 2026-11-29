@@ -478,6 +478,12 @@ const BookManager = ({ onStartReading }) => {
       formPlanned
     );
 
+    // Bei nur einer Sprache gibt es kein eigenes Seitenfeld pro Ausgabe: die Gesamt-Seitenzahl
+    // muss in die Ausgabe übernommen werden, sonst überschreibt der alte Ausgaben-Wert die Anzeige.
+    if (formLanguages.length === 1 && normalizedEditions[formLanguages[0]]) {
+      normalizedEditions[formLanguages[0]].totalPages = parsedTotalPages && parsedTotalPages > 0 ? parsedTotalPages : null;
+    }
+
     if (editingBookId) {
       updateBook(
         editingBookId,
