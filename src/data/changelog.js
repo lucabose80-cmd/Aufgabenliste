@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.5.1';
+export const APP_VERSION = '2.5.2';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.5.2',
+    date: '29.11.2026',
+    title: 'Lese-Verlauf pro Buch & Bewertung weiter oben',
+    highlights: [
+      'Neuer einklappbarer „Lese-Verlauf“ im Buch-Detail der Map: alle Lese-Einträge der Ausgabe mit Datum, Minuten, gelesenen Seiten und „bis Seite“ – per Stift bearbeitbar oder löschbar.',
+      'Bewertung & Fazit stehen jetzt direkt unter dem Buchtitel, damit man sie schneller findet.',
+    ],
+  },
   {
     version: '2.5.1',
     date: '29.11.2026',

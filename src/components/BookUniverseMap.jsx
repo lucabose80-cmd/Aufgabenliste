@@ -19,6 +19,7 @@ import FlipToFrontIcon from '@mui/icons-material/FlipToFront';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import TuneIcon from '@mui/icons-material/Tune';
 import SearchIcon from '@mui/icons-material/Search';
+import EditIcon from '@mui/icons-material/Edit';
 import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import { ReactFlow, Handle, Position, Background, Controls } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -627,7 +628,8 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
 const BookUniverseMap = () => {
   const {
     books, readingSessions, updateBookReview, updateBookLanguages,
-    updateBookEdition, updateBookPlanned, updateBook, updateBookCategories, updateBookTags, updateBookFrontLanguage
+    updateBookEdition, updateBookPlanned, updateBook, updateBookCategories, updateBookTags, updateBookFrontLanguage,
+    updateReadingSession, deleteReadingSession
   } = useTaskContext();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -646,6 +648,8 @@ const BookUniverseMap = () => {
   const [detailRating, setDetailRating] = useState(null);
   const [detailNotes, setDetailNotes] = useState('');
   const [reviewSaved, setReviewSaved] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyEdit, setHistoryEdit] = useState(null);
 
   // Mandatory Cover Picker when adding English / 2nd language or changing an edition cover
   const [coverPickerState, setCoverPickerState] = useState(null);
@@ -677,6 +681,8 @@ const BookUniverseMap = () => {
     const ids = item.editions.map((b) => b.id);
     const firstVisual = item.visualEditions[0];
     setSelectedEditionIds(ids);
+    setHistoryOpen(false);
+    setHistoryEdit(null);
     setActiveVisualKey(firstVisual?.key || null);
     setDetailRating(firstVisual?.rating ?? null);
     setDetailNotes(firstVisual?.notes || '');
@@ -835,6 +841,22 @@ const BookUniverseMap = () => {
 
     return { pagesRead, total, pct, timeStr, combinedTimeStr, sessionsCount: sessions.length };
   }, [selectedBook, activeVisualEdition, modalVisualEditions, selectedBookGroup, readingSessions]);
+
+  // Alle Lese-Sessions der angezeigten Ausgabe (neueste zuerst) für den Lese-Verlauf
+  const selectedBookSessions = useMemo(() => {
+    if (!selectedBook) return [];
+    const activeLang = activeVisualEdition?.langCode || null;
+    const bookLangs = normalizeLanguages(selectedBook);
+    return readingSessions
+      .filter((s) => s.bookId === selectedBook.id)
+      .filter((s) => !(bookLangs.length >= 2 && activeLang)
+        || (s.language ? s.language.toLowerCase() === activeLang : bookLangs[0] === activeLang))
+      .sort((a, b) => {
+        const d = new Date(b.date) - new Date(a.date);
+        if (d !== 0) return d;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      });
+  }, [selectedBook, activeVisualEdition, readingSessions]);
 
   // 2D ReactFlow layout (only computed when 2D-Map is active)
   const { nodes, edges } = useMemo(() => {
@@ -1735,81 +1757,6 @@ const BookUniverseMap = () => {
               </IconButton>
             </Box>
 
-            {/* Quick Language Toggle: adding English or a 2nd+ language requires choosing its cover & starts active */}
-            <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 0.85 }}>
-              <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Sprachen &amp; Ausgaben
-              </Typography>
-              <LanguagePicker
-                value={normalizeLanguages(selectedBook)}
-                onToggleLanguage={(code, isActive) => {
-                  const currentLangs = normalizeLanguages(selectedBook);
-                  if (isActive) {
-                    const remaining = currentLangs.filter((c) => c !== code);
-                    updateBookLanguages(selectedBook.id, remaining);
-                    if (activeVisualEdition.langCode === code) {
-                      setActiveVisualKey(remaining[0] ? `${selectedBook.id}:${remaining[0]}` : null);
-                    }
-                    return;
-                  }
-                  // Adding English or any 2nd+ language -> require choosing cover (starts as NOT completed!)
-                  if (code === 'en' || currentLangs.length >= 1) {
-                    setCoverPickerState({
-                      book: selectedBook,
-                      langCode: code,
-                      isNewEdition: true,
-                      initialCoverUrl: '',
-                    });
-                  } else {
-                    updateBookLanguages(selectedBook.id, [...currentLangs, code]);
-                    setActiveVisualKey(`${selectedBook.id}:${code}`);
-                  }
-                }}
-                compact
-                showHint={false}
-              />
-            </Box>
-
-            {selectedBookStats && (selectedBookStats.total > 0 || selectedBookStats.timeStr || selectedBookStats.combinedTimeStr) && (
-              <Box sx={{ mt: 2, p: 1.75, borderRadius: '16px', bgcolor: 'background.surfaceVariant', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-                {selectedBookStats.total > 0 && (
-                  <Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-                      <Typography variant="caption" color="text.secondary" fontWeight={500}>
-                        Fortschritt{activeVisualEdition.meta && modalVisualEditions.length > 1 ? ` (${activeVisualEdition.meta.short})` : ''}
-                      </Typography>
-                      <Typography variant="caption" color="text.primary" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                        {selectedBookStats.pagesRead} / {selectedBookStats.total} S. · {selectedBookStats.pct}%
-                      </Typography>
-                    </Box>
-                    <LinearProgress variant="determinate" value={selectedBookStats.pct} sx={{ height: 6, borderRadius: 9999 }} />
-                  </Box>
-                )}
-
-                {selectedBookStats.timeStr && (
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Typography variant="caption" color="text.secondary">
-                      Bisherige Lesezeit
-                    </Typography>
-                    <Typography variant="caption" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {selectedBookStats.timeStr} ({selectedBookStats.sessionsCount} {selectedBookStats.sessionsCount === 1 ? 'Session' : 'Sessions'})
-                    </Typography>
-                  </Box>
-                )}
-
-                {selectedBookStats.combinedTimeStr && modalVisualEditions.length > 1 && (
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
-                    <Typography variant="caption" color="text.secondary">
-                      Gesamt über alle Ausgaben
-                    </Typography>
-                    <Typography variant="caption" fontWeight={700} color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {selectedBookStats.combinedTimeStr}
-                    </Typography>
-                  </Box>
-                )}
-              </Box>
-            )}
-
             {/* Independent 1-10 Rating & Short Note / Quote per language */}
             <Box sx={{ mt: 2.25, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1891,6 +1838,164 @@ const BookUniverseMap = () => {
                 </Button>
               </Box>
             </Box>
+
+            {/* Quick Language Toggle: adding English or a 2nd+ language requires choosing its cover & starts active */}
+            <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 0.85 }}>
+              <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Sprachen &amp; Ausgaben
+              </Typography>
+              <LanguagePicker
+                value={normalizeLanguages(selectedBook)}
+                onToggleLanguage={(code, isActive) => {
+                  const currentLangs = normalizeLanguages(selectedBook);
+                  if (isActive) {
+                    const remaining = currentLangs.filter((c) => c !== code);
+                    updateBookLanguages(selectedBook.id, remaining);
+                    if (activeVisualEdition.langCode === code) {
+                      setActiveVisualKey(remaining[0] ? `${selectedBook.id}:${remaining[0]}` : null);
+                    }
+                    return;
+                  }
+                  // Adding English or any 2nd+ language -> require choosing cover (starts as NOT completed!)
+                  if (code === 'en' || currentLangs.length >= 1) {
+                    setCoverPickerState({
+                      book: selectedBook,
+                      langCode: code,
+                      isNewEdition: true,
+                      initialCoverUrl: '',
+                    });
+                  } else {
+                    updateBookLanguages(selectedBook.id, [...currentLangs, code]);
+                    setActiveVisualKey(`${selectedBook.id}:${code}`);
+                  }
+                }}
+                compact
+                showHint={false}
+              />
+            </Box>
+
+            {selectedBookStats && (selectedBookStats.total > 0 || selectedBookStats.timeStr || selectedBookStats.combinedTimeStr) && (
+              <Box sx={{ mt: 2, p: 1.75, borderRadius: '16px', bgcolor: 'background.surfaceVariant', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+                {selectedBookStats.total > 0 && (
+                  <Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                      <Typography variant="caption" color="text.secondary" fontWeight={500}>
+                        Fortschritt{activeVisualEdition.meta && modalVisualEditions.length > 1 ? ` (${activeVisualEdition.meta.short})` : ''}
+                      </Typography>
+                      <Typography variant="caption" color="text.primary" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {selectedBookStats.pagesRead} / {selectedBookStats.total} S. · {selectedBookStats.pct}%
+                      </Typography>
+                    </Box>
+                    <LinearProgress variant="determinate" value={selectedBookStats.pct} sx={{ height: 6, borderRadius: 9999 }} />
+                  </Box>
+                )}
+
+                {selectedBookStats.timeStr && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Typography variant="caption" color="text.secondary">
+                      Bisherige Lesezeit
+                    </Typography>
+                    <Typography variant="caption" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {selectedBookStats.timeStr} ({selectedBookStats.sessionsCount} {selectedBookStats.sessionsCount === 1 ? 'Session' : 'Sessions'})
+                    </Typography>
+                  </Box>
+                )}
+
+                {selectedBookStats.combinedTimeStr && modalVisualEditions.length > 1 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
+                    <Typography variant="caption" color="text.secondary">
+                      Gesamt über alle Ausgaben
+                    </Typography>
+                    <Typography variant="caption" fontWeight={700} color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {selectedBookStats.combinedTimeStr}
+                    </Typography>
+                  </Box>
+                )}
+              </Box>
+            )}
+
+            {/* Lese-Verlauf: alle Sessions dieses Buchs (bzw. dieser Ausgabe), bearbeitbar */}
+            {selectedBookSessions.length > 0 && (
+              <Box sx={{ mt: 2 }}>
+                <Box
+                  onClick={() => setHistoryOpen((v) => !v)}
+                  sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', userSelect: 'none', py: 0.5 }}
+                >
+                  <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Lese-Verlauf ({selectedBookSessions.length})
+                  </Typography>
+                  <ExpandMoreIcon sx={{ fontSize: 20, color: 'text.secondary', transform: historyOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+                </Box>
+                <Collapse in={historyOpen} unmountOnExit>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 0.75 }}>
+                    {selectedBookSessions.map((s) => {
+                      const isEditing = historyEdit?.id === s.id;
+                      const mins = Math.round((s.timeSpent || 0) / 60);
+                      const dateLabel = s.date ? new Date(s.date).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
+                      if (isEditing) {
+                        return (
+                          <Box key={s.id} sx={{ p: 1.25, borderRadius: '14px', bgcolor: 'background.surfaceVariant', display: 'flex', flexDirection: 'column', gap: 1 }}>
+                            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+                              <TextField label="Datum" type="date" size="small" value={historyEdit.date}
+                                onChange={(e) => setHistoryEdit({ ...historyEdit, date: e.target.value })}
+                                InputLabelProps={{ shrink: true }} sx={{ gridColumn: '1 / -1' }} />
+                              <TextField label="Minuten" type="number" size="small" value={historyEdit.minutes}
+                                onChange={(e) => setHistoryEdit({ ...historyEdit, minutes: e.target.value })} />
+                              <TextField label="Seiten gelesen" type="number" size="small" value={historyEdit.amount}
+                                onChange={(e) => setHistoryEdit({ ...historyEdit, amount: e.target.value })} />
+                              <TextField label="Bis Seite" type="number" size="small" value={historyEdit.endedOnPage}
+                                onChange={(e) => setHistoryEdit({ ...historyEdit, endedOnPage: e.target.value })} sx={{ gridColumn: '1 / -1' }} />
+                            </Box>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                              <Button size="small" color="error" onClick={async () => {
+                                if (window.confirm('Diesen Lese-Eintrag wirklich löschen?')) {
+                                  await deleteReadingSession(s.id);
+                                  setHistoryEdit(null);
+                                }
+                              }}>Löschen</Button>
+                              <Box sx={{ display: 'flex', gap: 1 }}>
+                                <Button size="small" onClick={() => setHistoryEdit(null)}>Abbrechen</Button>
+                                <Button size="small" variant="contained" sx={{ borderRadius: 9999 }} onClick={async () => {
+                                  await updateReadingSession(
+                                    s.id,
+                                    (parseInt(historyEdit.minutes, 10) || 0) * 60,
+                                    parseFloat(historyEdit.amount) || 0,
+                                    historyEdit.endedOnPage,
+                                    s.bookId,
+                                    historyEdit.date || undefined,
+                                    s.language || undefined
+                                  );
+                                  setHistoryEdit(null);
+                                }}>Speichern</Button>
+                              </Box>
+                            </Box>
+                          </Box>
+                        );
+                      }
+                      return (
+                        <Box key={s.id} sx={{ px: 1.25, py: 0.85, borderRadius: '12px', bgcolor: 'background.surfaceVariant', display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.8rem' }}>{dateLabel}</Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {mins} Min.{s.amount ? ` · ${s.amount} S.` : ''}{s.endedOnPage ? ` · bis S. ${s.endedOnPage}` : ''}
+                            </Typography>
+                          </Box>
+                          <IconButton size="small" aria-label="Eintrag bearbeiten" onClick={() => setHistoryEdit({
+                            id: s.id,
+                            date: s.date ? s.date.slice(0, 10) : '',
+                            minutes: mins,
+                            amount: s.amount ?? '',
+                            endedOnPage: s.endedOnPage ?? '',
+                          })} sx={{ color: 'text.secondary' }}>
+                            <EditIcon sx={{ fontSize: 17 }} />
+                          </IconButton>
+                        </Box>
+                      );
+                    })}
+                  </Box>
+                </Collapse>
+              </Box>
+            )}
 
             {/* Unobtrusive background categories & thematic tags */}
             <Box sx={{ mt: 2, pt: 1.75, borderTop: '1px solid', borderColor: 'divider', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
