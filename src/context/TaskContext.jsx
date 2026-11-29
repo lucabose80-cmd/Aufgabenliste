@@ -757,6 +757,22 @@ export const TaskProvider = ({ children }) => {
     };
     if (!user) setReadingSessions([...readingSessions, newSession]);
     if (user) await setDoc(doc(db, 'users', user.uid, 'readingSessions', newSession.id), newSession);
+
+    // Buch automatisch auf „Gelesen“ setzen, wenn die letzte Seite erreicht wurde
+    const endPage = newSession.endedOnPage || 0;
+    const sessionBook = bookId ? books.find(b => b.id === bookId) : null;
+    if (sessionBook && endPage > 0) {
+      const langs = normalizeLanguages(sessionBook);
+      const code = normalizedLang && langs.includes(normalizedLang) ? normalizedLang : langs[0];
+      if (code) {
+        const ed = (sessionBook.languageEditions || {})[code] || {};
+        const total = Number(ed.totalPages || sessionBook.totalPages) || 0;
+        const alreadyDone = ed.completed !== undefined ? !!ed.completed : (langs[0] === code && !!sessionBook.completed);
+        if (total > 0 && endPage >= total && !alreadyDone) {
+          await updateBookEdition(bookId, code, { completed: true, planned: false });
+        }
+      }
+    }
   };
 
   const deleteReadingSession = async (id) => {

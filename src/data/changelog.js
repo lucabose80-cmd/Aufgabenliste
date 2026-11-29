@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.5.1';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.5.1',
+    date: '29.11.2026',
+    title: 'Fix: Seitenzahl-Änderung & automatischer Status „Gelesen“',
+    highlights: [
+      'Behoben: Eine im Stift-Dialog geänderte Seitenzahl (z. B. Leseprobe abgezogen) wird jetzt auch bei Büchern mit nur einer Sprache sofort angezeigt.',
+      'Bücher springen automatisch auf „Gelesen“, sobald die letzte Seite erreicht ist – beim Speichern einer Lese-Session oder wenn die reduzierte Seitenzahl bereits erreicht wurde.',
+    ],
+  },
   {
     version: '2.5.0',
     date: '23.11.2026',

@@ -484,6 +484,23 @@ const BookManager = ({ onStartReading }) => {
       normalizedEditions[formLanguages[0]].totalPages = parsedTotalPages && parsedTotalPages > 0 ? parsedTotalPages : null;
     }
 
+    // Automatisch auf „Gelesen“ springen, wenn die gelesenen Seiten die (ggf. gerade
+    // reduzierte) Gesamtseitenzahl erreichen, z. B. wenn die Leseprobe abgezogen wurde.
+    if (editingBook) {
+      formLanguages.forEach((code) => {
+        const ed = normalizedEditions[code];
+        if (!ed || ed.completed || ed.planned) return;
+        const sessions = getSessionsForEntry(editingBook, formLanguages.length >= 2 ? code : null);
+        if (sessions.length === 0) return;
+        const maxEnded = Math.max(0, ...sessions.map((s) => s.endedOnPage || 0));
+        const read = maxEnded > 0 ? maxEnded : sessions.reduce((acc, s) => acc + (s.amount || 0), 0);
+        const total = Number(ed.totalPages || parsedTotalPages) || 0;
+        if (total > 0 && read >= total) {
+          normalizedEditions[code] = { ...ed, completed: true, planned: false };
+        }
+      });
+    }
+
     if (editingBookId) {
       updateBook(
         editingBookId,
