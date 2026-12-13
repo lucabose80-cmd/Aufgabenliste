@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { db } from '../firebase';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp, updateDoc, where, getDocs, arrayUnion, arrayRemove, writeBatch } from 'firebase/firestore';
+import { useTaskContext } from '../context/TaskContext';
+import { db, commitFirestoreWrite } from '../firebase';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp, updateDoc, where, arrayUnion, arrayRemove, writeBatch } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import {
   Box, Typography, TextField, Button, IconButton, Select, MenuItem,
@@ -19,6 +20,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
+import CloudOffIcon from '@mui/icons-material/CloudOff';
 import { startOfWeek, parseISO } from 'date-fns';
 
 import {
@@ -259,7 +261,29 @@ function CategorySection({ id, title, items, toggleItem, deleteItem, adjustQuant
 
 const ShoppingList = () => {
   const { user } = useAuth();
+  const { allUsersDB = [], userDisplayName } = useTaskContext();
   const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    const syncOnline = () => {
+      if (typeof navigator !== 'undefined') setIsOnline(navigator.onLine);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('focus', syncOnline);
+    document.addEventListener('visibilitychange', syncOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('focus', syncOnline);
+      document.removeEventListener('visibilitychange', syncOnline);
+    };
+  }, []);
 
   const [allLists, setAllLists] = useState([]);
   const [activeListId, setActiveListId] = useState('');
@@ -271,9 +295,8 @@ const ShoppingList = () => {
   const [newUnit, setNewUnit] = useState('x');
   const [newCategory, setNewCategory] = useState('daily');
 
-  const [allUsersDB, setAllUsersDB] = useState([]);
   const [selectedUserToInvite, setSelectedUserToInvite] = useState('');
-  const [isListLoading, setIsListLoading] = useState(true);
+  const [isListLoading, setIsListLoading] = useState(Boolean(user));
   const [showCompleted, setShowCompleted] = useState(false);
   const [showMeta, setShowMeta] = useState(false);
 
@@ -289,9 +312,12 @@ const ShoppingList = () => {
   );
 
   useEffect(() => {
-    if (!user) { setAllLists([]); setActiveListId(''); setIsListLoading(false); return; }
+    if (!user) return undefined;
+    const fallbackMs = (typeof navigator !== 'undefined' && navigator.onLine === false) ? 1000 : 3500;
+    const loadingTimer = setTimeout(() => setIsListLoading(false), fallbackMs);
     const q = query(collection(db, 'shared_lists'), where('members', 'array-contains', user.uid));
-    return onSnapshot(q, (snap) => {
+    const unsub = onSnapshot(q, (snap) => {
+      clearTimeout(loadingTimer);
       const lists = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       setAllLists(lists);
       if (lists.length > 0 && (!activeListId || !lists.find(l => l.id === activeListId))) {
@@ -300,140 +326,159 @@ const ShoppingList = () => {
         setActiveListId('');
       }
       setIsListLoading(false);
+    }, (err) => {
+      clearTimeout(loadingTimer);
+      console.warn('ShoppingList lists snapshot warning:', err);
+      setIsListLoading(false);
     });
+    return () => {
+      clearTimeout(loadingTimer);
+      unsub();
+    };
   }, [user, activeListId]);
 
   useEffect(() => {
-    if (!user || !activeList) return;
-    getDocs(collection(db, 'users')).then(snap => {
-      const list = snap.docs.map(d => d.data());
-      setAllUsersDB(list);
-      const invitable = list.filter(u => u.uid !== user.uid && !activeList.members?.includes(u.uid));
-      if (invitable.length > 0) setSelectedUserToInvite(invitable[0].uid);
-    }).catch(() => {});
-  }, [user, activeList]);
-
-  useEffect(() => {
-    if (!user || !activeList) { setItems([]); return; }
+    if (!user || !activeList) return undefined;
     const q = query(collection(db, 'shared_lists', activeList.id, 'items'), orderBy('createdAt', 'desc'));
     return onSnapshot(q, (snap) => {
       const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
       const loaded = [];
       snap.docs.forEach(d => {
-        const item = { id: d.id, ...d.data() };
+        const item = { id: d.id, ...d.data({ serverTimestamps: 'estimate' }) };
         if (item.completed && item.completedAt && parseISO(item.completedAt) < weekStart) {
-          deleteDoc(doc(db, 'shared_lists', activeList.id, 'items', item.id));
+          commitFirestoreWrite(deleteDoc(doc(db, 'shared_lists', activeList.id, 'items', item.id)));
         } else {
           loaded.push(item);
         }
       });
       setItems(loaded);
       setIsListLoading(false);
+    }, (err) => {
+      console.warn('ShoppingList items snapshot warning:', err);
+      setIsListLoading(false);
     });
   }, [user, activeList]);
 
-  const handleCreateList = async () => {
+  const invitableUsers = (allUsersDB || []).filter(u => u.uid !== user?.uid && !activeList?.members?.includes(u.uid));
+  const effectiveInviteUid = selectedUserToInvite && invitableUsers.some(u => u.uid === selectedUserToInvite)
+    ? selectedUserToInvite
+    : (invitableUsers[0]?.uid || '');
+
+  const handleCreateList = () => {
     if (!user || !newListName.trim()) return;
     const id = uuidv4();
-    await setDoc(doc(db, 'shared_lists', id), { name: newListName.trim(), createdBy: user.uid, createdAt: serverTimestamp(), members: [user.uid] });
+    commitFirestoreWrite(
+      setDoc(doc(db, 'shared_lists', id), {
+        name: newListName.trim(),
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        members: [user.uid],
+      })
+    );
     setActiveListId(id);
     setIsCreateModalOpen(false);
     setNewListName('');
   };
 
-  const handleInviteUser = async () => {
-    if (!selectedUserToInvite || !activeList) return;
-    await updateDoc(doc(db, 'shared_lists', activeList.id), { pendingMembers: arrayUnion(selectedUserToInvite) });
+  const handleInviteUser = () => {
+    if (!effectiveInviteUid || !activeList) return;
+    commitFirestoreWrite(
+      updateDoc(doc(db, 'shared_lists', activeList.id), { pendingMembers: arrayUnion(effectiveInviteUid) })
+    );
     setSelectedUserToInvite('');
   };
 
-  const handleLeaveList = async () => {
+  const handleLeaveList = () => {
     if (!user || !activeList) return;
     if (confirm('Liste wirklich verlassen?')) {
-      await updateDoc(doc(db, 'shared_lists', activeList.id), { members: arrayRemove(user.uid) });
+      commitFirestoreWrite(
+        updateDoc(doc(db, 'shared_lists', activeList.id), { members: arrayRemove(user.uid) })
+      );
     }
   };
 
-  const addItemToList = async (text, quantity = '1', unit = 'x', category = 'daily') => {
+  const addItemToList = (text, quantity = '1', unit = 'x', category = 'daily') => {
     const cleanText = (text || '').trim();
     if (!cleanText || !user || !activeList) return;
-    let myName = user.email;
-    try {
-      const snap = await getDocs(query(collection(db, 'users'), where('uid', '==', user.uid)));
-      if (!snap.empty && snap.docs[0].data().displayName) myName = snap.docs[0].data().displayName;
-    } catch {}
+    const me = (allUsersDB || []).find(u => u.uid === user.uid);
+    const myName = userDisplayName || me?.displayName || user.displayName || user.email;
     const catItems = items.filter(i => (i.category || 'daily') === category);
     const maxOrder = catItems.reduce((m, i) => Math.max(m, i.order || 0), 0);
     const id = uuidv4();
-    await setDoc(doc(db, 'shared_lists', activeList.id, 'items', id), {
-      text: cleanText,
-      quantity: (quantity || '1').toString().trim() || '1',
-      unit: unit || 'x',
-      completed: false,
-      createdAt: serverTimestamp(),
-      addedBy: myName,
-      category,
-      order: maxOrder + 10
-    });
+    commitFirestoreWrite(
+      setDoc(doc(db, 'shared_lists', activeList.id, 'items', id), {
+        text: cleanText,
+        quantity: (quantity || '1').toString().trim() || '1',
+        unit: unit || 'x',
+        completed: false,
+        createdAt: serverTimestamp(),
+        addedBy: myName,
+        category,
+        order: maxOrder + 10
+      })
+    );
 
     // Track frequency for "Häufig gekauft" quick-add chips
     try {
-      const key = cleanText.toLowerCase().replace(/[.#$/\[\]]/g, '_');
+      const key = cleanText.toLowerCase().replace(/[.#$/[\]]/g, '_');
       const existingFreq = activeList.frequentItems || {};
       const prev = existingFreq[key];
-      await setDoc(
-        doc(db, 'shared_lists', activeList.id),
-        {
-          frequentItems: {
-            [key]: {
-              text: cleanText,
-              count: (prev?.count || 0) + 1,
-              category,
-              unit: unit || 'x',
-              quantity: (quantity || '1').toString().trim() || '1',
-              lastUsed: new Date().toISOString(),
+      commitFirestoreWrite(
+        setDoc(
+          doc(db, 'shared_lists', activeList.id),
+          {
+            frequentItems: {
+              [key]: {
+                text: cleanText,
+                count: (prev?.count || 0) + 1,
+                category,
+                unit: unit || 'x',
+                quantity: (quantity || '1').toString().trim() || '1',
+                lastUsed: new Date().toISOString(),
+              },
             },
           },
-        },
-        { merge: true }
+          { merge: true }
+        )
       );
-    } catch {}
+    } catch {
+      // ignore frequency tracking errors
+    }
   };
 
-  const handleAddItem = async (e) => {
+  const handleAddItem = (e) => {
     e.preventDefault();
     if (!newItemText.trim() || !user || !activeList) return;
-    await addItemToList(newItemText, newQuantity, newUnit, newCategory);
+    addItemToList(newItemText, newQuantity, newUnit, newCategory);
     setNewItemText('');
     setNewQuantity('1');
   };
 
-  const toggleItem = async (id, currentStatus) => {
+  const toggleItem = (id, currentStatus) => {
     if (!user || !activeList) return;
-    let myName = user.displayName || user.email || 'Unbekannt';
-    const me = allUsersDB.find(u => u.uid === user.uid);
-    if (me?.displayName) myName = me.displayName;
+    const me = (allUsersDB || []).find(u => u.uid === user.uid);
+    const myName = userDisplayName || me?.displayName || user.displayName || user.email || 'Unbekannt';
     const updateData = { completed: !currentStatus };
     if (!currentStatus) {
       updateData.completedAt = new Date().toISOString();
       updateData.completedBy = myName;
       const remaining = items.filter(i => !i.completed && i.id !== id);
-      if (remaining.length === 0 && items.length > 0) {
+      if (remaining.length === 0 && items.length > 0 && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         fetch('/api/shopping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ listName: activeList.name, completedByUid: user.uid }) }).catch(() => {});
       }
     } else {
       updateData.completedAt = null;
       updateData.completedBy = null;
     }
-    await updateDoc(doc(db, 'shared_lists', activeList.id, 'items', id), updateData);
+    commitFirestoreWrite(updateDoc(doc(db, 'shared_lists', activeList.id, 'items', id), updateData));
   };
 
-  const deleteItem = async (id) => {
+  const deleteItem = (id) => {
     if (!user || !activeList) return;
-    await deleteDoc(doc(db, 'shared_lists', activeList.id, 'items', id));
+    commitFirestoreWrite(deleteDoc(doc(db, 'shared_lists', activeList.id, 'items', id)));
   };
 
-  const adjustQuantity = async (item, direction) => {
+  const adjustQuantity = (item, direction) => {
     if (!user || !activeList || !item) return;
     const unit = item.unit || 'x';
     const current = parseFloat(String(item.quantity || '1').replace(',', '.')) || 1;
@@ -441,18 +486,20 @@ const ShoppingList = () => {
     const minVal = (unit === 'g' || unit === 'ml') ? 50 : (unit === 'kg' || unit === 'L') ? 0.5 : 1;
     const nextRaw = Math.max(minVal, Math.round((current + direction * step) * 100) / 100);
     if (nextRaw === current) return;
-    await updateDoc(doc(db, 'shared_lists', activeList.id, 'items', item.id), {
-      quantity: String(nextRaw),
-    });
+    commitFirestoreWrite(
+      updateDoc(doc(db, 'shared_lists', activeList.id, 'items', item.id), {
+        quantity: String(nextRaw),
+      })
+    );
   };
 
-  const handleClearCompleted = async () => {
+  const handleClearCompleted = () => {
     if (!user || !activeList || completedItems.length === 0) return;
     const batch = writeBatch(db);
     completedItems.forEach((item) => {
       batch.delete(doc(db, 'shared_lists', activeList.id, 'items', item.id));
     });
-    await batch.commit().catch(console.error);
+    commitFirestoreWrite(batch.commit());
     setClearCompletedOpen(false);
     setShowCompleted(false);
   };
@@ -461,7 +508,7 @@ const ShoppingList = () => {
   const generalItems = items.filter(i => i.category === 'general' && !i.completed).sort((a, b) => (a.order || 0) - (b.order || 0));
   const completedItems = items.filter(i => i.completed);
 
-  const handleDragEnd = async ({ active, over }) => {
+  const handleDragEnd = ({ active, over }) => {
     setActiveDragId(null);
     if (!over) return;
     const activeItem = items.find(i => i.id === active.id);
@@ -475,7 +522,8 @@ const ShoppingList = () => {
     const activeIndex = list.findIndex(i => i.id === active.id);
     if ((activeItem.category || 'daily') !== targetCategory) {
       const overIndex = list.findIndex(i => i.id === over.id);
-      overIndex !== -1 ? list.splice(overIndex, 0, activeItem) : list.push(activeItem);
+      if (overIndex !== -1) list.splice(overIndex, 0, activeItem);
+      else list.push(activeItem);
     } else {
       if (active.id === over.id) return;
       const overIndex = list.findIndex(i => i.id === over.id);
@@ -485,7 +533,7 @@ const ShoppingList = () => {
     list.forEach((item, index) => {
       batch.update(doc(db, 'shared_lists', activeList.id, 'items', item.id), { order: index * 10, category: targetCategory });
     });
-    await batch.commit().catch(console.error);
+    commitFirestoreWrite(batch.commit());
   };
 
   if (!user) return (
@@ -497,12 +545,30 @@ const ShoppingList = () => {
 
   if (isListLoading) return <Box sx={{ display: 'flex', justifyContent: 'center', p: 6 }}><CircularProgress /></Box>;
 
-  const invitableUsers = allUsersDB.filter(u => u.uid !== user.uid && !activeList?.members?.includes(u.uid));
-
-  const isDark = theme.palette.mode === 'dark';
-
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0, pb: 14, maxWidth: 680, mx: 'auto' }}>
+      {!isOnline && (
+        <Box
+          sx={{
+            mb: 2,
+            px: 2.25,
+            py: 1.25,
+            bgcolor: alpha(theme.palette.warning.main, isDark ? 0.14 : 0.1),
+            color: 'warning.main',
+            border: '1px solid',
+            borderColor: alpha(theme.palette.warning.main, 0.35),
+            borderRadius: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1.25,
+          }}
+        >
+          <CloudOffIcon fontSize="small" />
+          <Typography variant="body2" fontWeight={600} sx={{ fontSize: '0.84rem' }}>
+            Offline-Modus aktiv — Einkaufslisten-Änderungen werden lokal gespeichert und automatisch synchronisiert.
+          </Typography>
+        </Box>
+      )}
 
       {/* ── Top bar: list selector ── */}
       <Box
@@ -583,7 +649,7 @@ const ShoppingList = () => {
           {invitableUsers.length > 0 && (
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
               <PersonAddIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-              <Select value={selectedUserToInvite} onChange={(e) => setSelectedUserToInvite(e.target.value)} size="small" sx={{ flex: 1, fontSize: '0.85rem' }}>
+              <Select value={effectiveInviteUid} onChange={(e) => setSelectedUserToInvite(e.target.value)} size="small" sx={{ flex: 1, fontSize: '0.85rem' }}>
                 {invitableUsers.map(u => <MenuItem key={u.uid} value={u.uid}>{u.displayName || u.email}</MenuItem>)}
               </Select>
               <Button variant="contained" size="small" onClick={handleInviteUser} sx={{ whiteSpace: 'nowrap' }}>Einladen</Button>

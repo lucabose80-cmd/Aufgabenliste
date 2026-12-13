@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { auth, db } from '../firebase';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { auth, db, commitFirestoreWrite } from '../firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { 
   signInWithEmailAndPassword, 
@@ -17,19 +17,17 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
       
       if (currentUser) {
-        try {
-          await setDoc(doc(db, 'users', currentUser.uid), {
+        commitFirestoreWrite(
+          setDoc(doc(db, 'users', currentUser.uid), {
             email: currentUser.email,
             uid: currentUser.uid
-          }, { merge: true });
-        } catch (err) {
-          console.error("Fehler beim Speichern des Nutzer-Verzeichnisses:", err);
-        }
+          }, { merge: true })
+        );
       }
     });
     return unsubscribe;

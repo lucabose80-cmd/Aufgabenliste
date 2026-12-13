@@ -34,3 +34,13 @@ isSupported().then((supported) => {
   }
 }).catch(console.error);
 
+// Fire-and-forget wrapper for Firestore mutations when persistentLocalCache is enabled:
+// Writes go synchronously to IndexedDB and trigger onSnapshot immediately, whereas the
+// returned Promise only resolves once the server ACKs when online.
+export const commitFirestoreWrite = (promise) => {
+  if (promise && typeof promise.catch === 'function') {
+    promise.catch((err) => console.warn('Firestore offline/background write warning:', err));
+  }
+};
+
+

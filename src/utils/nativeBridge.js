@@ -1,9 +1,16 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import {
+  isBookFullyCompleted,
+  isBookPlanned,
+  getPrimaryActiveLanguage,
+  getBookCoverForLanguage,
+} from './bookLanguages';
 
 const NativeWidgets = registerPlugin('NativeWidgets');
 const OTA_MANIFEST_URL = 'https://aufgabenliste-beta.vercel.app/ota-manifest.json';
 const OTA_VERSION_STORAGE_KEY = 'aufgabenliste_ota_version';
+const cachedCoverUriMap = new Map();
 
 export const isNativeAndroid = () => {
   try {
@@ -13,23 +20,106 @@ export const isNativeAndroid = () => {
   }
 };
 
-export const syncNativeBooks = async (books, selectedBookId = '') => {
+const pickLatestWidgetBook = (books = [], selectedBookId = '', readingSessions = []) => {
+  const list = Array.isArray(books) ? books : [];
+  if (list.length === 0) return null;
+
+  const activeBooks = list.filter((b) => !isBookFullyCompleted(b) && !isBookPlanned(b));
+
+  if (selectedBookId) {
+    const matchedActive = activeBooks.find((b) => b.id === selectedBookId);
+    if (matchedActive) return matchedActive;
+  }
+
+  const sortedSessions = [...(Array.isArray(readingSessions) ? readingSessions : [])].sort((a, b) => {
+    const d = new Date(b?.date || 0) - new Date(a?.date || 0);
+    if (d !== 0) return d;
+    return new Date(b?.createdAt || 0) - new Date(a?.createdAt || 0);
+  });
+
+  for (const session of sortedSessions) {
+    if (!session?.bookId) continue;
+    const match = activeBooks.find((b) => b.id === session.bookId);
+    if (match) return match;
+  }
+
+  if (activeBooks.length > 0) {
+    const sortedActive = [...activeBooks].sort(
+      (a, b) => new Date(b?.createdAt || 0) - new Date(a?.createdAt || 0)
+    );
+    return sortedActive[0];
+  }
+
+  for (const session of sortedSessions) {
+    if (!session?.bookId) continue;
+    const match = list.find((b) => b.id === session.bookId);
+    if (match) return match;
+  }
+
+  return list[0];
+};
+
+export const syncNativeBooks = async (books, selectedBookId = '', readingSessions = []) => {
   if (!isNativeAndroid()) return;
   try {
-    const activeBooks = (books || [])
-      .filter((b) => !b.completed && !b.planned)
-      .map((b) => ({
-        id: b.id,
-        name: b.name || 'Buch',
-        author: b.author || '',
-      }));
+    const targetBook = pickLatestWidgetBook(books, selectedBookId, readingSessions);
+    const activeLang = targetBook ? getPrimaryActiveLanguage(targetBook) : null;
+    const coverUrl = targetBook ? (getBookCoverForLanguage(targetBook, activeLang) || '') : '';
+    const widgetPayload = targetBook
+      ? [{
+          id: targetBook.id,
+          name: targetBook.name || 'Buch',
+          author: targetBook.author || '',
+          coverUrl,
+        }]
+      : [];
+
     await NativeWidgets.syncBooks({
-      booksJson: JSON.stringify(activeBooks),
-      selectedBookId: selectedBookId || '',
+      booksJson: JSON.stringify(widgetPayload),
+      selectedBookId: targetBook?.id || '',
+      selectedCoverUrl: coverUrl,
     });
   } catch (e) {
     console.warn('syncNativeBooks failed:', e);
   }
+};
+
+export const cacheNativeCovers = async (urls = []) => {
+  if (!isNativeAndroid()) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  try {
+    const unique = Array.from(
+      new Set(
+        (urls || [])
+          .filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim()))
+          .map((u) => u.trim())
+      )
+    );
+    if (unique.length === 0) return;
+    await NativeWidgets.cacheCovers({ urlsJson: JSON.stringify(unique) });
+  } catch (e) {
+    console.warn('cacheNativeCovers failed:', e);
+  }
+};
+
+export const resolveCachedCoverSrc = async (coverUrl) => {
+  if (!isNativeAndroid() || typeof coverUrl !== 'string') return null;
+  const clean = coverUrl.trim();
+  if (!/^https?:\/\//i.test(clean)) return null;
+  if (cachedCoverUriMap.has(clean)) {
+    return cachedCoverUriMap.get(clean);
+  }
+  try {
+    const res = await NativeWidgets.getCachedCover({ url: clean });
+    if (res?.localPath) {
+      const uri = Capacitor.convertFileSrc(res.localPath);
+      cachedCoverUriMap.set(clean, uri);
+      return uri;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
 };
 
 export const syncNativeTasks = async (tasks) => {

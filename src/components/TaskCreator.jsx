@@ -1,8 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import { useAuth } from '../context/AuthContext';
-import { db } from '../firebase';
-import { collection, getDocs } from 'firebase/firestore';
 import { 
   Box, Card, Typography, TextField, MenuItem, Button, 
   IconButton, List, ListItem, ListItemText, ListItemSecondaryAction,
@@ -16,7 +14,7 @@ import ClearIcon from '@mui/icons-material/Clear';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 
 const TaskCreator = ({ initialEditTaskId = null, onClose = null, isOverlay = false }) => {
-  const { addTask, updateTask, deleteTask, tasks, categories } = useTaskContext();
+  const { addTask, updateTask, deleteTask, tasks, categories, allUsersDB } = useTaskContext();
   const { user } = useAuth();
   
   const [editingTaskId, setEditingTaskId] = useState(null);
@@ -31,27 +29,10 @@ const TaskCreator = ({ initialEditTaskId = null, onClose = null, isOverlay = fal
   
   const [isShared, setIsShared] = useState(false);
   const [selectedMembers, setSelectedMembers] = useState([]);
-  const [allUsers, setAllUsers] = useState([]);
-
-  useEffect(() => {
-    if (!user) return;
-    const fetchUsers = async () => {
-      try {
-        const usersSnap = await getDocs(collection(db, 'users'));
-        const usersList = [];
-        usersSnap.forEach(doc => {
-          const u = doc.data();
-          if (u.uid !== user.uid) {
-            usersList.push(u);
-          }
-        });
-        setAllUsers(usersList);
-      } catch (err) {
-        console.error("Fehler beim Laden der Benutzer:", err);
-      }
-    };
-    fetchUsers();
-  }, [user]);
+  const allUsers = useMemo(
+    () => (allUsersDB || []).filter((u) => u.uid && u.uid !== user?.uid),
+    [allUsersDB, user?.uid]
+  );
 
   useEffect(() => {
     if (initialEditTaskId) {

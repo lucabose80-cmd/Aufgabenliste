@@ -20,6 +20,7 @@ import { db } from './firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { initOfflineFirstOtaUpdater, notifyNativeAppResumed } from './utils/nativeBridge';
 import { APP_VERSION } from './data/changelog';
+import BookCompletionModal from './components/BookCompletionModal';
 
 // Code-split secondary views so initial app startup stays lean and fast
 const CategoriesManager = lazy(() => import('./components/CategoriesManager'));
@@ -362,6 +363,7 @@ function MainApp() {
 
         <AuthModal open={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
         <ProfileModal open={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} />
+        <BookCompletionModal />
       
       <Dialog 
         open={isInvitationsModalOpen} 

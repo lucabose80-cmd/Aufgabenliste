@@ -1,14 +1,15 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { format, subHours } from 'date-fns';
 import { useAuth } from './AuthContext';
-import { db } from '../firebase';
+import { db, commitFirestoreWrite } from '../firebase';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch, getDocs, query, where, arrayUnion, arrayRemove } from 'firebase/firestore';
 import {
   syncNativeBooks,
   syncNativeTasks,
   getNativePendingState,
-  clearNativePendingFinish
+  clearNativePendingFinish,
+  cacheNativeCovers,
 } from '../utils/nativeBridge';
 import {
   normalizeLanguages,
@@ -21,6 +22,40 @@ import { fetchBookGenresAndTags } from '../utils/bookCoverApi';
 const TaskContext = createContext();
 
 export const useTaskContext = () => useContext(TaskContext);
+
+const TIMER_STORAGE_KEY = 'aufgabenliste_timer_state';
+
+const readSavedTimerState = () => {
+  try {
+    const raw = localStorage.getItem(TIMER_STORAGE_KEY);
+    if (!raw) return { running: false, seconds: 0, baseSeconds: 0, startedAtEpochMs: null };
+    const parsed = JSON.parse(raw);
+    const base = Math.max(0, Number(parsed.baseSeconds) || 0);
+    if (parsed.running && parsed.startedAtEpochMs) {
+      const startedAt = Number(parsed.startedAtEpochMs);
+      const extra = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+      return { running: true, seconds: base + extra, baseSeconds: base, startedAtEpochMs: startedAt };
+    }
+    return { running: false, seconds: base, baseSeconds: base, startedAtEpochMs: null };
+  } catch {
+    return { running: false, seconds: 0, baseSeconds: 0, startedAtEpochMs: null };
+  }
+};
+
+const writeSavedTimerState = (running, baseSeconds, startedAtEpochMs) => {
+  try {
+    localStorage.setItem(
+      TIMER_STORAGE_KEY,
+      JSON.stringify({
+        running: !!running,
+        baseSeconds: Math.max(0, Math.round(Number(baseSeconds) || 0)),
+        startedAtEpochMs: running ? (startedAtEpochMs || Date.now()) : null,
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+};
 
 export const TaskProvider = ({ children }) => {
   const { user } = useAuth();
@@ -66,23 +101,70 @@ export const TaskProvider = ({ children }) => {
   });
   const [isLoading, setIsLoading] = useState(true);
 
-  // Global Reading Timer
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [timerSeconds, setTimerSeconds] = useState(0);
-  const timerStartRef = useRef(null);
-  const timerInitialSecondsRef = useRef(0);
+  // Global Reading Timer (persisted in localStorage so offline reloads never lose progress)
+  const [initialTimerState] = useState(() => readSavedTimerState());
+  const [timerRunning, setTimerRunningState] = useState(initialTimerState.running);
+  const [timerSeconds, setTimerSecondsState] = useState(initialTimerState.seconds);
+  const timerRunningRef = useRef(initialTimerState.running);
+  const timerSecondsRef = useRef(initialTimerState.seconds);
+  const timerStartRef = useRef(initialTimerState.startedAtEpochMs);
+  const timerInitialSecondsRef = useRef(initialTimerState.baseSeconds);
+
+  const setTimerRunning = useCallback((nextValOrFn) => {
+    const next = typeof nextValOrFn === 'function' ? !!nextValOrFn(timerRunningRef.current) : !!nextValOrFn;
+    if (next === timerRunningRef.current) return;
+    if (next) {
+      const now = Date.now();
+      timerStartRef.current = now;
+      timerInitialSecondsRef.current = timerSecondsRef.current;
+      timerRunningRef.current = true;
+      writeSavedTimerState(true, timerInitialSecondsRef.current, now);
+      setTimerRunningState(true);
+    } else {
+      const currentSec = timerStartRef.current
+        ? timerInitialSecondsRef.current + Math.max(0, Math.floor((Date.now() - timerStartRef.current) / 1000))
+        : timerSecondsRef.current;
+      timerStartRef.current = null;
+      timerInitialSecondsRef.current = currentSec;
+      timerSecondsRef.current = currentSec;
+      timerRunningRef.current = false;
+      writeSavedTimerState(false, currentSec, null);
+      setTimerSecondsState(currentSec);
+      setTimerRunningState(false);
+    }
+  }, []);
+
+  const setTimerSeconds = useCallback((nextValOrFn) => {
+    const raw = typeof nextValOrFn === 'function' ? nextValOrFn(timerSecondsRef.current) : nextValOrFn;
+    const clean = Math.max(0, Math.round(Number(raw) || 0));
+    timerSecondsRef.current = clean;
+    timerInitialSecondsRef.current = clean;
+    if (timerRunningRef.current) {
+      const now = Date.now();
+      timerStartRef.current = now;
+      writeSavedTimerState(true, clean, now);
+    } else {
+      timerStartRef.current = null;
+      writeSavedTimerState(false, clean, null);
+    }
+    setTimerSecondsState(clean);
+  }, []);
 
   useEffect(() => {
     let interval;
     if (timerRunning) {
-      timerStartRef.current = Date.now();
-      timerInitialSecondsRef.current = timerSeconds;
+      if (!timerStartRef.current) {
+        const now = Date.now();
+        timerStartRef.current = now;
+        timerInitialSecondsRef.current = timerSecondsRef.current;
+        writeSavedTimerState(true, timerInitialSecondsRef.current, now);
+      }
       interval = setInterval(() => {
-        const elapsed = Math.floor((Date.now() - timerStartRef.current) / 1000);
-        setTimerSeconds(timerInitialSecondsRef.current + elapsed);
+        const elapsed = Math.max(0, Math.floor((Date.now() - timerStartRef.current) / 1000));
+        const nextSec = timerInitialSecondsRef.current + elapsed;
+        timerSecondsRef.current = nextSec;
+        setTimerSecondsState(nextSec);
       }, 1000);
-    } else {
-      clearInterval(interval);
     }
     return () => clearInterval(interval);
   }, [timerRunning]);
@@ -184,6 +266,13 @@ export const TaskProvider = ({ children }) => {
     }
 
     setIsLoading(true);
+    const snapErr = (label) => (err) => console.warn(`Firestore snapshot warning (${label}):`, err);
+
+    // Offline safety fallback so logged-in startup never hangs on a loading spinner
+    const fallbackMs = (typeof navigator !== 'undefined' && navigator.onLine === false) ? 1200 : 4000;
+    const loadingFallbackTimer = setTimeout(() => {
+      setIsLoading(false);
+    }, fallbackMs);
 
     const userProfileRef = doc(db, 'users', user.uid);
     const unsubscribeUserProfile = onSnapshot(userProfileRef, (docSnap) => {
@@ -195,42 +284,42 @@ export const TaskProvider = ({ children }) => {
       } else {
         setUserDisplayName('');
       }
-    });
+    }, snapErr('userProfile'));
 
     const usersRef = collection(db, 'users');
     const unsubscribeUsers = onSnapshot(usersRef, (snapshot) => {
       setAllUsersDB(snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() })));
-    });
+    }, snapErr('users'));
 
     const tasksRef = collection(db, 'users', user.uid, 'tasks');
     const unsubscribeTasks = onSnapshot(tasksRef, (snapshot) => {
       const fbTasks = snapshot.docs.map(doc => doc.data());
       setPersonalTasks(fbTasks);
-    });
+    }, snapErr('tasks'));
 
     const sharedTasksRef = collection(db, 'shared_tasks');
     const qShared = query(sharedTasksRef, where('members', 'array-contains', user.uid));
     const unsubscribeSharedTasks = onSnapshot(qShared, (snapshot) => {
       const fbSharedTasks = snapshot.docs.map(doc => doc.data());
       setSharedTasks(fbSharedTasks);
-    });
+    }, snapErr('sharedTasks'));
 
     const qPendingTasks = query(sharedTasksRef, where('pendingMembers', 'array-contains', user.uid));
     const unsubscribePendingTasks = onSnapshot(qPendingTasks, (snapshot) => {
       setPendingTasks(snapshot.docs.map(doc => doc.data()));
-    });
+    }, snapErr('pendingTasks'));
 
     const sharedListsRef = collection(db, 'shared_lists');
     const qPendingLists = query(sharedListsRef, where('pendingMembers', 'array-contains', user.uid));
     const unsubscribePendingLists = onSnapshot(qPendingLists, (snapshot) => {
       setPendingLists(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    });
+    }, snapErr('pendingLists'));
 
     const categoriesRef = collection(db, 'users', user.uid, 'categories');
     const unsubscribeCategories = onSnapshot(categoriesRef, (snapshot) => {
       const fbCategories = snapshot.docs.map(doc => doc.data());
       setCategories(fbCategories);
-    });
+    }, snapErr('categories'));
 
     const readingRef = collection(db, 'users', user.uid, 'readingSessions');
     const unsubscribeReading = onSnapshot(readingRef, { includeMetadataChanges: true }, (snapshot) => {
@@ -238,20 +327,21 @@ export const TaskProvider = ({ children }) => {
         ...doc.data(),
         _hasPendingWrites: doc.metadata.hasPendingWrites
       })));
-    });
+    }, snapErr('readingSessions'));
 
     const booksRef = collection(db, 'users', user.uid, 'books');
     const unsubscribeBooks = onSnapshot(booksRef, (snapshot) => {
       setBooks(snapshot.docs.map(doc => doc.data()));
-    });
+    }, snapErr('books'));
 
     const caloriesRef = collection(db, 'users', user.uid, 'calorieLogs');
     const unsubscribeCalories = onSnapshot(caloriesRef, (snapshot) => {
       setCalorieLogs(snapshot.docs.map(doc => doc.data()));
-    });
+    }, snapErr('calories'));
 
     const settingsRef = doc(db, 'users', user.uid, 'settings', 'general');
     const unsubscribeSettings = onSnapshot(settingsRef, (docSnap) => {
+      clearTimeout(loadingFallbackTimer);
       if (docSnap.exists()) {
         const data = docSnap.data();
         if (data.calorieGoal !== undefined) setCalorieGoal(data.calorieGoal);
@@ -281,9 +371,14 @@ export const TaskProvider = ({ children }) => {
         }
       }
       setIsLoading(false);
+    }, (err) => {
+      clearTimeout(loadingFallbackTimer);
+      snapErr('settings')(err);
+      setIsLoading(false);
     });
 
     const migrateLocalData = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const hasMigrated = localStorage.getItem('migrated_' + user.uid);
       if (hasMigrated) return;
 
@@ -316,6 +411,7 @@ export const TaskProvider = ({ children }) => {
     migrateLocalData();
 
     return () => {
+      clearTimeout(loadingFallbackTimer);
       unsubscribeUserProfile();
       unsubscribeUsers();
       unsubscribeTasks();
@@ -391,21 +487,21 @@ export const TaskProvider = ({ children }) => {
     }
   }, [tasks, isLoading, user]);
 
-  const saveTaskToFirestore = async (taskData) => {
+  const saveTaskToFirestore = (taskData) => {
     if (!user) return;
     if (taskData.isShared) {
-      await setDoc(doc(db, 'shared_tasks', taskData.id), taskData);
+      commitFirestoreWrite(setDoc(doc(db, 'shared_tasks', taskData.id), taskData));
     } else {
-      await setDoc(doc(db, 'users', user.uid, 'tasks', taskData.id), taskData);
+      commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'tasks', taskData.id), taskData));
     }
   };
 
-  const deleteTaskFromFirestore = async (taskId, isShared = false) => {
+  const deleteTaskFromFirestore = (taskId, isShared = false) => {
     if (!user) return;
     if (isShared) {
-      await deleteDoc(doc(db, 'shared_tasks', taskId));
+      commitFirestoreWrite(deleteDoc(doc(db, 'shared_tasks', taskId)));
     } else {
-      await deleteDoc(doc(db, 'users', user.uid, 'tasks', taskId));
+      commitFirestoreWrite(deleteDoc(doc(db, 'users', user.uid, 'tasks', taskId)));
     }
   };
 
@@ -431,10 +527,10 @@ export const TaskProvider = ({ children }) => {
     
     if (!user) {
       if (!newTask.isShared) {
-        setPersonalTasks([...personalTasks, newTask]);
+        setPersonalTasks(prev => [...prev, newTask]);
       }
     }
-    await saveTaskToFirestore(newTask);
+    saveTaskToFirestore(newTask);
   };
 
   const updateTask = async (id, updates) => {
@@ -447,10 +543,10 @@ export const TaskProvider = ({ children }) => {
     }
     
     if (task.isShared !== updatedTask.isShared) {
-      await deleteTaskFromFirestore(task.id, task.isShared);
+      deleteTaskFromFirestore(task.id, task.isShared);
     }
     
-    await saveTaskToFirestore(updatedTask);
+    saveTaskToFirestore(updatedTask);
   };
 
   const reorderTasks = async (activeId, overId) => {
@@ -478,7 +574,7 @@ export const TaskProvider = ({ children }) => {
           : doc(db, 'users', user.uid, 'tasks', t.id);
         batch.update(ref, { order: t.order });
       });
-      await batch.commit();
+      commitFirestoreWrite(batch.commit());
     }
   };
 
@@ -509,7 +605,7 @@ export const TaskProvider = ({ children }) => {
             subTasks: (t.subTasks || []).map(st => ({ ...st, completed: false, completedBy: null })) 
           }, { merge: true });
         });
-        await batch.commit();
+        commitFirestoreWrite(batch.commit());
         alert('Statistiken erfolgreich zurückgesetzt!');
       }
     } catch (error) {
@@ -523,9 +619,9 @@ export const TaskProvider = ({ children }) => {
     if (!task) return;
     
     if (!user && !task.isShared) {
-      setPersonalTasks(personalTasks.filter(t => t.id !== taskId));
+      setPersonalTasks(prev => prev.filter(t => t.id !== taskId));
     }
-    await deleteTaskFromFirestore(taskId, task.isShared);
+    deleteTaskFromFirestore(taskId, task.isShared);
   };
 
   const toggleSubTask = async (taskId, subTaskId) => {
@@ -544,7 +640,7 @@ export const TaskProvider = ({ children }) => {
     let newCompletedByMap = { ...(task.completedByMap || {}) };
     
     if (task.type === 'general') {
-      if (allCompleted) { await deleteTask(taskId); return; }
+      if (allCompleted) { deleteTask(taskId); return; }
     } else {
       const isMainCompletedToday = (task.completedDates || []).includes(today);
       if (allCompleted && !isMainCompletedToday) {
@@ -560,7 +656,7 @@ export const TaskProvider = ({ children }) => {
     if (!user && !task.isShared) {
       setPersonalTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
     }
-    await saveTaskToFirestore(updatedTask);
+    saveTaskToFirestore(updatedTask);
   };
 
   // Keep a ref of tasks to prevent stale closures in async functions like onUndo
@@ -617,15 +713,15 @@ export const TaskProvider = ({ children }) => {
     
     if (task.type === 'general') { 
       playDing();
-      await deleteTask(taskId); 
-      showSnackbar('Aufgabe erledigt!', async () => {
+      deleteTask(taskId); 
+      showSnackbar('Aufgabe erledigt!', () => {
         if (!user && !task.isShared) setPersonalTasks(prev => [...prev, task]);
-        await saveTaskToFirestore(task);
+        saveTaskToFirestore(task);
       });
       import('canvas-confetti').then(confetti => {
         confetti.default({ particleCount: 80, spread: 60, origin: { y: 0.8 }, zIndex: 9999 });
       });
-      if (task.isShared && task.members && user) {
+      if (task.isShared && task.members && user && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const otherMembers = task.members.filter(m => m !== user.uid);
         if (otherMembers.length > 0) {
           fetch('/api/notify', {
@@ -659,11 +755,11 @@ export const TaskProvider = ({ children }) => {
     if (!user && !task.isShared) {
       setPersonalTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
     }
-    await saveTaskToFirestore(updatedTask);
+    saveTaskToFirestore(updatedTask);
 
     if (!isCompletedOnDate) {
       // Create a fresh reference for the undo action
-      const undoAction = async () => {
+      const undoAction = () => {
         const latestTasks = tasksRef.current;
         const currentTaskState = latestTasks.find(t => t.id === taskId);
         if (currentTaskState) {
@@ -674,7 +770,7 @@ export const TaskProvider = ({ children }) => {
           if (!user && !currentTaskState.isShared) {
             setPersonalTasks(prev => prev.map(t => t.id === taskId ? revertedTask : t));
           }
-          await saveTaskToFirestore(revertedTask);
+          saveTaskToFirestore(revertedTask);
         }
       };
       showSnackbar('Aufgabe erledigt!', undoAction);
@@ -682,7 +778,7 @@ export const TaskProvider = ({ children }) => {
         confetti.default({ particleCount: 80, spread: 60, origin: { y: 0.8 }, zIndex: 9999 });
       });
 
-      if (task.isShared && task.members && user) {
+      if (task.isShared && task.members && user && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const otherMembers = task.members.filter(m => m !== user.uid);
         if (otherMembers.length > 0) {
           fetch('/api/notify', {
@@ -701,16 +797,16 @@ export const TaskProvider = ({ children }) => {
 
   const addCategory = async (name, color) => {
     const newCat = { id: uuidv4(), name, color, order: categories.length * 1000 };
-    if (!user) setCategories([...categories, newCat]);
-    if (user) await setDoc(doc(db, 'users', user.uid, 'categories', newCat.id), newCat);
+    if (!user) setCategories(prev => [...prev, newCat]);
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'categories', newCat.id), newCat));
   };
 
   const updateCategory = async (id, name, color) => {
     const cat = categories.find(c => c.id === id);
     if (!cat) return;
     const updated = { ...cat, name, color };
-    if (!user) setCategories(categories.map(c => c.id === id ? updated : c));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'categories', id), updated);
+    if (!user) setCategories(prev => prev.map(c => c.id === id ? updated : c));
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'categories', id), updated));
   };
 
   const reorderCategories = async (activeId, overId) => {
@@ -729,7 +825,7 @@ export const TaskProvider = ({ children }) => {
     if (user) {
       const batch = writeBatch(db);
       updatedCats.forEach(c => batch.set(doc(db, 'users', user.uid, 'categories', c.id), c, { merge: true }));
-      await batch.commit();
+      commitFirestoreWrite(batch.commit());
     }
   };
 
@@ -737,9 +833,79 @@ export const TaskProvider = ({ children }) => {
     const fallbackCategory = categories.find(c => c.id !== id);
     if (!fallbackCategory) return;
     const tasksToUpdate = tasks.filter(t => t.categoryId === id);
-    for (const t of tasksToUpdate) await updateTask(t.id, { categoryId: fallbackCategory.id });
-    if (!user) setCategories(categories.filter(c => c.id !== id));
-    if (user) await deleteDoc(doc(db, 'users', user.uid, 'categories', id));
+    tasksToUpdate.forEach(t => updateTask(t.id, { categoryId: fallbackCategory.id }));
+    if (!user) setCategories(prev => prev.filter(c => c.id !== id));
+    if (user) commitFirestoreWrite(deleteDoc(doc(db, 'users', user.uid, 'categories', id)));
+  };
+
+  const [pendingCompletionModal, setPendingCompletionModal] = useState(null);
+
+  const triggerBookCompletionModal = useCallback((bookId, langCode = null, justSavedSession = null) => {
+    if (!bookId) return;
+    setPendingCompletionModal({
+      bookId,
+      langCode: langCode || null,
+      justSavedSession: justSavedSession || null,
+      openedAt: Date.now(),
+    });
+  }, []);
+
+  const dismissBookCompletionModal = useCallback(() => {
+    setPendingCompletionModal(null);
+  }, []);
+
+  const checkAutoCompleteBookAfterSession = (targetBook, sessionsList, targetLang = null, justSavedSession = null) => {
+    if (!targetBook) return null;
+    const langs = normalizeLanguages(targetBook);
+    const code = langs.length > 0
+      ? (targetLang && langs.includes(targetLang) ? targetLang : langs[0])
+      : null;
+    const ed = code ? ((targetBook.languageEditions || {})[code] || {}) : null;
+    const total = Number(ed?.totalPages || targetBook.totalPages) || 0;
+    const alreadyDone = code
+      ? (ed?.completed !== undefined ? !!ed.completed : (langs[0] === code && !!targetBook.completed))
+      : !!targetBook.completed;
+
+    if (total <= 0 || alreadyDone) return null;
+
+    const relevantSessions = sessionsList
+      .filter((s) => s.bookId === targetBook.id)
+      .filter((s) => !(langs.length >= 2 && code) || (s.language ? s.language.toLowerCase() === code : langs[0] === code));
+
+    const maxEnded = Math.max(0, ...relevantSessions.map(s => s.endedOnPage || 0));
+    const totalAmount = relevantSessions.reduce((acc, s) => acc + (s.amount || 0), 0);
+    const pagesRead = maxEnded > 0 ? maxEnded : totalAmount;
+    const lastEnd = justSavedSession?.endedOnPage || 0;
+    const lastAmt = justSavedSession?.amount || 0;
+
+    if ((lastEnd > 0 || lastAmt > 0) && pagesRead >= total) {
+      if (code) {
+        updateBookEdition(targetBook.id, code, { completed: true, planned: false });
+      } else {
+        updateBook(
+          targetBook.id,
+          targetBook.name,
+          targetBook.author,
+          targetBook.series,
+          true,
+          targetBook.wordsPerPage,
+          targetBook.seriesNumber,
+          targetBook.universe,
+          targetBook.totalPages,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          false
+        );
+      }
+      triggerBookCompletionModal(targetBook.id, code || null, justSavedSession);
+      return { autoCompleted: true, bookId: targetBook.id, langCode: code || null };
+    }
+    return null;
   };
 
   const saveReadingSession = async (timeSpent, amount, endedOnPage = null, bookId = null, overrideDate = null, overrideCreatedAt = null, language = null) => {
@@ -755,29 +921,23 @@ export const TaskProvider = ({ children }) => {
       language: normalizedLang || null,
       createdAt: overrideCreatedAt || new Date().toISOString()
     };
-    if (!user) setReadingSessions([...readingSessions, newSession]);
-    if (user) await setDoc(doc(db, 'users', user.uid, 'readingSessions', newSession.id), newSession);
+    if (!user) setReadingSessions(prev => [...prev, newSession]);
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'readingSessions', newSession.id), newSession));
 
-    // Buch automatisch auf „Gelesen“ setzen, wenn die letzte Seite erreicht wurde
-    const endPage = newSession.endedOnPage || 0;
+    // Buch automatisch auf „Gelesen“ setzen + Bewertungs-Popup öffnen, wenn die letzte Seite erreicht wurde
     const sessionBook = bookId ? books.find(b => b.id === bookId) : null;
-    if (sessionBook && endPage > 0) {
-      const langs = normalizeLanguages(sessionBook);
-      const code = normalizedLang && langs.includes(normalizedLang) ? normalizedLang : langs[0];
-      if (code) {
-        const ed = (sessionBook.languageEditions || {})[code] || {};
-        const total = Number(ed.totalPages || sessionBook.totalPages) || 0;
-        const alreadyDone = ed.completed !== undefined ? !!ed.completed : (langs[0] === code && !!sessionBook.completed);
-        if (total > 0 && endPage >= total && !alreadyDone) {
-          await updateBookEdition(bookId, code, { completed: true, planned: false });
-        }
-      }
-    }
+    const autoResult = checkAutoCompleteBookAfterSession(
+      sessionBook,
+      [...readingSessions, newSession],
+      normalizedLang,
+      newSession
+    );
+    return autoResult || { autoCompleted: false, bookId: bookId || null, langCode: normalizedLang || null };
   };
 
   const deleteReadingSession = async (id) => {
-    if (!user) setReadingSessions(readingSessions.filter(s => s.id !== id));
-    if (user) await deleteDoc(doc(db, 'users', user.uid, 'readingSessions', id));
+    if (!user) setReadingSessions(prev => prev.filter(s => s.id !== id));
+    if (user) commitFirestoreWrite(deleteDoc(doc(db, 'users', user.uid, 'readingSessions', id)));
   };
 
   const updateReadingSession = async (id, timeSpent, amount, endedOnPage = null, bookId = null, overrideDate = null, language = undefined) => {
@@ -796,8 +956,18 @@ export const TaskProvider = ({ children }) => {
     };
     if (overrideDate) updatedSession.date = overrideDate;
 
-    if (!user) setReadingSessions(readingSessions.map(s => s.id === id ? updatedSession : s));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'readingSessions', id), updatedSession);
+    if (!user) setReadingSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'readingSessions', id), updatedSession));
+
+    if (updatedSession.bookId) {
+      const targetBook = books.find(b => b.id === updatedSession.bookId);
+      checkAutoCompleteBookAfterSession(
+        targetBook,
+        readingSessions.map(s => (s.id === id ? updatedSession : s)),
+        resolvedLanguage,
+        updatedSession
+      );
+    }
   };
 
   const assignBookToUnassignedSessions = async (bookId) => {
@@ -805,7 +975,7 @@ export const TaskProvider = ({ children }) => {
     if (sessionsToUpdate.length === 0) return;
 
     if (!user) {
-      setReadingSessions(readingSessions.map(s => {
+      setReadingSessions(prev => prev.map(s => {
         if (!s.bookId || !books.some(b => b.id === s.bookId)) return { ...s, bookId };
         return s;
       }));
@@ -815,28 +985,36 @@ export const TaskProvider = ({ children }) => {
         const ref = doc(db, 'users', user.uid, 'readingSessions', s.id);
         batch.update(ref, { bookId });
       });
-      await batch.commit();
-      // local state will update via listener
+      commitFirestoreWrite(batch.commit());
     }
   };
 
-  const addBook = async (name, author, series, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = null, rating = null, notes = '', languages = [], languageEditions = undefined, categories = [], tags = [], planned = false) => {
+  const addBook = async (name, author, series, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = null, rating = null, notes = '', languages = [], languageEditions = undefined, categories = [], tags = [], planned = false, completed = false) => {
     const parsedRating = rating !== null && rating !== '' && rating !== undefined ? parseInt(rating, 10) : null;
     const cleanRating = parsedRating && parsedRating >= 1 && parsedRating <= 10 ? parsedRating : null;
     const cleanNotes = (notes || '').trim();
     const cleanPages = totalPages ? parseInt(totalPages, 10) : null;
     const isPlanned = !!planned;
+    const isCompleted = !!completed;
     const normalizedLangs = normalizeLanguages(languages);
     const normalizedEditions = normalizeLanguageEditions(
       normalizedLangs,
       languageEditions || {},
       coverUrl || null,
-      false,
+      isCompleted,
       cleanRating,
       cleanNotes,
       cleanPages,
       isPlanned
     );
+    const resolvedCompleted = normalizedLangs.length > 0
+      ? computeBookCompletedFromEditions(normalizedLangs, normalizedEditions, isCompleted)
+      : isCompleted;
+    const resolvedPlanned = resolvedCompleted
+      ? false
+      : (normalizedLangs.length > 0
+        ? normalizedLangs.filter((c) => !normalizedEditions[c]?.completed).every((c) => !!normalizedEditions[c]?.planned)
+        : isPlanned);
     const primaryCover = coverUrl || (normalizedLangs.length > 0 ? normalizedEditions[normalizedLangs[0]]?.coverUrl || null : null);
     const normalizedCats = normalizeCategories(categories);
     const normalizedTags = normalizeTags(tags);
@@ -845,8 +1023,8 @@ export const TaskProvider = ({ children }) => {
       name,
       author: author || '',
       series: series || '',
-      completed: false,
-      planned: isPlanned,
+      completed: resolvedCompleted,
+      planned: resolvedPlanned,
       wordsPerPage: wordsPerPage ? parseInt(wordsPerPage, 10) : null,
       seriesNumber: seriesNumber ? parseInt(seriesNumber, 10) : null,
       universe: universe || '',
@@ -864,7 +1042,7 @@ export const TaskProvider = ({ children }) => {
       createdAt: new Date().toISOString()
     };
     if (!user) setBooks(prev => [...prev, newBook]);
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', newBook.id), newBook);
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', newBook.id), newBook));
   };
 
   const updateBook = async (id, name, author, series, completed, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = undefined, rating = undefined, notes = undefined, languages = undefined, languageEditions = undefined, categories = undefined, tags = undefined, planned = undefined) => {
@@ -954,7 +1132,7 @@ export const TaskProvider = ({ children }) => {
       frontLanguage: syncedFrontLang,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook);
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook));
   };
 
   const updateBookCover = async (id, coverUrl, langCode = null) => {
@@ -982,7 +1160,7 @@ export const TaskProvider = ({ children }) => {
       languageEditions: editions,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
   };
 
   const updateBookReview = async (id, rating, notes, langCode = null) => {
@@ -1017,7 +1195,7 @@ export const TaskProvider = ({ children }) => {
         ...(isPrimary ? { rating: cleanRating, notes: cleanNotes } : {}),
       };
       if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-      if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+      if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
       return;
     }
 
@@ -1027,7 +1205,7 @@ export const TaskProvider = ({ children }) => {
       notes: cleanNotes,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
   };
 
   const updateBookLanguages = async (id, languages, languageEditions = undefined) => {
@@ -1096,7 +1274,7 @@ export const TaskProvider = ({ children }) => {
       frontLanguage: nextFrontLang,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
   };
 
   const updateBookEdition = async (id, langCode, patch = {}) => {
@@ -1157,7 +1335,7 @@ export const TaskProvider = ({ children }) => {
       coverUrl: nextMainCover,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
   };
 
   const updateBookPlanned = async (id, planned, langCode = null) => {
@@ -1165,7 +1343,7 @@ export const TaskProvider = ({ children }) => {
     if (!book) return;
     const isPlanned = !!planned;
     if (langCode) {
-      await updateBookEdition(id, langCode, { planned: isPlanned, completed: false });
+      updateBookEdition(id, langCode, { planned: isPlanned, completed: false });
       return;
     }
     const langs = normalizeLanguages(book);
@@ -1190,7 +1368,7 @@ export const TaskProvider = ({ children }) => {
         languageEditions: nextEditions,
       };
       if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-      if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+      if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
       return;
     }
     const updatedBook = {
@@ -1199,7 +1377,7 @@ export const TaskProvider = ({ children }) => {
       completed: isPlanned ? false : !!book.completed,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
   };
 
   const updateBookCategories = async (id, categories) => {
@@ -1211,7 +1389,7 @@ export const TaskProvider = ({ children }) => {
       categoriesAutoFetched: true,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
   };
 
   const updateBookTags = async (id, tags) => {
@@ -1223,7 +1401,7 @@ export const TaskProvider = ({ children }) => {
       tagsAutoFetched: true,
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
-    if (user) await setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
   };
 
   const updateBookFrontLanguage = async (bookIds, frontLanguage) => {
@@ -1238,68 +1416,68 @@ export const TaskProvider = ({ children }) => {
       const ref = doc(db, 'users', user.uid, 'books', bId);
       batch.set(ref, { frontLanguage: cleanLang }, { merge: true });
     });
-    await batch.commit();
+    commitFirestoreWrite(batch.commit());
   };
 
   const renameAuthor = async (oldName, newName) => {
     const booksToUpdate = books.filter(b => b.author === oldName);
     if (!user) {
-      setBooks(books.map(b => b.author === oldName ? { ...b, author: newName } : b));
+      setBooks(prev => prev.map(b => b.author === oldName ? { ...b, author: newName } : b));
     } else {
       const batch = writeBatch(db);
       booksToUpdate.forEach(b => {
         const ref = doc(db, 'users', user.uid, 'books', b.id);
         batch.update(ref, { author: newName });
       });
-      await batch.commit();
+      commitFirestoreWrite(batch.commit());
     }
   };
 
   const deleteAuthor = async (oldName) => {
-    await renameAuthor(oldName, '');
+    renameAuthor(oldName, '');
   };
 
   const renameSeries = async (oldName, newName) => {
     const booksToUpdate = books.filter(b => b.series === oldName);
     if (!user) {
-      setBooks(books.map(b => b.series === oldName ? { ...b, series: newName } : b));
+      setBooks(prev => prev.map(b => b.series === oldName ? { ...b, series: newName } : b));
     } else {
       const batch = writeBatch(db);
       booksToUpdate.forEach(b => {
         const ref = doc(db, 'users', user.uid, 'books', b.id);
         batch.update(ref, { series: newName });
       });
-      await batch.commit();
+      commitFirestoreWrite(batch.commit());
     }
   };
 
   const deleteSeries = async (oldName) => {
-    await renameSeries(oldName, '');
+    renameSeries(oldName, '');
   };
 
   const deleteBook = async (id) => {
-    if (!user) setBooks(books.filter(b => b.id !== id));
-    if (user) await deleteDoc(doc(db, 'users', user.uid, 'books', id));
+    if (!user) setBooks(prev => prev.filter(b => b.id !== id));
+    if (user) commitFirestoreWrite(deleteDoc(doc(db, 'users', user.uid, 'books', id)));
   };
 
   const saveCalorieLog = async (difference, date = getTodayDateString()) => {
     const newLog = { id: date, date, difference: parseInt(difference, 10) || 0 };
     if (!user) {
       const exists = calorieLogs.find(l => l.date === date);
-      if (exists) setCalorieLogs(calorieLogs.map(l => l.date === date ? { ...l, difference: newLog.difference } : l));
-      else setCalorieLogs([...calorieLogs, newLog]);
+      if (exists) setCalorieLogs(prev => prev.map(l => l.date === date ? { ...l, difference: newLog.difference } : l));
+      else setCalorieLogs(prev => [...prev, newLog]);
     }
-    if (user) await setDoc(doc(db, 'users', user.uid, 'calorieLogs', date), newLog);
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'calorieLogs', date), newLog));
   };
 
   const deleteCalorieLog = async (date) => {
-    if (!user) setCalorieLogs(calorieLogs.filter(l => l.date !== date));
-    if (user) await deleteDoc(doc(db, 'users', user.uid, 'calorieLogs', date));
+    if (!user) setCalorieLogs(prev => prev.filter(l => l.date !== date));
+    if (user) commitFirestoreWrite(deleteDoc(doc(db, 'users', user.uid, 'calorieLogs', date)));
   };
 
   const updateCalorieGoal = async (goal) => {
     setCalorieGoal(goal);
-    if (user) await setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { calorieGoal: goal }, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { calorieGoal: goal }, { merge: true }));
   };
 
   const saveSettings = async (newTheme, newAccentColor, newShoppingListId, newPinned, newDashboardOrder, newPastReviewOrder, newResetHour, newEnableReadingFeature) => {
@@ -1312,7 +1490,7 @@ export const TaskProvider = ({ children }) => {
     if (newResetHour !== undefined) {
       setResetHour(newResetHour);
       if (user) {
-        await setDoc(doc(db, 'users', user.uid), { resetHour: newResetHour }, { merge: true });
+        commitFirestoreWrite(setDoc(doc(db, 'users', user.uid), { resetHour: newResetHour }, { merge: true }));
       }
     }
     if (newEnableReadingFeature !== undefined) {
@@ -1330,13 +1508,13 @@ export const TaskProvider = ({ children }) => {
       calorieGoal
     };
 
-    if (user) await setDoc(doc(db, 'users', user.uid, 'settings', 'general'), payload, { merge: true });
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'settings', 'general'), payload, { merge: true }));
   };
 
   const saveVacationMode = async (mode) => {
     setVacationMode(mode);
     if (user) {
-      await setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { vacationMode: mode }, { merge: true });
+      commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { vacationMode: mode }, { merge: true }));
     }
   };
 
@@ -1345,7 +1523,7 @@ export const TaskProvider = ({ children }) => {
     setTaskColumns(validCols);
     localStorage.setItem('taskColumns', String(validCols));
     if (user) {
-      await setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { taskColumns: validCols }, { merge: true });
+      commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { taskColumns: validCols }, { merge: true }));
     }
   };
 
@@ -1356,6 +1534,10 @@ export const TaskProvider = ({ children }) => {
 
   const forceSync = async () => {
     if (!user) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      alert('Offline — Änderungen sind lokal gespeichert und synchronisieren sich automatisch, sobald du wieder online bist.');
+      return;
+    }
     try {
       const batch = writeBatch(db);
       tasks.forEach(t => batch.set(doc(db, 'users', user.uid, 'tasks', t.id), t));
@@ -1368,49 +1550,33 @@ export const TaskProvider = ({ children }) => {
   };
 
   const acceptTaskInvitation = async (taskId) => {
-    try {
-      const taskRef = doc(db, 'shared_tasks', taskId);
-      await setDoc(taskRef, {
-        members: arrayUnion(user.uid),
-        pendingMembers: arrayRemove(user.uid)
-      }, { merge: true });
-    } catch (err) {
-      console.error(err);
-    }
+    const taskRef = doc(db, 'shared_tasks', taskId);
+    commitFirestoreWrite(setDoc(taskRef, {
+      members: arrayUnion(user.uid),
+      pendingMembers: arrayRemove(user.uid)
+    }, { merge: true }));
   };
 
   const rejectTaskInvitation = async (taskId) => {
-    try {
-      const taskRef = doc(db, 'shared_tasks', taskId);
-      await setDoc(taskRef, {
-        pendingMembers: arrayRemove(user.uid)
-      }, { merge: true });
-    } catch (err) {
-      console.error(err);
-    }
+    const taskRef = doc(db, 'shared_tasks', taskId);
+    commitFirestoreWrite(setDoc(taskRef, {
+      pendingMembers: arrayRemove(user.uid)
+    }, { merge: true }));
   };
 
   const acceptListInvitation = async (listId) => {
-    try {
-      const listRef = doc(db, 'shared_lists', listId);
-      await setDoc(listRef, {
-        members: arrayUnion(user.uid),
-        pendingMembers: arrayRemove(user.uid)
-      }, { merge: true });
-    } catch (err) {
-      console.error(err);
-    }
+    const listRef = doc(db, 'shared_lists', listId);
+    commitFirestoreWrite(setDoc(listRef, {
+      members: arrayUnion(user.uid),
+      pendingMembers: arrayRemove(user.uid)
+    }, { merge: true }));
   };
 
   const rejectListInvitation = async (listId) => {
-    try {
-      const listRef = doc(db, 'shared_lists', listId);
-      await setDoc(listRef, {
-        pendingMembers: arrayRemove(user.uid)
-      }, { merge: true });
-    } catch (err) {
-      console.error(err);
-    }
+    const listRef = doc(db, 'shared_lists', listId);
+    commitFirestoreWrite(setDoc(listRef, {
+      pendingMembers: arrayRemove(user.uid)
+    }, { merge: true }));
   };
 
   const [pendingWidgetFinish, setPendingWidgetFinish] = useState(null);
@@ -1447,9 +1613,26 @@ export const TaskProvider = ({ children }) => {
     syncNativeTasks(openTodayTasks);
   }, [personalTasks, sharedTasks, categories, resetHour]);
 
-  // Sync active books to Reading Timer Android Widget
+  // Sync latest active book + cover URL to Reading Timer Android Widget
   useEffect(() => {
-    syncNativeBooks(books, widgetSelectedBookId);
+    syncNativeBooks(books, widgetSelectedBookId, readingSessions);
+  }, [books, readingSessions, widgetSelectedBookId]);
+
+  // Pre-cache all book & edition cover images onto Android internal storage for 100% offline display
+  useEffect(() => {
+    if (books.length === 0) return;
+    const urls = [];
+    books.forEach((b) => {
+      if (b.coverUrl) urls.push(b.coverUrl);
+      if (b.languageEditions && typeof b.languageEditions === 'object') {
+        Object.values(b.languageEditions).forEach((ed) => {
+          if (ed?.coverUrl) urls.push(ed.coverUrl);
+        });
+      }
+    });
+    if (urls.length > 0) {
+      cacheNativeCovers(urls);
+    }
   }, [books]);
 
   // Silent automatic background genre enrichment for books without categories
@@ -1539,7 +1722,7 @@ export const TaskProvider = ({ children }) => {
                   })
                 );
               } else {
-                await setDoc(doc(db, 'users', uid, 'books', book.id), patch, { merge: true });
+                commitFirestoreWrite(setDoc(doc(db, 'users', uid, 'books', book.id), patch, { merge: true }));
               }
             }
           } catch {
@@ -1600,10 +1783,12 @@ export const TaskProvider = ({ children }) => {
     localStorage.setItem('readingGoalBooksPerYear', cleanBooks ? String(cleanBooks) : '');
     localStorage.setItem('readingGoalMinutesPerDay', cleanMins ? String(cleanMins) : '');
     if (user) {
-      await setDoc(
-        doc(db, 'users', user.uid, 'settings', 'general'),
-        { readingGoalBooksPerYear: cleanBooks, readingGoalMinutesPerDay: cleanMins },
-        { merge: true }
+      commitFirestoreWrite(
+        setDoc(
+          doc(db, 'users', user.uid, 'settings', 'general'),
+          { readingGoalBooksPerYear: cleanBooks, readingGoalMinutesPerDay: cleanMins },
+          { merge: true }
+        )
       );
     }
   };
@@ -1670,6 +1855,7 @@ export const TaskProvider = ({ children }) => {
       widgetSelectedBookId,
       setWidgetSelectedBookId,
       allUsersDB,
+      userDisplayName,
       resetHour,
       vacationMode,
       saveVacationMode,
@@ -1685,7 +1871,10 @@ export const TaskProvider = ({ children }) => {
       saveTaskColumns,
       readingGoalBooksPerYear,
       readingGoalMinutesPerDay,
-      saveReadingGoals
+      saveReadingGoals,
+      pendingCompletionModal,
+      triggerBookCompletionModal,
+      dismissBookCompletionModal,
     }}>
       {children}
     </TaskContext.Provider>

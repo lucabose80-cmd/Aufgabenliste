@@ -1,6 +1,17 @@
-export const APP_VERSION = '2.5.2';
+export const APP_VERSION = '2.6.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.6.0',
+    date: '13.12.2026',
+    title: 'Abschluss-Bewertung, neues Buch-Design, Cover-Widget & 100 % Offline',
+    highlights: [
+      'Automatisches Abschluss-Popup: Sobald ein Buch beendet ist (manuell oder beim Erreichen der letzten Seite im Timer), öffnet sich direkt das Fenster für 1–10-Sterne-Bewertung, Kommentar/Fazit und Lese-Statistiken.',
+      'Neues Design für „Buch bearbeiten“ & einheitliche Buch-Info: Tippen auf jedes Buch (in Bücher-Liste und Map) öffnet die neue Detailansicht mit Lesezeit, Tempo (Seiten/h), Sessions/Lesetagen, Prognose und bearbeitbarem Lese-Verlauf.',
+      'Minimalistisches Lese-Timer-Widget: Zeigt großflächig nur das Cover deines aktuellsten Buchs ohne störende Pfeile oder Buchtitel.',
+      'Echter 100-%-Offline-Modus: Cover werden auf Android lokal gecacht, PWA-Caching für Cover & Fonts ergänzt, laufender Lese-Timer übersteht App-Neustarts und Änderungen speichern sofort ohne Netzwerkhänger.',
+    ],
+  },
   {
     version: '2.5.2',
     date: '29.11.2026',

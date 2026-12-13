@@ -6,13 +6,13 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.RemoteViews;
 
 public class ReadingTimerWidgetProvider extends AppWidgetProvider {
-    public static final String ACTION_PREV_BOOK = "de.lucabose.aufgabenliste.WIDGET_PREV_BOOK";
-    public static final String ACTION_NEXT_BOOK = "de.lucabose.aufgabenliste.WIDGET_NEXT_BOOK";
     public static final String ACTION_TOGGLE_TIMER = "de.lucabose.aufgabenliste.WIDGET_TOGGLE_TIMER";
     public static final String ACTION_FINISH_TIMER = "de.lucabose.aufgabenliste.WIDGET_FINISH_TIMER";
 
@@ -35,22 +35,18 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        updateAppWidget(context, appWidgetManager, appWidgetId);
+    }
+
+    @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (intent == null || intent.getAction() == null) return;
 
         String action = intent.getAction();
-        if (ACTION_PREV_BOOK.equals(action)) {
-            if (!WidgetDataStore.isTimerRunning(context)) {
-                WidgetDataStore.cycleSelectedBook(context, -1);
-                refreshAll(context);
-            }
-        } else if (ACTION_NEXT_BOOK.equals(action)) {
-            if (!WidgetDataStore.isTimerRunning(context)) {
-                WidgetDataStore.cycleSelectedBook(context, 1);
-                refreshAll(context);
-            }
-        } else if (ACTION_TOGGLE_TIMER.equals(action)) {
+        if (ACTION_TOGGLE_TIMER.equals(action)) {
             WidgetDataStore.toggleTimer(context);
             refreshAll(context);
             ReadingTimerService.syncNotification(context);
@@ -80,50 +76,92 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_reading_timer);
 
-        String bookName = WidgetDataStore.getSelectedBookName(context);
+        String coverUrl = WidgetDataStore.getSelectedBookCoverUrl(context);
         boolean running = WidgetDataStore.isTimerRunning(context);
         long elapsedMs = WidgetDataStore.getCurrentElapsedMs(context);
 
-        views.setTextViewText(R.id.tv_book_name, bookName);
+        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
+        int widthDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150) : 150;
+        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;
+        if (heightDp <= 0 && opts != null) {
+            heightDp = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160);
+        }
+        if (widthDp <= 0) widthDp = 150;
+        if (heightDp <= 0) heightDp = 160;
+
+        int maxSide = Math.max(widthDp, heightDp);
+        int targetW = Math.max(160, Math.round((widthDp / (float) maxSide) * 360f));
+        int targetH = Math.max(160, Math.round((heightDp / (float) maxSide) * 360f));
+        float cornerRadiusPx = Math.max(16f, 23f * (targetW / Math.max((float) widthDp, 1f)));
+
+        Bitmap coverBitmap = null;
+        if (coverUrl != null && !coverUrl.isEmpty()) {
+            coverBitmap = CoverCacheManager.loadWidgetCoverBitmap(context, coverUrl, targetW, targetH, cornerRadiusPx);
+            if (coverBitmap == null) {
+                CoverCacheManager.ensureCachedAsync(context, coverUrl, () -> refreshAll(context));
+            }
+        }
+
+        if (coverBitmap != null) {
+            views.setImageViewBitmap(R.id.iv_book_cover, coverBitmap);
+            views.setViewVisibility(R.id.iv_book_cover, View.VISIBLE);
+            views.setViewVisibility(R.id.iv_fallback_icon, View.GONE);
+        } else {
+            views.setViewVisibility(R.id.iv_book_cover, View.GONE);
+            views.setViewVisibility(R.id.iv_fallback_icon, View.VISIBLE);
+        }
 
         if (running) {
             long baseRealtime = SystemClock.elapsedRealtime() - elapsedMs;
+            views.setViewVisibility(R.id.layout_status_pill, View.VISIBLE);
+            views.setInt(R.id.iv_status_dot, "setColorFilter", 0xFFA8C7FA);
+            views.setTextViewText(R.id.tv_timer_status, "Läuft");
+            views.setTextColor(R.id.tv_timer_status, 0xFFA8C7FA);
+
             views.setViewVisibility(R.id.chronometer_timer, View.VISIBLE);
             views.setViewVisibility(R.id.tv_paused_time, View.GONE);
             views.setChronometer(R.id.chronometer_timer, baseRealtime, null, true);
-            views.setTextViewText(R.id.tv_timer_status, "Läuft");
-            views.setTextColor(R.id.tv_timer_status, 0xFFA8C7FA);
-            views.setTextViewText(R.id.btn_toggle_timer, "Pause");
+
+            views.setInt(R.id.btn_toggle_timer, "setBackgroundResource", R.drawable.widget_glass_pill);
+            views.setTextColor(R.id.btn_toggle_timer, 0xFFFFFFFF);
+            views.setTextViewText(R.id.btn_toggle_timer, "❚❚ Pause");
             views.setViewVisibility(R.id.btn_finish_timer, View.VISIBLE);
-        } else {
+        } else if (elapsedMs > 0L) {
+            views.setViewVisibility(R.id.layout_status_pill, View.VISIBLE);
+            views.setInt(R.id.iv_status_dot, "setColorFilter", 0xFFFDD663);
+            views.setTextViewText(R.id.tv_timer_status, "Pause");
+            views.setTextColor(R.id.tv_timer_status, 0xFFFDD663);
+
             views.setViewVisibility(R.id.chronometer_timer, View.GONE);
             views.setViewVisibility(R.id.tv_paused_time, View.VISIBLE);
             views.setChronometer(R.id.chronometer_timer, SystemClock.elapsedRealtime(), null, false);
             views.setTextViewText(R.id.tv_paused_time, WidgetDataStore.formatDuration(elapsedMs));
 
-            if (elapsedMs > 0L) {
-                views.setTextViewText(R.id.tv_timer_status, "Pausiert");
-                views.setTextColor(R.id.tv_timer_status, 0xFFFDD663);
-                views.setTextViewText(R.id.btn_toggle_timer, "Weiter");
-                views.setViewVisibility(R.id.btn_finish_timer, View.VISIBLE);
-            } else {
-                views.setTextViewText(R.id.tv_timer_status, "Bereit");
-                views.setTextColor(R.id.tv_timer_status, 0xFF9AA0A6);
-                views.setTextViewText(R.id.btn_toggle_timer, "Start");
-                views.setViewVisibility(R.id.btn_finish_timer, View.GONE);
-            }
+            views.setInt(R.id.btn_toggle_timer, "setBackgroundResource", R.drawable.widget_btn_primary);
+            views.setTextColor(R.id.btn_toggle_timer, 0xFF062E6F);
+            views.setTextViewText(R.id.btn_toggle_timer, "▶ Weiter");
+            views.setViewVisibility(R.id.btn_finish_timer, View.VISIBLE);
+        } else {
+            views.setViewVisibility(R.id.layout_status_pill, View.GONE);
+            views.setViewVisibility(R.id.chronometer_timer, View.GONE);
+            views.setViewVisibility(R.id.tv_paused_time, View.GONE);
+            views.setChronometer(R.id.chronometer_timer, SystemClock.elapsedRealtime(), null, false);
+
+            views.setInt(R.id.btn_toggle_timer, "setBackgroundResource", R.drawable.widget_btn_primary);
+            views.setTextColor(R.id.btn_toggle_timer, 0xFF062E6F);
+            views.setTextViewText(R.id.btn_toggle_timer, "▶ Lesen");
+            views.setViewVisibility(R.id.btn_finish_timer, View.GONE);
         }
 
-        // Open app when tapping book title
+        // Open app when tapping cover or widget background
         Intent openIntent = new Intent(context, MainActivity.class);
         openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPending = PendingIntent.getActivity(
             context, 200, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
-        views.setOnClickPendingIntent(R.id.tv_book_name, openPending);
+        views.setOnClickPendingIntent(R.id.widget_reading_root, openPending);
+        views.setOnClickPendingIntent(R.id.iv_book_cover, openPending);
 
-        views.setOnClickPendingIntent(R.id.btn_prev_book, broadcastIntent(context, ACTION_PREV_BOOK, 201));
-        views.setOnClickPendingIntent(R.id.btn_next_book, broadcastIntent(context, ACTION_NEXT_BOOK, 202));
         views.setOnClickPendingIntent(R.id.btn_toggle_timer, broadcastIntent(context, ACTION_TOGGLE_TIMER, 203));
         views.setOnClickPendingIntent(R.id.btn_finish_timer, broadcastIntent(context, ACTION_FINISH_TIMER, 204));
 

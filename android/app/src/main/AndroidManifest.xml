@@ -41,8 +41,6 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="de.lucabose.aufgabenliste.WIDGET_PREV_BOOK" />
-                <action android:name="de.lucabose.aufgabenliste.WIDGET_NEXT_BOOK" />
                 <action android:name="de.lucabose.aufgabenliste.WIDGET_TOGGLE_TIMER" />
                 <action android:name="de.lucabose.aufgabenliste.WIDGET_FINISH_TIMER" />
             </intent-filter>

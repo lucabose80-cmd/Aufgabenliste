@@ -11,6 +11,36 @@ export default defineConfig({
       workbox: {
         globIgnores: ['**/ota-bundle.zip', '**/ota-manifest.json'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/(is\d+-ssl\.mzstatic\.com|covers\.openlibrary\.org|books\.google\.com|.*\.googleusercontent\.com)\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'book-covers-cache',
+              expiration: {
+                maxEntries: 250,
+                maxAgeSeconds: 60 * 60 * 24 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'google-fonts-cache',
+              expiration: {
+                maxEntries: 30,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
       devOptions: {
         enabled: true

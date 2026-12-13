@@ -1,15 +1,17 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { messaging, db } from '../firebase';
+import { messaging, db, commitFirestoreWrite } from '../firebase';
 import { getToken } from 'firebase/messaging';
 import { doc, setDoc } from 'firebase/firestore';
+import { isNativeAndroid } from '../utils/nativeBridge';
 
 const NotificationManager = () => {
   const { user } = useAuth();
 
   useEffect(() => {
     const requestPermissionAndGetToken = async () => {
-      if (!user || !messaging) return;
+      if (!user || !messaging || isNativeAndroid()) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       try {
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
@@ -18,15 +20,15 @@ const NotificationManager = () => {
           });
           
           if (currentToken) {
-            // Token in Firestore speichern
-            await setDoc(doc(db, 'users', user.uid), {
-              fcmToken: currentToken
-            }, { merge: true });
-            console.log('FCM Token gespeichert!');
+            commitFirestoreWrite(
+              setDoc(doc(db, 'users', user.uid), {
+                fcmToken: currentToken
+              }, { merge: true })
+            );
           }
         }
       } catch (err) {
-        console.error('Fehler beim Abrufen des FCM Tokens:', err);
+        console.warn('FCM Token übersprungen:', err);
       }
     };
 

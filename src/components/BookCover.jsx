@@ -1,25 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Box } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
+import { isNativeAndroid, resolveCachedCoverSrc } from '../utils/nativeBridge';
 
-const BookCover = ({ coverUrl, title, width = 48, height = 70, borderRadius = '10px', sx = {} }) => {
+const BookCoverInner = ({ coverUrl, title, width, height, borderRadius, sx }) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
-  const [imgError, setImgError] = useState(false);
+  const [cachedSrc, setCachedSrc] = useState(null);
+  const [localError, setLocalError] = useState(false);
+  const [remoteError, setRemoteError] = useState(false);
 
   useEffect(() => {
-    setImgError(false);
+    if (!coverUrl || !isNativeAndroid()) return undefined;
+    let cancelled = false;
+    resolveCachedCoverSrc(coverUrl).then((uri) => {
+      if (!cancelled && uri) {
+        setCachedSrc(uri);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [coverUrl]);
 
-  if (coverUrl && !imgError) {
+  const effectiveSrc = (cachedSrc && !localError)
+    ? cachedSrc
+    : (coverUrl && !remoteError ? coverUrl : null);
+
+  if (effectiveSrc) {
     return (
       <Box
         component="img"
-        src={coverUrl}
+        src={effectiveSrc}
         alt={title || 'Buchcover'}
         loading="lazy"
-        onError={() => setImgError(true)}
+        onError={() => {
+          if (cachedSrc && effectiveSrc === cachedSrc) {
+            setLocalError(true);
+          } else {
+            setRemoteError(true);
+          }
+        }}
         sx={{
           width,
           height,
@@ -58,5 +80,17 @@ const BookCover = ({ coverUrl, title, width = 48, height = 70, borderRadius = '1
     </Box>
   );
 };
+
+const BookCover = ({ coverUrl, title, width = 48, height = 70, borderRadius = '10px', sx = {} }) => (
+  <BookCoverInner
+    key={coverUrl || 'empty'}
+    coverUrl={coverUrl}
+    title={title}
+    width={width}
+    height={height}
+    borderRadius={borderRadius}
+    sx={sx}
+  />
+);
 
 export default BookCover;

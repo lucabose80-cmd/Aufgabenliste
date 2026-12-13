@@ -329,7 +329,7 @@ const ReadingSpeed = () => {
     }
   };
 
-  const handleSaveInfo = () => {
+  const handleSaveInfo = async () => {
     const effectiveSeconds = isManualEntry
       ? Math.max(60, (parseInt(manualMinutes, 10) || 0) * 60)
       : timerSeconds;
@@ -386,7 +386,7 @@ const ReadingSpeed = () => {
     }
 
     const langMeta = effectiveLanguage ? getLanguageMeta(effectiveLanguage) : null;
-    setSummaryData({
+    const nextSummary = {
       timeStr: formatTime(effectiveSeconds),
       amount: parsedAmount,
       endedOnPage,
@@ -397,10 +397,23 @@ const ReadingSpeed = () => {
           ? `${selectedBook.name} (${langMeta.flag} ${langMeta.short})`
           : selectedBook.name)
         : null,
-    });
-    setSummaryModalOpen(true);
+    };
 
-    saveReadingSession(effectiveSeconds, amount, endedOnPage, selectedBookId, finalDate, overrideCreatedAt, effectiveLanguage);
+    const saveResult = await saveReadingSession(
+      effectiveSeconds,
+      amount,
+      endedOnPage,
+      selectedBookId,
+      finalDate,
+      overrideCreatedAt,
+      effectiveLanguage
+    );
+
+    if (!saveResult?.autoCompleted) {
+      setSummaryData(nextSummary);
+      setSummaryModalOpen(true);
+    }
+
     if (!isManualEntry) {
       setTimerSeconds(0);
       syncNativeTimer(false, 0);
@@ -978,7 +991,7 @@ const ReadingSpeed = () => {
         <BookManager onStartReading={handleQuickStartReading} />
       ) : activeTab === 2 ? (
         <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress size={28} /></Box>}>
-          <BookUniverseMap />
+          <BookUniverseMap onStartReading={handleQuickStartReading} />
         </Suspense>
       ) : (
         <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress size={28} /></Box>}>

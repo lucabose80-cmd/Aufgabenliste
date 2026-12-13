@@ -25,16 +25,35 @@ const EditionCoverPickerBody = ({
   const langMeta = getLanguageMeta(langCode);
   const initialQuery = [bookTitle, bookAuthor].filter(Boolean).join(' ').trim();
 
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(Boolean(initialQuery));
+  const [loading, setLoading] = useState(Boolean(initialQuery) && (typeof navigator === 'undefined' || navigator.onLine !== false));
   const [searched, setSearched] = useState(false);
   const [selectedUrl, setSelectedUrl] = useState(initialCoverUrl || '');
   const [customUrl, setCustomUrl] = useState(initialCoverUrl || '');
 
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
   const runSearch = async (q) => {
     const trimmed = (q || '').trim();
     if (!trimmed) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setIsOnline(false);
+      setResults([]);
+      setLoading(false);
+      setSearched(true);
+      return;
+    }
     setLoading(true);
     setSearched(false);
     const items = await searchBookCovers(trimmed, '', langCode);
@@ -45,6 +64,7 @@ const EditionCoverPickerBody = ({
 
   useEffect(() => {
     if (!initialQuery) return undefined;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return undefined;
     let cancelled = false;
     searchBookCovers(initialQuery, '', langCode).then((items) => {
       if (cancelled) return;
@@ -78,6 +98,23 @@ const EditionCoverPickerBody = ({
       </DialogTitle>
 
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '12px !important' }}>
+        {!isOnline && (
+          <Box
+            sx={{
+              px: 1.5,
+              py: 1.1,
+              borderRadius: '12px',
+              bgcolor: alpha(theme.palette.warning.main, isDark ? 0.14 : 0.1),
+              border: '1px solid',
+              borderColor: alpha(theme.palette.warning.main, 0.35),
+            }}
+          >
+            <Typography variant="caption" color="warning.main" fontWeight={600} sx={{ display: 'block', lineHeight: 1.4 }}>
+              Offline — Die Online-Cover-Suche benötigt Internet. Du kannst unten eine Bild-URL einfügen{isNewEdition ? ' oder die Sprache vorerst ohne Cover hinzufügen' : ''}.
+            </Typography>
+          </Box>
+        )}
+
         {/* Search Form */}
         <Box
           component="form"
@@ -102,7 +139,7 @@ const EditionCoverPickerBody = ({
           <Button
             type="submit"
             variant="contained"
-            disabled={!query.trim() || loading}
+            disabled={!query.trim() || loading || !isOnline}
             startIcon={loading ? <CircularProgress size={14} color="inherit" /> : <ImageSearchIcon fontSize="small" />}
             sx={{ borderRadius: 9999, px: 2.25, flexShrink: 0 }}
           >
@@ -192,7 +229,7 @@ const EditionCoverPickerBody = ({
               );
             })}
           </Box>
-        ) : searched ? (
+        ) : searched && isOnline ? (
           <Box sx={{ p: 2.5, textAlign: 'center', borderRadius: '16px', bgcolor: 'background.surfaceVariant' }}>
             <Typography variant="body2" fontWeight={600} gutterBottom>
               Keine Treffer für „{query}“
@@ -222,18 +259,29 @@ const EditionCoverPickerBody = ({
         </Box>
       </DialogContent>
 
-      <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2.5 }}>
+      <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2.5, flexWrap: 'wrap', gap: 1 }}>
         <Button onClick={onClose} sx={{ borderRadius: 9999 }}>
           Abbrechen
         </Button>
-        <Button
-          variant="contained"
-          disabled={!effectiveUrl}
-          onClick={() => onConfirm(effectiveUrl)}
-          sx={{ borderRadius: 9999, px: 2.5 }}
-        >
-          {isNewEdition ? `${langMeta.flag} ${langMeta.label} hinzufügen` : 'Cover übernehmen'}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          {!isOnline && isNewEdition && !effectiveUrl && (
+            <Button
+              variant="outlined"
+              onClick={() => onConfirm(null)}
+              sx={{ borderRadius: 9999, px: 2 }}
+            >
+              Ohne Cover (Offline)
+            </Button>
+          )}
+          <Button
+            variant="contained"
+            disabled={!effectiveUrl}
+            onClick={() => onConfirm(effectiveUrl)}
+            sx={{ borderRadius: 9999, px: 2.5 }}
+          >
+            {isNewEdition ? `${langMeta.flag} ${langMeta.label} hinzufügen` : 'Cover übernehmen'}
+          </Button>
+        </Box>
       </DialogActions>
     </>
   );

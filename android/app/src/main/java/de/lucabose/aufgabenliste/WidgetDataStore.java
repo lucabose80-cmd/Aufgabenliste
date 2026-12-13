@@ -16,16 +16,26 @@ public class WidgetDataStore {
     private static final String KEY_PENDING_FINISH = "pending_finish";
     private static final String KEY_PENDING_FINISH_SECONDS = "pending_finish_seconds";
     private static final String KEY_PENDING_FINISH_BOOK_ID = "pending_finish_book_id";
+    private static final String KEY_LATEST_BOOK_COVER_URL = "latest_book_cover_url";
 
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     public static void saveBooks(Context ctx, String booksJson, String selectedBookId) {
+        saveBooks(ctx, booksJson, selectedBookId, null);
+    }
+
+    public static void saveBooks(Context ctx, String booksJson, String selectedBookId, String selectedCoverUrl) {
         SharedPreferences.Editor ed = prefs(ctx).edit();
         ed.putString(KEY_BOOKS, booksJson != null ? booksJson : "[]");
-        if (selectedBookId != null && !selectedBookId.isEmpty()) {
+        if (selectedBookId != null) {
             ed.putString(KEY_SELECTED_BOOK_ID, selectedBookId);
+        }
+        if (selectedCoverUrl != null) {
+            ed.putString(KEY_LATEST_BOOK_COVER_URL, selectedCoverUrl);
+        } else {
+            ed.remove(KEY_LATEST_BOOK_COVER_URL);
         }
         ed.apply();
     }
@@ -65,6 +75,29 @@ public class WidgetDataStore {
             return first.optString("name", "Buch");
         }
         return "Kein aktives Buch";
+    }
+
+    public static String getSelectedBookCoverUrl(Context ctx) {
+        String stored = prefs(ctx).getString(KEY_LATEST_BOOK_COVER_URL, "");
+        if (stored != null && !stored.trim().isEmpty()) {
+            return stored.trim();
+        }
+        JSONArray books = getBooks(ctx);
+        String selectedId = getSelectedBookId(ctx);
+        if (selectedId != null && !selectedId.isEmpty()) {
+            for (int i = 0; i < books.length(); i++) {
+                JSONObject b = books.optJSONObject(i);
+                if (b != null && selectedId.equals(b.optString("id"))) {
+                    String u = b.optString("coverUrl", "");
+                    if (!u.isEmpty()) return u;
+                }
+            }
+        }
+        JSONObject first = books.optJSONObject(0);
+        if (first != null) {
+            return first.optString("coverUrl", "");
+        }
+        return "";
     }
 
     public static void cycleSelectedBook(Context ctx, int direction) {

@@ -8,7 +8,6 @@ import {
 import { alpha, useTheme } from '@mui/material/styles';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
-import SaveIcon from '@mui/icons-material/Save';
 import AddIcon from '@mui/icons-material/Add';
 import SettingsIcon from '@mui/icons-material/Settings';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
@@ -17,7 +16,6 @@ import LibraryAddCheckIcon from '@mui/icons-material/LibraryAddCheck';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import CloseIcon from '@mui/icons-material/Close';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import ImageSearchIcon from '@mui/icons-material/ImageSearch';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
@@ -27,22 +25,23 @@ import SearchIcon from '@mui/icons-material/Search';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import BookCover from './BookCover';
-import EditionCoverPickerDialog from './EditionCoverPickerDialog';
-import { LanguageCoverBadge, LanguagePill, LanguagePicker } from './LanguageBadge';
+import BookInfoDialog from './BookInfoDialog';
+import BookEditDialog from './BookEditDialog';
+import { LanguageCoverBadge, LanguagePill } from './LanguageBadge';
 import { searchBookCovers, fetchBestBookCover } from '../utils/bookCoverApi';
 import {
   normalizeLanguages,
-  normalizeLanguageEditions,
   getBookEditions,
   getLanguageMeta,
   isBilingual,
 } from '../utils/bookLanguages';
-import { PRESET_BOOK_CATEGORIES, normalizeCategories, PRESET_BOOK_TAGS, normalizeTags } from '../utils/bookCategories';
+import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
+import { getSessionsForBookEdition } from '../utils/bookStats';
 
 const BookManager = ({ onStartReading }) => {
   const {
-    books, addBook, updateBook, updateBookCover, updateBookReview, updateBookLanguages, updateBookEdition, updateBookPlanned, deleteBook,
-    assignBookToUnassignedSessions, readingSessions, renameAuthor, renameSeries
+    books, updateBook, updateBookCover, updateBookLanguages, updateBookEdition, updateBookPlanned, deleteBook,
+    assignBookToUnassignedSessions, readingSessions, renameAuthor, renameSeries, triggerBookCompletionModal
   } = useTaskContext();
 
   const theme = useTheme();
@@ -59,40 +58,9 @@ const BookManager = ({ onStartReading }) => {
   const [sortMenuAnchor, setSortMenuAnchor] = useState(null);
   const [deleteConfirmEntry, setDeleteConfirmEntry] = useState(null);
 
-  // Unified Add / Edit Modal state
-  const [bookModalOpen, setBookModalOpen] = useState(false);
-  const [editingBookId, setEditingBookId] = useState(null);
-  const [formName, setFormName] = useState('');
-  const [formAuthor, setFormAuthor] = useState('');
-  const [formSeries, setFormSeries] = useState('');
-  const [formSeriesNumber, setFormSeriesNumber] = useState('');
-  const [formUniverse, setFormUniverse] = useState('');
-  const [formTotalPages, setFormTotalPages] = useState('');
-  const [formWordsPerPage, setFormWordsPerPage] = useState('');
-  const [formCoverUrl, setFormCoverUrl] = useState('');
-  const [formRating, setFormRating] = useState(null);
-  const [formNotes, setFormNotes] = useState('');
-  const [formPlanned, setFormPlanned] = useState(false);
-  const [formLanguages, setFormLanguages] = useState([]);
-  const [formEditions, setFormEditions] = useState({});
-  const [formCategories, setFormCategories] = useState([]);
-  const [formTags, setFormTags] = useState([]);
-  const [formReviewLang, setFormReviewLang] = useState(null);
-
-  // Mandatory cover picker for adding English / 2nd+ language or changing an edition cover
-  const [editionCoverPicker, setEditionCoverPicker] = useState(null);
-  // { langCode, isNewEdition, initialCoverUrl, source: 'form' | 'completed', bookId?, bookTitle, bookAuthor }
-
-  // Cover & metadata search state inside modal
-  const [coverCandidates, setCoverCandidates] = useState([]);
-  const [isSearchingCovers, setIsSearchingCovers] = useState(false);
-  const [coverSearchDone, setCoverSearchDone] = useState(false);
-  const [autoFillNotice, setAutoFillNotice] = useState('');
-
-  // Review & language state inside "Buch abgeschlossen!" modal
-  const [completedRating, setCompletedRating] = useState(null);
-  const [completedNotes, setCompletedNotes] = useState('');
-  const [completedLanguages, setCompletedLanguages] = useState([]);
+  // Unified Book Info & Redesigned Add/Edit Dialog state
+  const [infoModalState, setInfoModalState] = useState({ bookIds: [], initialLangCode: null });
+  const [editModalState, setEditModalState] = useState({ open: false, book: null, focusLangCode: null });
 
   // Batch fetch missing covers state
   const [isFetchingAllCovers, setIsFetchingAllCovers] = useState(false);
@@ -113,11 +81,8 @@ const BookManager = ({ onStartReading }) => {
   const [manageOldName, setManageOldName] = useState('');
   const [manageNewName, setManageNewName] = useState('');
 
-  const [completedBookStats, setCompletedBookStats] = useState(null);
-
   const uniqueAuthors = useMemo(() => Array.from(new Set(books.map(b => b.author).filter(Boolean))), [books]);
   const uniqueSeries = useMemo(() => Array.from(new Set(books.map(b => b.series).filter(Boolean))), [books]);
-  const uniqueUniverses = useMemo(() => Array.from(new Set(books.map(b => b.universe).filter(Boolean))), [books]);
   const availableLanguages = useMemo(() => {
     const set = new Set();
     books.forEach(b => normalizeLanguages(b).forEach(c => set.add(c)));
@@ -132,13 +97,6 @@ const BookManager = ({ onStartReading }) => {
     const set = new Set();
     books.forEach(b => normalizeTags(b).forEach(t => set.add(t)));
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [books]);
-
-  const seriesAuthorMap = useMemo(() => {
-    return books.reduce((acc, book) => {
-      if (book.series && book.author) acc[book.series] = book.author;
-      return acc;
-    }, {});
   }, [books]);
 
   // Differentiated per-language tracking entries so each language edition can be tracked,
@@ -247,119 +205,27 @@ const BookManager = ({ onStartReading }) => {
   );
 
   const openAddModal = () => {
-    setEditingBookId(null);
-    setFormName('');
-    setFormAuthor('');
-    setFormSeries('');
-    setFormSeriesNumber('');
-    setFormUniverse('');
-    setFormTotalPages('');
-    setFormWordsPerPage('');
-    setFormCoverUrl('');
-    setFormRating(null);
-    setFormNotes('');
-    setFormPlanned(false);
-    setFormLanguages([]);
-    setFormEditions({});
-    setFormCategories([]);
-    setFormTags([]);
-    setFormReviewLang(null);
-    setCoverCandidates([]);
-    setCoverSearchDone(false);
-    setAutoFillNotice('');
-    setBookModalOpen(true);
+    setEditModalState({ open: true, book: null, focusLangCode: null });
   };
 
   const openEditModal = (book, focusLangCode = null) => {
-    const langs = normalizeLanguages(book);
-    const normalizedEds = normalizeLanguageEditions(
-      langs,
-      book.languageEditions || {},
-      book.coverUrl || null,
-      !!book.completed,
-      book.rating || null,
-      book.notes || '',
-      book.totalPages || null,
-      !!book.planned
-    );
-    setEditingBookId(book.id);
-    setFormName(book.name || '');
-    setFormAuthor(book.author || '');
-    setFormSeries(book.series || '');
-    setFormSeriesNumber(book.seriesNumber ? book.seriesNumber.toString() : '');
-    setFormUniverse(book.universe || '');
-    setFormTotalPages(book.totalPages ? book.totalPages.toString() : '');
-    setFormWordsPerPage(book.wordsPerPage ? book.wordsPerPage.toString() : '');
-    setFormCoverUrl(book.coverUrl || '');
-    setFormRating(book.rating || null);
-    setFormNotes(book.notes || '');
-    setFormPlanned(!book.completed && !!book.planned);
-    setFormLanguages(langs);
-    setFormEditions(normalizedEds);
-    setFormCategories(normalizeCategories(book));
-    setFormTags(normalizeTags(book));
-    setFormReviewLang(focusLangCode && langs.includes(focusLangCode) ? focusLangCode : (langs[0] || null));
-    setCoverCandidates([]);
-    setCoverSearchDone(false);
-    setAutoFillNotice('');
-    setBookModalOpen(true);
+    setEditModalState({ open: true, book, focusLangCode });
   };
 
-  const handleSearchCovers = async () => {
-    if (!formName.trim()) return;
-    setIsSearchingCovers(true);
-    setCoverSearchDone(false);
-    setAutoFillNotice('');
-    const primaryLang = formLanguages[0] || null;
-    const results = await searchBookCovers(formName, formAuthor, primaryLang);
-    setCoverCandidates(results);
-    setIsSearchingCovers(false);
-    setCoverSearchDone(true);
-  };
-
-  const handlePickSearchCandidate = (cand) => {
-    const url = cand.url || '';
-    setFormCoverUrl(url);
-    if (formLanguages.length > 0 && url) {
-      const primaryCode = formLanguages[0];
-      setFormEditions((prev) => ({
-        ...prev,
-        [primaryCode]: {
-          ...prev[primaryCode],
-          coverUrl: url,
-          completed: prev[primaryCode]?.completed ?? false,
-        },
-      }));
-    }
-    const filled = ['Cover'];
-    if (cand.author && (!formAuthor.trim() || !editingBookId)) {
-      setFormAuthor(cand.author);
-      filled.push('Autor');
-    }
-    if (cand.pageCount && (!formTotalPages || !editingBookId)) {
-      setFormTotalPages(String(cand.pageCount));
-      filled.push(`${cand.pageCount} Seiten`);
-    }
-    if (Array.isArray(cand.categories) && cand.categories.length > 0 && formCategories.length === 0) {
-      const normalized = normalizeCategories(cand.categories);
-      if (normalized.length > 0) {
-        setFormCategories(normalized);
-        filled.push('Kategorie');
-      }
-    }
-    if (Array.isArray(cand.tags) && cand.tags.length > 0 && formTags.length === 0) {
-      const normalized = normalizeTags(cand.tags);
-      if (normalized.length > 0) {
-        setFormTags(normalized);
-        filled.push('Tags');
-      }
-    }
-    setAutoFillNotice(`Automatisch übernommen: ${filled.join(', ')}`);
+  const openInfoModal = (book, langCode = null) => {
+    if (!book) return;
+    setInfoModalState({ bookIds: [book.id], initialLangCode: langCode || null });
   };
 
   const runPickerSearch = async (queryText, langCode = coverPickerLang) => {
     const q = (queryText || '').trim();
     if (!q) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setPickerResults([]);
+      setPickerLoading(false);
+      setPickerSearched(true);
+      return;
+    }
     setPickerLoading(true);
     setPickerSearched(false);
     const results = await searchBookCovers(q, '', langCode || null);
@@ -381,15 +247,19 @@ const BookManager = ({ onStartReading }) => {
     runPickerSearch(initialQuery, langCode || null);
   };
 
-  const handleSelectPickedCover = async (url) => {
+  const handleSelectPickedCover = (url) => {
     if (!coverPickerBook) return;
-    await updateBookCover(coverPickerBook.id, url, coverPickerLang || null);
+    updateBookCover(coverPickerBook.id, url, coverPickerLang || null);
     setCoverPickerBook(null);
     setCoverPickerLang(null);
   };
 
   const handleFetchMissingCovers = async () => {
     if (isFetchingAllCovers || booksWithoutCover.length === 0) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setBatchCoverFeedback('Offline – Cover-Suche benötigt eine Internetverbindung.');
+      return;
+    }
     setIsFetchingAllCovers(true);
     setBatchCoverFeedback(null);
     let foundCount = 0;
@@ -413,145 +283,6 @@ const BookManager = ({ onStartReading }) => {
     } finally {
       setIsFetchingAllCovers(false);
     }
-  };
-
-  const handleSeriesInput = (newValue) => {
-    setFormSeries(newValue);
-    if (seriesAuthorMap[newValue] && !formAuthor) {
-      setFormAuthor(seriesAuthorMap[newValue]);
-    }
-  };
-
-  // Enforce choosing a cover for English or any 2nd+ language in the modal
-  const missingEditionCoverLangs = useMemo(() => {
-    return formLanguages.filter((code, idx) => {
-      const requiresCover = code === 'en' || idx >= 1;
-      if (!requiresCover) return false;
-      const edCover = formEditions[code]?.coverUrl || (idx === 0 ? formCoverUrl.trim() : '');
-      return !edCover;
-    });
-  }, [formLanguages, formEditions, formCoverUrl]);
-
-  const handleSaveBook = async () => {
-    if (!formName.trim() || missingEditionCoverLangs.length > 0) return;
-
-    let wordsToSave = formWordsPerPage;
-    if (!editingBookId && !wordsToSave) {
-      const similarBooks = books.filter(b =>
-        b.wordsPerPage &&
-        ((formAuthor && b.author === formAuthor) || (formSeries && b.series === formSeries))
-      );
-      if (similarBooks.length > 0) {
-        const avg = similarBooks.reduce((acc, b) => acc + parseInt(b.wordsPerPage, 10), 0) / similarBooks.length;
-        wordsToSave = Math.round(avg).toString();
-      }
-    }
-
-    let finalCoverUrl = formCoverUrl.trim() || null;
-    if (!editingBookId && !finalCoverUrl) {
-      // Automatically try to fetch a cover when creating a new book
-      try {
-        finalCoverUrl = await fetchBestBookCover(formName, formAuthor, formLanguages[0] || null);
-      } catch {
-        finalCoverUrl = null;
-      }
-    }
-
-    const editingBook = editingBookId ? books.find((b) => b.id === editingBookId) : null;
-    const primaryCode = formLanguages[0] || null;
-    const primaryRating = primaryCode && formEditions[primaryCode]
-      ? (formEditions[primaryCode].rating ?? null)
-      : formRating;
-    const primaryNotes = primaryCode && formEditions[primaryCode]
-      ? (formEditions[primaryCode].notes ?? '')
-      : formNotes;
-    const parsedTotalPages = formTotalPages ? parseInt(formTotalPages, 10) : null;
-
-    const normalizedEditions = normalizeLanguageEditions(
-      formLanguages,
-      formEditions,
-      finalCoverUrl,
-      editingBook ? !!editingBook.completed : false,
-      primaryRating,
-      primaryNotes,
-      parsedTotalPages,
-      formPlanned
-    );
-
-    // Bei nur einer Sprache gibt es kein eigenes Seitenfeld pro Ausgabe: die Gesamt-Seitenzahl
-    // muss in die Ausgabe übernommen werden, sonst überschreibt der alte Ausgaben-Wert die Anzeige.
-    if (formLanguages.length === 1 && normalizedEditions[formLanguages[0]]) {
-      normalizedEditions[formLanguages[0]].totalPages = parsedTotalPages && parsedTotalPages > 0 ? parsedTotalPages : null;
-    }
-
-    // Automatisch auf „Gelesen“ springen, wenn die gelesenen Seiten die (ggf. gerade
-    // reduzierte) Gesamtseitenzahl erreichen, z. B. wenn die Leseprobe abgezogen wurde.
-    if (editingBook) {
-      formLanguages.forEach((code) => {
-        const ed = normalizedEditions[code];
-        if (!ed || ed.completed || ed.planned) return;
-        const sessions = getSessionsForEntry(editingBook, formLanguages.length >= 2 ? code : null);
-        if (sessions.length === 0) return;
-        const maxEnded = Math.max(0, ...sessions.map((s) => s.endedOnPage || 0));
-        const read = maxEnded > 0 ? maxEnded : sessions.reduce((acc, s) => acc + (s.amount || 0), 0);
-        const total = Number(ed.totalPages || parsedTotalPages) || 0;
-        if (total > 0 && read >= total) {
-          normalizedEditions[code] = { ...ed, completed: true, planned: false };
-        }
-      });
-    }
-
-    if (editingBookId) {
-      updateBook(
-        editingBookId,
-        formName,
-        formAuthor,
-        formSeries,
-        undefined,
-        wordsToSave,
-        formSeriesNumber,
-        formUniverse,
-        formTotalPages,
-        finalCoverUrl,
-        primaryRating,
-        primaryNotes,
-        formLanguages,
-        normalizedEditions,
-        formCategories,
-        formTags,
-        formPlanned
-      );
-    } else {
-      addBook(
-        formName,
-        formAuthor,
-        formSeries,
-        wordsToSave,
-        formSeriesNumber,
-        formUniverse,
-        formTotalPages,
-        finalCoverUrl,
-        primaryRating,
-        primaryNotes,
-        formLanguages,
-        normalizedEditions,
-        formCategories,
-        formTags,
-        formPlanned
-      );
-    }
-    setBookModalOpen(false);
-  };
-
-  const getSessionsForEntry = (book, langCode = null) => {
-    const allBookSessions = readingSessions.filter(s => s.bookId === book.id);
-    const langs = normalizeLanguages(book);
-    if (langCode && langs.length >= 2) {
-      return allBookSessions.filter((s) =>
-        s.language ? s.language.toLowerCase() === langCode : langs[0] === langCode
-      );
-    }
-    return allBookSessions;
   };
 
   const handleToggleCompleted = (entry) => {
@@ -583,63 +314,7 @@ const BookManager = ({ onStartReading }) => {
     }
 
     if (isNowCompleted) {
-      setCompletedRating(entry.rating ?? null);
-      setCompletedNotes(entry.notes || '');
-      setCompletedLanguages(normalizeLanguages(book));
-      const sessions = getSessionsForEntry(book, entry.langCode);
-      if (sessions.length > 0) {
-        const bookSeconds = sessions.reduce((acc, s) => acc + s.timeSpent, 0);
-        const bookAmount = sessions.reduce((acc, s) => acc + s.amount, 0);
-
-        const maxEndedOnPage = Math.max(0, ...sessions.map(s => s.endedOnPage || 0));
-        const pagesRead = maxEndedOnPage > 0 ? maxEndedOnPage : bookAmount;
-
-        const bookSpeed = bookSeconds > 0 ? bookAmount / (bookSeconds / 3600) : 0;
-
-        const globalSeconds = readingSessions.reduce((acc, s) => acc + s.timeSpent, 0);
-        const globalAmount = readingSessions.reduce((acc, s) => acc + s.amount, 0);
-        const globalSpeed = globalSeconds > 0 ? globalAmount / (globalSeconds / 3600) : 0;
-
-        let precisionStr = '';
-        if (globalSpeed > 0 && bookSpeed > 0) {
-          const diff = bookSpeed - globalSpeed;
-          const percentage = Math.abs(Math.round((diff / globalSpeed) * 100));
-          if (diff > 0) {
-            precisionStr = `Du warst bei diesem Buch ${percentage}% schneller als dein Durchschnitt!`;
-          } else if (diff < 0) {
-            precisionStr = `Du warst bei diesem Buch ${percentage}% langsamer als dein Durchschnitt.`;
-          } else {
-            precisionStr = 'Deine Geschwindigkeit lag exakt im Durchschnitt!';
-          }
-        }
-
-        const h = Math.floor(bookSeconds / 3600);
-        const m = Math.floor((bookSeconds % 3600) / 60);
-
-        setCompletedBookStats({
-          id: book.id,
-          name: book.name,
-          langCode: entry.langCode || null,
-          langMeta: entry.langMeta || null,
-          coverUrl: entry.coverUrl || null,
-          timeStr: `${h}h ${m}m`,
-          pages: pagesRead,
-          speed: Math.round(bookSpeed),
-          precisionStr
-        });
-      } else {
-        setCompletedBookStats({
-          id: book.id,
-          name: book.name,
-          langCode: entry.langCode || null,
-          langMeta: entry.langMeta || null,
-          coverUrl: entry.coverUrl || null,
-          timeStr: null,
-          pages: null,
-          speed: null,
-          precisionStr: ''
-        });
-      }
+      triggerBookCompletionModal(book.id, entry.langCode || null);
     }
   };
 
@@ -660,7 +335,7 @@ const BookManager = ({ onStartReading }) => {
   };
 
   const getBookProgressInfo = (book, langCode = null, overrideTotalPages = null) => {
-    const sessions = getSessionsForEntry(book, langCode);
+    const sessions = getSessionsForBookEdition(book, readingSessions, langCode);
     const maxEndedOnPage = Math.max(0, ...sessions.map(s => s.endedOnPage || 0));
     const pagesRead = maxEndedOnPage > 0
       ? maxEndedOnPage
@@ -1103,20 +778,30 @@ const BookManager = ({ onStartReading }) => {
               return (
                 <Box
                   key={entry.key}
+                  onClick={() => openInfoModal(book, langCode)}
                   sx={{
                     p: { xs: 1.5, sm: 2 },
                     borderRadius: '18px',
                     bgcolor: 'background.surfaceVariant',
+                    border: '1px solid transparent',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 1.25,
+                    cursor: 'pointer',
+                    transition: 'border-color 0.15s ease',
+                    '&:hover': {
+                      borderColor: alpha(theme.palette.primary.main, 0.35),
+                    },
                   }}
                 >
                   <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
                     {/* Book Cover on the left (edition-specific cover & badge) */}
                     <Tooltip title={langMeta ? `Cover für ${langMeta.label} suchen / ändern` : 'Cover suchen / ändern'}>
                       <Box
-                        onClick={() => openCoverPicker(book, langCode)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openCoverPicker(book, langCode);
+                        }}
                         sx={{
                           cursor: 'pointer',
                           flexShrink: 0,
@@ -1182,7 +867,10 @@ const BookManager = ({ onStartReading }) => {
                           {onStartReading && (
                             <Tooltip title="Im Timer weiterlesen">
                               <IconButton
-                                onClick={() => onStartReading(book.id, langCode)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onStartReading(book.id, langCode);
+                                }}
                                 size="small"
                                 sx={{
                                   color: 'primary.main',
@@ -1200,6 +888,7 @@ const BookManager = ({ onStartReading }) => {
                               icon={<CheckCircleOutlinedIcon sx={{ fontSize: 20, color: 'text.secondary', opacity: 0.7 }} />}
                               checkedIcon={<CheckCircleIcon sx={{ fontSize: 20, color: 'success.main' }} />}
                               checked={entry.completed}
+                              onClick={(e) => e.stopPropagation()}
                               onChange={() => handleToggleCompleted(entry)}
                               sx={{ p: 0.5 }}
                             />
@@ -1207,7 +896,10 @@ const BookManager = ({ onStartReading }) => {
                           {unassignedSessionsCount > 0 && (
                             <Tooltip title={`Allen ${unassignedSessionsCount} Einträgen ohne Buch dieses Buch zuweisen`}>
                               <IconButton
-                                onClick={() => assignBookToUnassignedSessions(book.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  assignBookToUnassignedSessions(book.id);
+                                }}
                                 color="success"
                                 size="small"
                               >
@@ -1215,12 +907,22 @@ const BookManager = ({ onStartReading }) => {
                               </IconButton>
                             </Tooltip>
                           )}
-                          <IconButton onClick={() => openEditModal(book, langCode)} size="small" sx={{ color: 'text.secondary' }}>
+                          <IconButton
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditModal(book, langCode);
+                            }}
+                            size="small"
+                            sx={{ color: 'text.secondary' }}
+                          >
                             <EditIcon fontSize="small" />
                           </IconButton>
                           <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe entfernen` : 'Buch löschen'}>
                             <IconButton
-                              onClick={() => handleDeleteEntry(entry)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteEntry(entry);
+                              }}
                               size="small"
                               sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
                             >
@@ -1373,6 +1075,7 @@ const BookManager = ({ onStartReading }) => {
                   return (
                     <Box
                       key={entry.key}
+                      onClick={() => openInfoModal(book, langCode)}
                       sx={{
                         display: 'flex',
                         alignItems: 'center',
@@ -1380,10 +1083,22 @@ const BookManager = ({ onStartReading }) => {
                         p: 1.5,
                         borderRadius: '16px',
                         bgcolor: 'background.surfaceVariant',
+                        border: '1px solid transparent',
+                        cursor: 'pointer',
+                        transition: 'border-color 0.15s ease',
+                        '&:hover': {
+                          borderColor: alpha(theme.palette.primary.main, 0.35),
+                        },
                       }}
                     >
                       <Tooltip title={langMeta ? `Cover für ${langMeta.label} suchen / ändern` : 'Cover suchen / ändern'}>
-                        <Box onClick={() => openCoverPicker(book, langCode)} sx={{ cursor: 'pointer', flexShrink: 0, position: 'relative' }}>
+                        <Box
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openCoverPicker(book, langCode);
+                          }}
+                          sx={{ cursor: 'pointer', flexShrink: 0, position: 'relative' }}
+                        >
                           <BookCover coverUrl={coverUrl} title={book.name} width={40} height={58} borderRadius="8px" />
                           {langCode && <LanguageCoverBadge languages={[langCode]} size="sm" />}
                         </Box>
@@ -1408,17 +1123,34 @@ const BookManager = ({ onStartReading }) => {
                           size="small"
                           variant="outlined"
                           startIcon={<PlayArrowIcon sx={{ fontSize: 15 }} />}
-                          onClick={() => updateBookPlanned(book.id, false, langCode)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateBookPlanned(book.id, false, langCode);
+                          }}
                           sx={{ borderRadius: 9999, px: 1.35, py: 0.35, fontSize: '0.74rem', minWidth: 'auto', flexShrink: 0 }}
                         >
                           Lesen
                         </Button>
                       </Tooltip>
-                      <IconButton onClick={() => openEditModal(book, langCode)} size="small" sx={{ color: 'text.secondary' }}>
+                      <IconButton
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(book, langCode);
+                        }}
+                        size="small"
+                        sx={{ color: 'text.secondary' }}
+                      >
                         <EditIcon fontSize="small" />
                       </IconButton>
                       <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe entfernen` : 'Buch löschen'}>
-                        <IconButton onClick={() => handleDeleteEntry(entry)} size="small" sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}>
+                        <IconButton
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteEntry(entry);
+                          }}
+                          size="small"
+                          sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+                        >
                           <DeleteIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
@@ -1474,6 +1206,7 @@ const BookManager = ({ onStartReading }) => {
                   return (
                     <Box
                       key={entry.key}
+                      onClick={() => openInfoModal(book, langCode)}
                       sx={{
                         display: 'flex',
                         alignItems: 'center',
@@ -1481,11 +1214,24 @@ const BookManager = ({ onStartReading }) => {
                         p: 1.5,
                         borderRadius: '16px',
                         bgcolor: 'background.surfaceVariant',
+                        border: '1px solid transparent',
                         opacity: 0.88,
+                        cursor: 'pointer',
+                        transition: 'border-color 0.15s ease, opacity 0.15s ease',
+                        '&:hover': {
+                          opacity: 1,
+                          borderColor: alpha(theme.palette.primary.main, 0.3),
+                        },
                       }}
                     >
                       <Tooltip title={langMeta ? `Cover für ${langMeta.label} suchen / ändern` : 'Cover suchen / ändern'}>
-                        <Box onClick={() => openCoverPicker(book, langCode)} sx={{ cursor: 'pointer', flexShrink: 0, position: 'relative' }}>
+                        <Box
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openCoverPicker(book, langCode);
+                          }}
+                          sx={{ cursor: 'pointer', flexShrink: 0, position: 'relative' }}
+                        >
                           <BookCover coverUrl={coverUrl} title={book.name} width={38} height={56} borderRadius="8px" />
                           {rating && (
                             <Box
@@ -1535,15 +1281,30 @@ const BookManager = ({ onStartReading }) => {
                           icon={<CheckCircleOutlinedIcon />}
                           checkedIcon={<CheckCircleIcon color="success" />}
                           checked={entry.completed}
+                          onClick={(e) => e.stopPropagation()}
                           onChange={() => handleToggleCompleted(entry)}
                           sx={{ p: 0.5 }}
                         />
                       </Tooltip>
-                      <IconButton onClick={() => openEditModal(book, langCode)} size="small" sx={{ color: 'text.secondary' }}>
+                      <IconButton
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(book, langCode);
+                        }}
+                        size="small"
+                        sx={{ color: 'text.secondary' }}
+                      >
                         <EditIcon fontSize="small" />
                       </IconButton>
                       <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe entfernen` : 'Buch löschen'}>
-                        <IconButton onClick={() => handleDeleteEntry(entry)} size="small" sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}>
+                        <IconButton
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteEntry(entry);
+                          }}
+                          size="small"
+                          sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+                        >
                           <DeleteIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
@@ -1556,666 +1317,26 @@ const BookManager = ({ onStartReading }) => {
         </Box>
       )}
 
-      {/* Add / Edit Book Dialog with Cover Search */}
-      <Dialog open={bookModalOpen} onClose={() => setBookModalOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
-          <span>{editingBookId ? 'Buch bearbeiten' : 'Neues Buch hinzufügen'}</span>
-          <IconButton size="small" onClick={() => setBookModalOpen(false)} sx={{ color: 'text.secondary' }}>
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2.25, pt: '12px !important' }}>
-          {/* Cover & Auto-Fill Search Row */}
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-              p: 1.5,
-              borderRadius: '16px',
-              bgcolor: 'background.surfaceVariant',
-            }}
-          >
-            <BookCover coverUrl={formCoverUrl} title={formName} width={56} height={84} borderRadius="10px" />
-            <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                Auto-Fill: Cover, Autor &amp; Seitenzahl suchen
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={isSearchingCovers ? <CircularProgress size={14} color="inherit" /> : <ImageSearchIcon fontSize="small" />}
-                  onClick={handleSearchCovers}
-                  disabled={!formName.trim() || isSearchingCovers}
-                  sx={{ borderRadius: 9999 }}
-                >
-                  {isSearchingCovers ? 'Suche...' : 'Buch & Cover suchen'}
-                </Button>
-                {formCoverUrl && (
-                  <Button
-                    size="small"
-                    color="error"
-                    onClick={() => setFormCoverUrl('')}
-                    sx={{ borderRadius: 9999 }}
-                  >
-                    Entfernen
-                  </Button>
-                )}
-              </Box>
-            </Box>
-          </Box>
+      {/* Unified Book Info & Reading Progress Dialog */}
+      <BookInfoDialog
+        open={infoModalState.bookIds.length > 0}
+        onClose={() => setInfoModalState({ bookIds: [], initialLangCode: null })}
+        bookIds={infoModalState.bookIds}
+        initialLangCode={infoModalState.initialLangCode}
+        onStartReading={onStartReading}
+        onEditBook={(book, langCode) => {
+          setInfoModalState({ bookIds: [], initialLangCode: null });
+          openEditModal(book, langCode);
+        }}
+      />
 
-          {autoFillNotice && (
-            <Typography variant="caption" color="success.main" fontWeight={600}>
-              ✓ {autoFillNotice}
-            </Typography>
-          )}
-
-          {/* Auto-Fill Search Results Strip */}
-          {coverCandidates.length > 0 && (
-            <Box>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                Treffer antippen (übernimmt Cover, Autor &amp; Seitenzahl):
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1.25, overflowX: 'auto', pb: 0.5 }}>
-                {coverCandidates.map((cand, idx) => {
-                  const selected = formCoverUrl === cand.url;
-                  return (
-                    <Box
-                      key={idx}
-                      onClick={() => handlePickSearchCandidate(cand)}
-                      sx={{
-                        cursor: 'pointer',
-                        p: 1,
-                        width: 108,
-                        borderRadius: '14px',
-                        border: '2px solid',
-                        borderColor: selected ? 'primary.main' : 'transparent',
-                        bgcolor: selected ? alpha(theme.palette.primary.main, 0.14) : 'background.surfaceVariant',
-                        flexShrink: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        textAlign: 'center',
-                        gap: 0.5,
-                        transition: 'border-color 0.15s ease',
-                      }}
-                    >
-                      <BookCover coverUrl={cand.url} title={cand.title} width={54} height={80} borderRadius="7px" />
-                      <Typography
-                        variant="caption"
-                        fontWeight={600}
-                        sx={{
-                          fontSize: '0.68rem',
-                          lineHeight: 1.15,
-                          display: '-webkit-box',
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden',
-                        }}
-                      >
-                        {cand.title}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.62rem', lineHeight: 1.1 }}>
-                        {cand.pageCount ? `${cand.pageCount} S.` : cand.source}
-                      </Typography>
-                    </Box>
-                  );
-                })}
-              </Box>
-            </Box>
-          )}
-          {coverSearchDone && coverCandidates.length === 0 && (
-            <Typography variant="caption" color="text.secondary">
-              Kein passender Treffer gefunden. Du kannst auch unten direkt eine Bild-URL einfügen.
-            </Typography>
-          )}
-
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Basisinfos
-            </Typography>
-            <TextField
-              label="Titel *"
-              value={formName}
-              onChange={(e) => setFormName(e.target.value)}
-              size="small"
-              fullWidth
-              autoFocus
-            />
-            <Autocomplete
-              freeSolo
-              options={uniqueAuthors}
-              value={formAuthor}
-              onInputChange={(e, newValue) => setFormAuthor(newValue)}
-              renderInput={(params) => <TextField {...params} label="Autor" size="small" fullWidth />}
-            />
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
-              <TextField
-                label="Gesamtseiten"
-                type="number"
-                value={formTotalPages}
-                onChange={(e) => setFormTotalPages(e.target.value)}
-                size="small"
-                fullWidth
-              />
-              <TextField
-                label="Wörter / Seite (Ø)"
-                type="number"
-                value={formWordsPerPage}
-                onChange={(e) => setFormWordsPerPage(e.target.value)}
-                size="small"
-                fullWidth
-              />
-            </Box>
-            {formLanguages.length === 0 && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25 }}>
-                <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ mr: 0.5 }}>
-                  Status:
-                </Typography>
-                {[
-                  { id: false, label: 'Aktiv lesen' },
-                  { id: true, label: 'Geplant / SUB' },
-                ].map((opt) => {
-                  const active = formPlanned === opt.id;
-                  return (
-                    <Box
-                      key={String(opt.id)}
-                      onClick={() => setFormPlanned(opt.id)}
-                      sx={{
-                        px: 1.35,
-                        py: 0.4,
-                        borderRadius: 9999,
-                        cursor: 'pointer',
-                        userSelect: 'none',
-                        fontSize: '0.74rem',
-                        fontWeight: active ? 700 : 500,
-                        bgcolor: active
-                          ? alpha(opt.id ? theme.palette.secondary.main : theme.palette.primary.main, isDark ? 0.22 : 0.14)
-                          : 'background.surfaceVariant',
-                        border: '1px solid',
-                        borderColor: active ? (opt.id ? 'secondary.main' : 'primary.main') : 'transparent',
-                        color: active ? (opt.id ? 'secondary.main' : 'primary.main') : 'text.secondary',
-                        transition: 'all 0.12s ease',
-                      }}
-                    >
-                      {opt.label}
-                    </Box>
-                  );
-                })}
-              </Box>
-            )}
-          </Box>
-
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.15 }}>
-            <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Sprache(n) &amp; Ausgaben
-            </Typography>
-            <LanguagePicker
-              value={formLanguages}
-              onToggleLanguage={(code, isActive) => {
-                if (isActive) {
-                  const nextLangs = formLanguages.filter((c) => c !== code);
-                  setFormLanguages(nextLangs);
-                  setFormEditions((prev) => {
-                    const copy = { ...prev };
-                    delete copy[code];
-                    return copy;
-                  });
-                  if (formReviewLang === code) {
-                    setFormReviewLang(nextLangs[0] || null);
-                  }
-                  return;
-                }
-                // Selecting English or any 2nd+ language -> require choosing a cover (starts as Aktiv / nicht abgeschlossen!)
-                if (code === 'en' || formLanguages.length >= 1) {
-                  setEditionCoverPicker({
-                    source: 'form',
-                    langCode: code,
-                    isNewEdition: true,
-                    initialCoverUrl: formEditions[code]?.coverUrl || '',
-                    bookTitle: formName,
-                    bookAuthor: formAuthor,
-                  });
-                } else {
-                  const editingBook = editingBookId ? books.find((b) => b.id === editingBookId) : null;
-                  const nextLangs = normalizeLanguages([...formLanguages, code]);
-                  const isComp = editingBook ? !!editingBook.completed : false;
-                  setFormLanguages(nextLangs);
-                  setFormEditions((prev) => ({
-                    ...prev,
-                    [code]: {
-                      coverUrl: formCoverUrl.trim() || null,
-                      completed: isComp,
-                      planned: !isComp && formPlanned,
-                      rating: formRating ?? null,
-                      notes: formNotes || '',
-                      totalPages: formTotalPages ? parseInt(formTotalPages, 10) : null,
-                    },
-                  }));
-                  setFormReviewLang(code);
-                }
-              }}
-            />
-
-            {/* Per-language Edition Cover, Pages & Status Cards */}
-            {formLanguages.length >= 1 && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 0.25 }}>
-                {formLanguages.map((code, idx) => {
-                  const meta = getLanguageMeta(code);
-                  const ed = formEditions[code] || {
-                    coverUrl: idx === 0 ? (formCoverUrl.trim() || null) : null,
-                    completed: false,
-                    planned: idx === 0 ? formPlanned : false,
-                    rating: idx === 0 ? formRating : null,
-                    notes: idx === 0 ? formNotes : '',
-                    totalPages: idx === 0 && formTotalPages ? parseInt(formTotalPages, 10) : null,
-                  };
-                  const edCover = ed.coverUrl || (idx === 0 ? (formCoverUrl.trim() || null) : null);
-                  const needsCover = (code === 'en' || idx >= 1) && !edCover;
-                  const edStatus = ed.completed ? 'completed' : (ed.planned ? 'planned' : 'active');
-
-                  return (
-                    <Box
-                      key={code}
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 1.25,
-                        p: 1.15,
-                        borderRadius: '14px',
-                        bgcolor: 'background.surfaceVariant',
-                        border: '1px solid',
-                        borderColor: needsCover ? 'warning.main' : 'divider',
-                      }}
-                    >
-                      <BookCover coverUrl={edCover} title={formName} width={38} height={56} borderRadius="7px" />
-                      <Box sx={{ flex: 1, minWidth: 100 }}>
-                        <Typography variant="body2" fontWeight={700} sx={{ fontSize: '0.84rem' }}>
-                          {meta.flag} {meta.label}
-                        </Typography>
-                        <Typography variant="caption" color={needsCover ? 'warning.main' : 'text.secondary'} sx={{ display: 'block', fontSize: '0.7rem' }}>
-                          {needsCover
-                            ? 'Cover erforderlich — bitte auswählen'
-                            : (edCover ? 'Cover gewählt' : 'Standard-Cover')}
-                        </Typography>
-                      </Box>
-                      {formLanguages.length >= 2 && (
-                        <TextField
-                          label="Seiten"
-                          type="number"
-                          size="small"
-                          value={ed.totalPages ?? ''}
-                          placeholder={formTotalPages || '—'}
-                          onChange={(e) => {
-                            const val = e.target.value ? parseInt(e.target.value, 10) : null;
-                            setFormEditions((prev) => ({
-                              ...prev,
-                              [code]: {
-                                ...ed,
-                                coverUrl: edCover,
-                                totalPages: val && val > 0 ? val : null,
-                              },
-                            }));
-                          }}
-                          sx={{ width: 82 }}
-                          inputProps={{ style: { fontSize: '0.78rem', padding: '6px 8px' } }}
-                        />
-                      )}
-                      <Tooltip title="Status wechseln: Aktiv → SUB → Gelesen">
-                        <Box
-                          onClick={() => {
-                            const nextCompleted = edStatus === 'planned';
-                            const nextPlanned = edStatus === 'active';
-                            setFormEditions((prev) => ({
-                              ...prev,
-                              [code]: {
-                                ...ed,
-                                coverUrl: edCover,
-                                completed: nextCompleted,
-                                planned: nextPlanned,
-                              },
-                            }));
-                            if (formLanguages.length === 1) {
-                              setFormPlanned(nextPlanned);
-                            }
-                          }}
-                          sx={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 0.35,
-                            px: 1,
-                            py: 0.35,
-                            borderRadius: 9999,
-                            cursor: 'pointer',
-                            userSelect: 'none',
-                            fontSize: '0.7rem',
-                            fontWeight: 700,
-                            bgcolor: edStatus === 'completed'
-                              ? alpha(theme.palette.success.main, isDark ? 0.2 : 0.14)
-                              : edStatus === 'planned'
-                                ? alpha(theme.palette.secondary.main, isDark ? 0.2 : 0.14)
-                                : alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12),
-                            color: edStatus === 'completed'
-                              ? 'success.main'
-                              : edStatus === 'planned'
-                                ? 'secondary.main'
-                                : 'primary.main',
-                          }}
-                        >
-                          {edStatus === 'completed' ? (
-                            <CheckCircleIcon sx={{ fontSize: 13 }} />
-                          ) : edStatus === 'planned' ? (
-                            <BookmarkBorderIcon sx={{ fontSize: 13 }} />
-                          ) : (
-                            <CheckCircleOutlinedIcon sx={{ fontSize: 13 }} />
-                          )}
-                          {edStatus === 'completed' ? 'Gelesen' : edStatus === 'planned' ? 'SUB' : 'Aktiv'}
-                        </Box>
-                      </Tooltip>
-                      <Button
-                        size="small"
-                        variant={needsCover ? 'contained' : 'outlined'}
-                        color={needsCover ? 'warning' : 'primary'}
-                        onClick={() => {
-                          setEditionCoverPicker({
-                            source: 'form',
-                            langCode: code,
-                            isNewEdition: false,
-                            initialCoverUrl: edCover || '',
-                            bookTitle: formName,
-                            bookAuthor: formAuthor,
-                          });
-                        }}
-                        sx={{ borderRadius: 9999, px: 1.5, minWidth: 'auto', fontSize: '0.72rem' }}
-                      >
-                        {edCover ? 'Cover' : 'Cover wählen'}
-                      </Button>
-                    </Box>
-                  );
-                })}
-              </Box>
-            )}
-          </Box>
-
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Reihe, Universum &amp; Kategorie
-            </Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 1.5 }}>
-              <Autocomplete
-                freeSolo
-                options={uniqueSeries}
-                value={formSeries}
-                onInputChange={(e, newValue) => handleSeriesInput(newValue)}
-                renderInput={(params) => <TextField {...params} label="Reihe" size="small" fullWidth />}
-              />
-              <TextField
-                label="Band"
-                type="number"
-                value={formSeriesNumber}
-                onChange={(e) => setFormSeriesNumber(e.target.value)}
-                size="small"
-                fullWidth
-              />
-            </Box>
-            <Autocomplete
-              freeSolo
-              options={uniqueUniverses}
-              value={formUniverse}
-              onInputChange={(e, newValue) => setFormUniverse(newValue)}
-              renderInput={(params) => <TextField {...params} label="Universum" size="small" fullWidth />}
-            />
-            <Autocomplete
-              multiple
-              freeSolo
-              size="small"
-              options={Array.from(new Set([...PRESET_BOOK_CATEGORIES, ...availableCategories]))}
-              value={formCategories}
-              onChange={(_, val) => setFormCategories(normalizeCategories(val))}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Kategorie / Genre (optional)"
-                  placeholder={formCategories.length === 0 ? 'z. B. Romantasy, Fantasy, Thriller...' : ''}
-                  size="small"
-                  fullWidth
-                />
-              )}
-            />
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-              <Autocomplete
-                multiple
-                freeSolo
-                size="small"
-                options={Array.from(new Set([...PRESET_BOOK_TAGS, ...availableTags]))}
-                value={formTags}
-                onChange={(_, val) => setFormTags(normalizeTags(val))}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label="Tags / Elemente (optional)"
-                    placeholder={formTags.length === 0 ? 'z. B. Magie, Drachen, Schwertkampf, Moderne...' : ''}
-                    size="small"
-                    fullWidth
-                  />
-                )}
-              />
-              <Box sx={{ display: 'flex', gap: 0.55, overflowX: 'auto', pb: 0.25 }}>
-                {PRESET_BOOK_TAGS.slice(0, 12).map((tag) => {
-                  const active = formTags.includes(tag);
-                  return (
-                    <Box
-                      key={tag}
-                      onClick={() => {
-                        setFormTags((prev) =>
-                          prev.includes(tag) ? prev.filter((t) => t !== tag) : normalizeTags([...prev, tag])
-                        );
-                      }}
-                      sx={{
-                        px: 1,
-                        py: 0.25,
-                        borderRadius: 9999,
-                        cursor: 'pointer',
-                        userSelect: 'none',
-                        flexShrink: 0,
-                        fontSize: '0.68rem',
-                        fontWeight: active ? 700 : 500,
-                        bgcolor: active
-                          ? alpha(theme.palette.secondary.main, isDark ? 0.24 : 0.14)
-                          : 'background.surfaceVariant',
-                        border: '1px solid',
-                        borderColor: active ? 'secondary.main' : 'transparent',
-                        color: active ? 'secondary.main' : 'text.secondary',
-                        transition: 'all 0.12s ease',
-                      }}
-                    >
-                      {active ? `✓ ${tag}` : `+ ${tag}`}
-                    </Box>
-                  );
-                })}
-              </Box>
-            </Box>
-            <TextField
-              label="Cover Bild-URL (optional)"
-              value={formCoverUrl}
-              onChange={(e) => setFormCoverUrl(e.target.value)}
-              size="small"
-              fullWidth
-              placeholder="https://..."
-            />
-          </Box>
-
-          {/* 1-10 Rating & Short Note (separate per language when 2+ languages) */}
-          {(() => {
-            const activeReviewLang = formLanguages.length >= 2
-              ? (formReviewLang && formLanguages.includes(formReviewLang) ? formReviewLang : formLanguages[0])
-              : (formLanguages[0] || null);
-            const activeReviewMeta = activeReviewLang ? getLanguageMeta(activeReviewLang) : null;
-            const currentRating = activeReviewLang && formEditions[activeReviewLang]
-              ? (formEditions[activeReviewLang].rating ?? null)
-              : formRating;
-            const currentNotes = activeReviewLang && formEditions[activeReviewLang]
-              ? (formEditions[activeReviewLang].notes ?? '')
-              : formNotes;
-
-            const handleSetReviewRating = (nextRating) => {
-              if (activeReviewLang) {
-                setFormEditions((prev) => ({
-                  ...prev,
-                  [activeReviewLang]: {
-                    ...prev[activeReviewLang],
-                    rating: nextRating,
-                  },
-                }));
-                if (activeReviewLang === formLanguages[0]) {
-                  setFormRating(nextRating);
-                }
-              } else {
-                setFormRating(nextRating);
-              }
-            };
-
-            const handleSetReviewNotes = (nextNotes) => {
-              if (activeReviewLang) {
-                setFormEditions((prev) => ({
-                  ...prev,
-                  [activeReviewLang]: {
-                    ...prev[activeReviewLang],
-                    notes: nextNotes,
-                  },
-                }));
-                if (activeReviewLang === formLanguages[0]) {
-                  setFormNotes(nextNotes);
-                }
-              } else {
-                setFormNotes(nextNotes);
-              }
-            };
-
-            return (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
-                  <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Bewertung &amp; Notiz{formLanguages.length >= 2 && activeReviewMeta ? ` (${activeReviewMeta.flag} ${activeReviewMeta.short})` : ' (optional)'}
-                  </Typography>
-                  {currentRating && (
-                    <Typography variant="caption" fontWeight={700} sx={{ color: isDark ? '#FDD663' : '#C25E00', fontVariantNumeric: 'tabular-nums' }}>
-                      ★ {currentRating} / 10
-                    </Typography>
-                  )}
-                </Box>
-                {formLanguages.length >= 2 && (
-                  <Box sx={{ display: 'flex', gap: 0.6, flexWrap: 'wrap' }}>
-                    {formLanguages.map((code) => {
-                      const meta = getLanguageMeta(code);
-                      const selected = code === activeReviewLang;
-                      const edRating = formEditions[code]?.rating;
-                      return (
-                        <Box
-                          key={code}
-                          onClick={() => setFormReviewLang(code)}
-                          sx={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 0.4,
-                            px: 1.1,
-                            py: 0.35,
-                            borderRadius: 9999,
-                            cursor: 'pointer',
-                            userSelect: 'none',
-                            fontSize: '0.72rem',
-                            fontWeight: selected ? 700 : 500,
-                            bgcolor: selected
-                              ? alpha(meta.accent, isDark ? 0.24 : 0.16)
-                              : 'background.surfaceVariant',
-                            border: '1.5px solid',
-                            borderColor: selected ? meta.accent : 'transparent',
-                            color: selected ? 'text.primary' : 'text.secondary',
-                          }}
-                        >
-                          <span>{meta.flag}</span>
-                          <span>{meta.label}</span>
-                          {edRating && (
-                            <span style={{ color: isDark ? '#FDD663' : '#B45309', fontWeight: 700 }}>
-                              ★{edRating}
-                            </span>
-                          )}
-                        </Box>
-                      );
-                    })}
-                  </Box>
-                )}
-                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(10, minmax(0, 1fr))', gap: 0.5 }}>
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
-                    const active = currentRating === num;
-                    const filled = currentRating && num <= currentRating;
-                    return (
-                      <Box
-                        key={num}
-                        onClick={() => handleSetReviewRating(active ? null : num)}
-                        sx={{
-                          py: 0.65,
-                          borderRadius: '10px',
-                          textAlign: 'center',
-                          cursor: 'pointer',
-                          userSelect: 'none',
-                          fontSize: '0.76rem',
-                          fontWeight: 700,
-                          fontVariantNumeric: 'tabular-nums',
-                          bgcolor: filled
-                            ? alpha(theme.palette.warning.main, isDark ? 0.28 : 0.2)
-                            : 'background.surfaceVariant',
-                          color: filled ? (isDark ? '#FDD663' : '#B45309') : 'text.secondary',
-                          border: '1px solid',
-                          borderColor: active ? 'warning.main' : 'transparent',
-                          transition: 'all 0.12s ease',
-                        }}
-                      >
-                        {num}
-                      </Box>
-                    );
-                  })}
-                </Box>
-                <TextField
-                  label="Kurzes Fazit oder Lieblingszitat"
-                  value={currentNotes}
-                  onChange={(e) => handleSetReviewNotes(e.target.value)}
-                  size="small"
-                  fullWidth
-                  multiline
-                  minRows={2}
-                  maxRows={4}
-                  placeholder="Was hat dir besonders gefallen?"
-                />
-              </Box>
-            );
-          })()}
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-          {missingEditionCoverLangs.length > 0 ? (
-            <Typography variant="caption" color="warning.main" fontWeight={600}>
-              Bitte Cover wählen für: {missingEditionCoverLangs.map((c) => getLanguageMeta(c).label).join(', ')}
-            </Typography>
-          ) : <Box />}
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button onClick={() => setBookModalOpen(false)} sx={{ borderRadius: 9999 }}>
-              Abbrechen
-            </Button>
-            <Button
-              variant="contained"
-              onClick={handleSaveBook}
-              disabled={!formName.trim() || missingEditionCoverLangs.length > 0}
-              startIcon={<SaveIcon />}
-              sx={{ borderRadius: 9999, px: 3 }}
-            >
-              Speichern
-            </Button>
-          </Box>
-        </DialogActions>
-      </Dialog>
+      {/* Redesigned Add / Edit Book Dialog */}
+      <BookEditDialog
+        open={editModalState.open}
+        onClose={() => setEditModalState({ open: false, book: null, focusLangCode: null })}
+        book={editModalState.book}
+        focusLangCode={editModalState.focusLangCode}
+      />
 
       {/* Manage Authors / Series Dialog */}
       <Dialog open={isManageModalOpen} onClose={() => setIsManageModalOpen(false)} maxWidth="xs" fullWidth>
@@ -2300,192 +1421,6 @@ const BookManager = ({ onStartReading }) => {
             Anwenden
           </Button>
         </DialogActions>
-      </Dialog>
-
-      {/* Book Completed Stats Dialog */}
-      <Dialog open={!!completedBookStats} onClose={() => setCompletedBookStats(null)} maxWidth="xs" fullWidth>
-        <DialogContent sx={{ p: 3, textAlign: 'center' }}>
-          {completedBookStats?.coverUrl ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', mb: 1.5 }}>
-              <BookCover coverUrl={completedBookStats.coverUrl} title={completedBookStats.name} width={68} height={100} borderRadius="12px" />
-            </Box>
-          ) : (
-            <Box
-              sx={{
-                width: 52,
-                height: 52,
-                borderRadius: '50%',
-                bgcolor: alpha(theme.palette.success.main, isDark ? 0.18 : 0.12),
-                color: 'success.main',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                mx: 'auto',
-                mb: 1.5,
-              }}
-            >
-              <AutoAwesomeIcon />
-            </Box>
-          )}
-          <Typography variant="h6" fontWeight={700}>
-            Buch abgeschlossen!
-          </Typography>
-          {completedBookStats && (
-            <>
-              <Typography variant="body2" color="primary.main" fontWeight={600} sx={{ mt: 0.5 }}>
-                {completedBookStats.name}
-                {completedBookStats.langMeta ? ` · ${completedBookStats.langMeta.flag} ${completedBookStats.langMeta.label}` : ''}
-              </Typography>
-
-              {completedBookStats.timeStr && (
-                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1.25, mt: 2.5 }}>
-                  <Box sx={{ p: 1.5, borderRadius: '14px', bgcolor: 'background.surfaceVariant' }}>
-                    <Typography variant="h6" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {completedBookStats.timeStr}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">Lesezeit</Typography>
-                  </Box>
-                  <Box sx={{ p: 1.5, borderRadius: '14px', bgcolor: 'background.surfaceVariant' }}>
-                    <Typography variant="h6" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {completedBookStats.pages}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">Seiten</Typography>
-                  </Box>
-                  <Box sx={{ p: 1.5, borderRadius: '14px', bgcolor: 'background.surfaceVariant' }}>
-                    <Typography variant="h6" fontWeight={700} color="primary.main" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {completedBookStats.speed}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">Seiten/h</Typography>
-                  </Box>
-                </Box>
-              )}
-
-              {completedBookStats.precisionStr && (
-                <Box
-                  sx={{
-                    mt: 2,
-                    p: 1.5,
-                    borderRadius: '16px',
-                    bgcolor: alpha(theme.palette.primary.main, isDark ? 0.14 : 0.08),
-                  }}
-                >
-                  <Typography variant="body2" fontWeight={600} color="text.primary" sx={{ fontSize: '0.84rem' }}>
-                    {completedBookStats.precisionStr}
-                  </Typography>
-                </Box>
-              )}
-
-              {/* Quick 1-10 Rating & Fazit right on completion (per language) */}
-              <Box sx={{ mt: 2.5, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Deine Bewertung{completedBookStats.langMeta ? ` (${completedBookStats.langMeta.flag} ${completedBookStats.langMeta.short})` : ''} (1–10)
-                  </Typography>
-                  {completedRating && (
-                    <Typography variant="caption" fontWeight={700} sx={{ color: isDark ? '#FDD663' : '#C25E00', fontVariantNumeric: 'tabular-nums' }}>
-                      ★ {completedRating}/10
-                    </Typography>
-                  )}
-                </Box>
-                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(10, minmax(0, 1fr))', gap: 0.4 }}>
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
-                    const active = completedRating === num;
-                    const filled = completedRating && num <= completedRating;
-                    return (
-                      <Box
-                        key={num}
-                        onClick={() => setCompletedRating(active ? null : num)}
-                        sx={{
-                          py: 0.6,
-                          borderRadius: '8px',
-                          textAlign: 'center',
-                          cursor: 'pointer',
-                          userSelect: 'none',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          fontVariantNumeric: 'tabular-nums',
-                          bgcolor: filled
-                            ? alpha(theme.palette.warning.main, isDark ? 0.28 : 0.2)
-                            : 'background.surfaceVariant',
-                          color: filled ? (isDark ? '#FDD663' : '#B45309') : 'text.secondary',
-                          border: '1px solid',
-                          borderColor: active ? 'warning.main' : 'transparent',
-                        }}
-                      >
-                        {num}
-                      </Box>
-                    );
-                  })}
-                </Box>
-                <TextField
-                  label="Kurzes Fazit / Lieblingszitat (optional)"
-                  value={completedNotes}
-                  onChange={(e) => setCompletedNotes(e.target.value)}
-                  size="small"
-                  fullWidth
-                  multiline
-                  minRows={2}
-                  maxRows={4}
-                />
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 0.25 }}>
-                  <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Gelesene Sprache(n)
-                  </Typography>
-                  <LanguagePicker
-                    value={completedLanguages}
-                    onToggleLanguage={(code, isActive) => {
-                      if (isActive) {
-                        setCompletedLanguages(completedLanguages.filter((c) => c !== code));
-                        return;
-                      }
-                      const targetBook = completedBookStats?.id ? books.find((b) => b.id === completedBookStats.id) : null;
-                      if (targetBook && (code === 'en' || completedLanguages.length >= 1)) {
-                        setEditionCoverPicker({
-                          source: 'completed',
-                          bookId: targetBook.id,
-                          langCode: code,
-                          isNewEdition: true,
-                          initialCoverUrl: '',
-                          bookTitle: targetBook.name || '',
-                          bookAuthor: targetBook.author || '',
-                        });
-                      } else {
-                        setCompletedLanguages(normalizeLanguages([...completedLanguages, code]));
-                      }
-                    }}
-                    compact
-                    showHint={false}
-                  />
-                </Box>
-              </Box>
-            </>
-          )}
-          <Button
-            fullWidth
-            variant="contained"
-            onClick={async () => {
-              if (completedBookStats?.id) {
-                if (completedRating !== null || completedNotes.trim()) {
-                  await updateBookReview(
-                    completedBookStats.id,
-                    completedRating,
-                    completedNotes,
-                    completedBookStats.langCode || null
-                  );
-                }
-                const targetBook = books.find((b) => b.id === completedBookStats.id);
-                const existingLangs = normalizeLanguages(targetBook);
-                if (JSON.stringify(existingLangs) !== JSON.stringify(normalizeLanguages(completedLanguages))) {
-                  await updateBookLanguages(completedBookStats.id, completedLanguages);
-                }
-              }
-              setCompletedBookStats(null);
-            }}
-            sx={{ mt: 2.5, borderRadius: 9999, py: 1.1 }}
-          >
-            {(completedRating !== null || completedNotes.trim() || completedLanguages.length > 0) ? 'Speichern & Schließen' : 'Super!'}
-          </Button>
-        </DialogContent>
       </Dialog>
 
       {/* Interactive Cover Search Menu Dialog */}
@@ -2617,6 +1552,15 @@ const BookManager = ({ onStartReading }) => {
                 );
               })}
             </Box>
+          ) : (typeof navigator !== 'undefined' && navigator.onLine === false) ? (
+            <Box sx={{ p: 3, textAlign: 'center', borderRadius: '16px', bgcolor: 'background.surfaceVariant' }}>
+              <Typography variant="body2" fontWeight={600} gutterBottom>
+                Offline – Keine Online-Suche möglich
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Ohne Internetverbindung können keine neuen Cover geladen werden. Sobald du wieder online bist, funktioniert die Suche automatisch.
+              </Typography>
+            </Box>
           ) : pickerSearched ? (
             <Box sx={{ p: 3, textAlign: 'center', borderRadius: '16px', bgcolor: 'background.surfaceVariant' }}>
               <Typography variant="body2" fontWeight={600} gutterBottom>
@@ -2665,50 +1609,6 @@ const BookManager = ({ onStartReading }) => {
           </Button>
         </DialogActions>
       </Dialog>
-
-      {/* Mandatory Cover Picker for English / 2nd+ Language Editions */}
-      <EditionCoverPickerDialog
-        open={!!editionCoverPicker}
-        bookTitle={editionCoverPicker?.bookTitle || ''}
-        bookAuthor={editionCoverPicker?.bookAuthor || ''}
-        langCode={editionCoverPicker?.langCode || 'en'}
-        initialCoverUrl={editionCoverPicker?.initialCoverUrl || ''}
-        isNewEdition={!!editionCoverPicker?.isNewEdition}
-        onClose={() => setEditionCoverPicker(null)}
-        onConfirm={async (pickedUrl) => {
-          if (!editionCoverPicker) return;
-          const { source, langCode, isNewEdition, bookId } = editionCoverPicker;
-          if (source === 'form') {
-            const nextLangs = normalizeLanguages([...formLanguages, langCode]);
-            setFormLanguages(nextLangs);
-            setFormEditions((prev) => ({
-              ...prev,
-              [langCode]: {
-                coverUrl: pickedUrl,
-                completed: isNewEdition ? false : !!prev[langCode]?.completed,
-                planned: isNewEdition ? false : !!prev[langCode]?.planned,
-                rating: isNewEdition ? null : (prev[langCode]?.rating ?? null),
-                notes: isNewEdition ? '' : (prev[langCode]?.notes ?? ''),
-                totalPages: isNewEdition ? null : (prev[langCode]?.totalPages ?? null),
-              },
-            }));
-            if (isNewEdition) {
-              setFormReviewLang(langCode);
-            }
-            if (nextLangs[0] === langCode || !formCoverUrl.trim()) {
-              setFormCoverUrl(pickedUrl);
-            }
-          } else if (source === 'completed' && bookId) {
-            await updateBookEdition(bookId, langCode, {
-              coverUrl: pickedUrl,
-              completed: false,
-              planned: false,
-            });
-            setCompletedLanguages((prev) => normalizeLanguages([...prev, langCode]));
-          }
-          setEditionCoverPicker(null);
-        }}
-      />
 
       {/* Delete Book / Language Edition Confirmation Dialog */}
       <Dialog

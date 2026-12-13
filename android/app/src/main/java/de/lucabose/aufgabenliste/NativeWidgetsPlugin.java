@@ -11,6 +11,10 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONArray;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @CapacitorPlugin(name = "NativeWidgets")
 public class NativeWidgetsPlugin extends Plugin {
@@ -19,11 +23,44 @@ public class NativeWidgetsPlugin extends Plugin {
     public void syncBooks(PluginCall call) {
         String booksJson = call.getString("booksJson", "[]");
         String selectedBookId = call.getString("selectedBookId", "");
+        String selectedCoverUrl = call.getString("selectedCoverUrl", "");
         Context ctx = getContext();
-        WidgetDataStore.saveBooks(ctx, booksJson, selectedBookId);
+        WidgetDataStore.saveBooks(ctx, booksJson, selectedBookId, selectedCoverUrl);
         ReadingTimerWidgetProvider.refreshAll(ctx);
         ReadingTimerService.syncNotification(ctx);
+
+        String resolvedCoverUrl = WidgetDataStore.getSelectedBookCoverUrl(ctx);
+        if (resolvedCoverUrl != null && !resolvedCoverUrl.isEmpty()
+                && CoverCacheManager.getCachedFilePath(ctx, resolvedCoverUrl) == null) {
+            CoverCacheManager.ensureCachedAsync(ctx, resolvedCoverUrl, () -> ReadingTimerWidgetProvider.refreshAll(ctx));
+        }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void cacheCovers(PluginCall call) {
+        String urlsJson = call.getString("urlsJson", "[]");
+        List<String> urls = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(urlsJson);
+            for (int i = 0; i < arr.length(); i++) {
+                String u = arr.optString(i, "");
+                if (u != null && !u.trim().isEmpty()) {
+                    urls.add(u.trim());
+                }
+            }
+        } catch (Exception ignored) {}
+        CoverCacheManager.cacheUrlsAsync(getContext(), urls);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getCachedCover(PluginCall call) {
+        String url = call.getString("url", "");
+        String localPath = CoverCacheManager.getCachedFilePath(getContext(), url);
+        JSObject ret = new JSObject();
+        ret.put("localPath", localPath);
+        call.resolve(ret);
     }
 
     @PluginMethod

@@ -19,8 +19,18 @@ const cleanSearchTitle = (raw) => {
     .trim();
 };
 
+const fetchWithTimeout = async (url, timeoutMs = 4500) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 async function searchAppleBooks(query, country = 'de') {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=ebook&country=${country}&limit=8`
   );
   if (!res.ok) return [];
@@ -48,7 +58,7 @@ async function searchAppleBooks(query, country = 'de') {
 }
 
 async function searchOpenLibrary(query, requireCover = true) {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&fields=title,author_name,cover_i,number_of_pages_median,subject&limit=8`
   );
   if (!res.ok) return [];
@@ -74,7 +84,7 @@ async function searchOpenLibrary(query, requireCover = true) {
 
 async function searchGoogleBooks(query, langCode = null, requireCover = true) {
   const langParam = langCode ? `&langRestrict=${encodeURIComponent(langCode)}` : '';
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=6&printType=books${langParam}`
   );
   if (!res.ok) return [];
@@ -113,6 +123,7 @@ const LANG_TO_APPLE_COUNTRY = {
 };
 
 export async function searchBookCovers(titleOrQuery, author = '', langCode = null) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];
   const cleanedTitle = cleanSearchTitle(titleOrQuery);
   const cleanedAuthor = (author || '').trim();
   const fullQuery = [cleanedTitle, cleanedAuthor].filter(Boolean).join(' ').trim();
@@ -184,6 +195,7 @@ const isRelevantMatch = (item, titleWords, authorWords) => {
  * Apple Books (genres + blurb), and Google Books (categories + description).
  */
 export async function fetchBookGenresAndTags(title, author = '', langCode = null) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { categories: [], tags: [] };
   const cleanedTitle = cleanSearchTitle(title);
   const cleanedAuthor = (author || '').trim();
   const fullQuery = [cleanedTitle, cleanedAuthor].filter(Boolean).join(' ').trim();
