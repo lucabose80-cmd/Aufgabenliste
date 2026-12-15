@@ -17,7 +17,7 @@ import {
 } from '@dnd-kit/sortable';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Box, Card, Typography, LinearProgress, IconButton, Button, Checkbox, Tooltip as MuiTooltip, Collapse, Select, MenuItem, Dialog, DialogContent, InputBase, Chip } from '@mui/material';
+import { Box, Card, Typography, LinearProgress, IconButton, Button, Checkbox, Tooltip as MuiTooltip, Collapse, Select, MenuItem, Dialog, DialogContent, InputBase, Chip, Popover, TextField } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -33,9 +33,22 @@ import AddIcon from '@mui/icons-material/Add';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import WifiOffIcon from '@mui/icons-material/WifiOff';
 import CloseIcon from '@mui/icons-material/Close';
+import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
+import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
+import ClearIcon from '@mui/icons-material/Clear';
 import TaskCreator from './TaskCreator';
+import { isNativeAndroid, requestNativeNotificationPermission } from '../utils/nativeBridge';
+import {
+  DEFAULT_REMINDER_OFFSETS,
+  QUICK_TIME_PRESETS,
+  normalizeDueTime,
+  normalizeReminderOffsets,
+  getTimeStatusForToday,
+  getNextOpenSubTaskTime,
+  computeReminderClockTimes,
+} from '../utils/taskReminders';
 
-const SortableTaskItem = ({ task, isWrongDay, isEditMode, onEdit, onDelete, setGlobalEditMode, isCompact = false }) => {
+const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelete, setGlobalEditMode, isCompact = false }) => {
   const timerRef = useRef(null);
   const touchStartRef = useRef(null);
   const longPressedRef = useRef(false);
@@ -318,6 +331,124 @@ const SortableTaskItem = ({ task, isWrongDay, isEditMode, onEdit, onDelete, setG
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
 
+  const getTimeBadgeStyle = (state) => {
+    if (state === 'overdue') {
+      return {
+        bgcolor: alpha(muiTheme.palette.error.main, isDark ? 0.18 : 0.1),
+        color: 'error.main',
+        borderColor: alpha(muiTheme.palette.error.main, 0.35),
+      };
+    }
+    if (state === 'soon') {
+      return {
+        bgcolor: alpha(muiTheme.palette.warning.main, isDark ? 0.2 : 0.14),
+        color: isDark ? '#FDD663' : '#C25E00',
+        borderColor: alpha(muiTheme.palette.warning.main, 0.38),
+      };
+    }
+    if (state === 'done') {
+      return {
+        bgcolor: 'background.surfaceVariant',
+        color: 'text.secondary',
+        borderColor: 'divider',
+      };
+    }
+    return {
+      bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.18 : 0.1),
+      color: 'primary.main',
+      borderColor: alpha(muiTheme.palette.primary.main, 0.3),
+    };
+  };
+
+  const nowDate = new Date(nowMs);
+  const reminderOffsets = normalizeReminderOffsets(task.reminderOffsets);
+  const mainTimeStatus = getTimeStatusForToday(task.dueTime, isCompleted, nowDate, resetHour);
+  const nextSubTime = !mainTimeStatus ? getNextOpenSubTaskTime(task, resetHour) : null;
+  const subSummaryStatus = nextSubTime
+    ? getTimeStatusForToday(nextSubTime.earliestDueTime, isCompleted, nowDate, resetHour)
+    : null;
+
+  const activeTimeDisplay = mainTimeStatus
+    ? { time: mainTimeStatus.dueTime, status: mainTimeStatus, suffix: '' }
+    : nextSubTime
+      ? {
+          time: nextSubTime.earliestDueTime,
+          status: subSummaryStatus,
+          suffix: nextSubTime.count > 1 ? ` · +${nextSubTime.count - 1}` : '',
+        }
+      : null;
+
+  const headerTimePill = activeTimeDisplay ? (() => {
+    const colors = getTimeBadgeStyle(activeTimeDisplay.status?.state);
+    const remClockTimes = computeReminderClockTimes(activeTimeDisplay.time, reminderOffsets);
+    const hasReminders = remClockTimes.length > 0 && activeTimeDisplay.status?.state !== 'done';
+    const tooltipText = remClockTimes.length > 0
+      ? `Fällig bis ${activeTimeDisplay.time} · Erinnerung um ${remClockTimes.join(' & ')}`
+      : `Fällig bis ${activeTimeDisplay.time} (Erinnerungen aus)`;
+    return (
+      <MuiTooltip title={tooltipText}>
+        <Box
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.35,
+            px: 0.9,
+            py: 0.2,
+            borderRadius: 9999,
+            border: '1px solid',
+            fontSize: '0.7rem',
+            fontWeight: 600,
+            lineHeight: 1.4,
+            fontVariantNumeric: 'tabular-nums',
+            ...colors,
+          }}
+        >
+          {hasReminders ? (
+            <NotificationsActiveOutlinedIcon sx={{ fontSize: 12 }} />
+          ) : (
+            <AccessTimeRoundedIcon sx={{ fontSize: 12 }} />
+          )}
+          <span>bis {activeTimeDisplay.time}{activeTimeDisplay.suffix}</span>
+        </Box>
+      </MuiTooltip>
+    );
+  })() : null;
+
+  const renderSubTimePill = (st) => {
+    const subTime = normalizeDueTime(st?.dueTime);
+    if (!subTime) return null;
+    const subStatus = getTimeStatusForToday(subTime, st.completed || isCompleted, nowDate, resetHour);
+    const colors = getTimeBadgeStyle(subStatus?.state);
+    const remClockTimes = computeReminderClockTimes(subTime, reminderOffsets);
+    const tooltipText = remClockTimes.length > 0
+      ? `Fällig bis ${subTime} · Erinnerung um ${remClockTimes.join(' & ')}`
+      : `Fällig bis ${subTime} (Erinnerungen aus)`;
+    return (
+      <MuiTooltip title={tooltipText}>
+        <Box
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.3,
+            px: 0.75,
+            py: 0.12,
+            borderRadius: 9999,
+            border: '1px solid',
+            fontSize: '0.67rem',
+            fontWeight: 600,
+            lineHeight: 1.35,
+            fontVariantNumeric: 'tabular-nums',
+            flexShrink: 0,
+            ...colors,
+          }}
+        >
+          <AccessTimeRoundedIcon sx={{ fontSize: 11 }} />
+          <span>bis {subTime}</span>
+        </Box>
+      </MuiTooltip>
+    );
+  };
+
   const swipeTint =
     swipeOffset > 30
       ? alpha(muiTheme.palette.success.main, isDark ? 0.16 : 0.08)
@@ -587,6 +718,8 @@ const SortableTaskItem = ({ task, isWrongDay, isEditMode, onEdit, onDelete, setG
                   </Box>
                 </MuiTooltip>
               )}
+
+              {headerTimePill}
             </Box>
 
             {!hasValidCategory && categories.length > 0 && (
@@ -695,6 +828,8 @@ const SortableTaskItem = ({ task, isWrongDay, isEditMode, onEdit, onDelete, setG
                       <Typography 
                         variant="body2"
                         sx={{ 
+                          flex: 1,
+                          minWidth: 0,
                           fontSize: '0.84rem',
                           textDecoration: st.completed ? 'line-through' : 'none',
                           color: st.completed ? 'text.secondary' : 'text.primary',
@@ -707,6 +842,7 @@ const SortableTaskItem = ({ task, isWrongDay, isEditMode, onEdit, onDelete, setG
                           </Typography>
                         )}
                       </Typography>
+                      {renderSubTimePill(st)}
                     </Box>
                   ))}
                 </Box>
@@ -908,6 +1044,7 @@ const SortableTaskItem = ({ task, isWrongDay, isEditMode, onEdit, onDelete, setG
                         {consistencyScore}%
                       </Box>
                     )}
+                    {headerTimePill}
                   </Box>
                 </Box>
                 <IconButton size="small" onClick={() => setExpanded(false)} sx={{ color: 'text.secondary', mt: -0.5, mr: -0.5 }}>
@@ -968,6 +1105,8 @@ const SortableTaskItem = ({ task, isWrongDay, isEditMode, onEdit, onDelete, setG
                           <Typography
                             variant="body2"
                             sx={{
+                              flex: 1,
+                              minWidth: 0,
                               fontSize: '0.86rem',
                               textDecoration: st.completed ? 'line-through' : 'none',
                               color: st.completed ? 'text.secondary' : 'text.primary',
@@ -980,6 +1119,7 @@ const SortableTaskItem = ({ task, isWrongDay, isEditMode, onEdit, onDelete, setG
                               </Typography>
                             )}
                           </Typography>
+                          {renderSubTimePill(st)}
                         </Box>
                       ))}
                     </Box>
@@ -1105,22 +1245,26 @@ const TaskGrid = () => {
   const [taskToEdit, setTaskToEdit] = useState(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
-    const syncOnline = () => {
+    const syncStateOnResume = () => {
       if (typeof navigator !== 'undefined') setIsOnline(navigator.onLine);
+      setNowMs(Date.now());
     };
+    const intervalId = setInterval(() => setNowMs(Date.now()), 60000);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    window.addEventListener('focus', syncOnline);
-    document.addEventListener('visibilitychange', syncOnline);
+    window.addEventListener('focus', syncStateOnResume);
+    document.addEventListener('visibilitychange', syncStateOnResume);
     return () => {
+      clearInterval(intervalId);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('focus', syncOnline);
-      document.removeEventListener('visibilitychange', syncOnline);
+      window.removeEventListener('focus', syncStateOnResume);
+      document.removeEventListener('visibilitychange', syncStateOnResume);
     };
   }, []);
 
@@ -1295,18 +1439,31 @@ const TaskGrid = () => {
   };
 
   const [quickAddText, setQuickAddText] = useState('');
+  const [quickAddTime, setQuickAddTime] = useState('');
+  const [quickTimeAnchor, setQuickTimeAnchor] = useState(null);
   const { addTask } = useTaskContext();
   const handleQuickAdd = async (e) => {
     e.preventDefault();
     if (!quickAddText.trim()) return;
+    const cleanTime = normalizeDueTime(quickAddTime);
+    if (cleanTime) {
+      if (isNativeAndroid()) {
+        requestNativeNotificationPermission();
+      } else if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+    }
     await addTask({
       title: quickAddText.trim(),
       type: 'general',
       categoryId: categories[0]?.id || '1',
       targetCount: 1,
-      specificDays: []
+      specificDays: [],
+      dueTime: cleanTime,
+      reminderOffsets: cleanTime ? DEFAULT_REMINDER_OFFSETS : undefined,
     });
     setQuickAddText('');
+    setQuickAddTime('');
   };
 
   const sensors = useSensors(
@@ -1555,6 +1712,49 @@ const TaskGrid = () => {
             },
           }}
         />
+        {normalizeDueTime(quickAddTime) ? (
+          <Box
+            onClick={(e) => setQuickTimeAnchor(e.currentTarget)}
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.45,
+              px: 1,
+              py: 0.35,
+              borderRadius: 9999,
+              cursor: 'pointer',
+              flexShrink: 0,
+              bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.2 : 0.12),
+              color: 'primary.main',
+              border: '1px solid',
+              borderColor: alpha(muiTheme.palette.primary.main, 0.32),
+              fontSize: '0.73rem',
+              fontWeight: 700,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            <AccessTimeRoundedIcon sx={{ fontSize: 13 }} />
+            <span>bis {normalizeDueTime(quickAddTime)}</span>
+            <ClearIcon
+              onClick={(e) => {
+                e.stopPropagation();
+                setQuickAddTime('');
+              }}
+              sx={{ fontSize: 13, ml: 0.1, opacity: 0.8, '&:hover': { opacity: 1 } }}
+            />
+          </Box>
+        ) : (
+          <MuiTooltip title="Optional: Uhrzeit & 2× Erinnerung hinzufügen">
+            <IconButton
+              size="small"
+              onClick={(e) => setQuickTimeAnchor(e.currentTarget)}
+              aria-label="Uhrzeit auswählen"
+              sx={{ color: 'text.secondary', flexShrink: 0 }}
+            >
+              <AccessTimeRoundedIcon fontSize="small" />
+            </IconButton>
+          </MuiTooltip>
+        )}
         <IconButton
           type="submit"
           aria-label="Aufgabe hinzufügen"
@@ -1722,6 +1922,7 @@ const TaskGrid = () => {
                               <SortableTaskItem
                                 key={task.id}
                                 task={task}
+                                nowMs={nowMs}
                                 isWrongDay={task.isWrongDay}
                                 isEditMode={isEditMode}
                                 isCompact={taskColumns === 2}
@@ -1844,6 +2045,7 @@ const TaskGrid = () => {
                     <SortableTaskItem
                       key={task.id}
                       task={task}
+                      nowMs={nowMs}
                       isWrongDay={false}
                       isEditMode={isEditMode}
                       isCompact={taskColumns === 2}
@@ -1862,6 +2064,94 @@ const TaskGrid = () => {
           </Collapse>
         </Box>
       )}
+
+      <Popover
+        open={Boolean(quickTimeAnchor)}
+        anchorEl={quickTimeAnchor}
+        onClose={() => setQuickTimeAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        PaperProps={{
+          sx: {
+            mt: 1,
+            p: 2,
+            borderRadius: '18px',
+            border: '1px solid',
+            borderColor: 'divider',
+            width: 270,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1.35,
+          },
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Typography variant="subtitle2" fontWeight={700} sx={{ fontSize: '0.86rem' }}>
+            Uhrzeit wählen (optional)
+          </Typography>
+          {quickAddTime && (
+            <Button
+              size="small"
+              color="inherit"
+              onClick={() => {
+                setQuickAddTime('');
+                setQuickTimeAnchor(null);
+              }}
+              sx={{ minWidth: 'auto', px: 1, py: 0.2, fontSize: '0.72rem', borderRadius: 9999, color: 'text.secondary' }}
+            >
+              Entfernen
+            </Button>
+          )}
+        </Box>
+
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.65 }}>
+          {QUICK_TIME_PRESETS.map((presetTime) => {
+            const active = normalizeDueTime(quickAddTime) === presetTime;
+            return (
+              <Box
+                key={presetTime}
+                onClick={() => {
+                  setQuickAddTime(active ? '' : presetTime);
+                  if (!active) setQuickTimeAnchor(null);
+                }}
+                sx={{
+                  px: 1.15,
+                  py: 0.35,
+                  borderRadius: 9999,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  fontSize: '0.74rem',
+                  fontWeight: active ? 700 : 500,
+                  fontVariantNumeric: 'tabular-nums',
+                  bgcolor: active
+                    ? alpha(muiTheme.palette.primary.main, isDark ? 0.22 : 0.14)
+                    : 'background.surfaceVariant',
+                  color: active ? 'primary.main' : 'text.secondary',
+                  border: '1px solid',
+                  borderColor: active ? 'primary.main' : 'transparent',
+                }}
+              >
+                bis {presetTime}
+              </Box>
+            );
+          })}
+        </Box>
+
+        <TextField
+          type="time"
+          size="small"
+          label="Eigene Uhrzeit"
+          value={quickAddTime}
+          onChange={(e) => setQuickAddTime(e.target.value)}
+          InputLabelProps={{ shrink: true }}
+          fullWidth
+          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '12px' } }}
+        />
+
+        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', lineHeight: 1.35 }}>
+          Erinnert automatisch 2× vorher (1 Std. &amp; 15 Min.).
+        </Typography>
+      </Popover>
 
       <Dialog open={!!taskToEdit} onClose={() => setTaskToEdit(null)} maxWidth="sm" fullWidth>
         <DialogContent sx={{ p: 0 }}>

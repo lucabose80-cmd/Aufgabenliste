@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { format, subHours } from 'date-fns';
 import { useAuth } from './AuthContext';
@@ -7,6 +7,7 @@ import { collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch, getDocs, qu
 import {
   syncNativeBooks,
   syncNativeTasks,
+  syncNativeReminders,
   getNativePendingState,
   clearNativePendingFinish,
   cacheNativeCovers,
@@ -18,6 +19,7 @@ import {
 } from '../utils/bookLanguages';
 import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
 import { fetchBookGenresAndTags } from '../utils/bookCoverApi';
+import { normalizeDueTime, normalizeReminderOffsets, buildUpcomingReminders } from '../utils/taskReminders';
 
 const TaskContext = createContext();
 
@@ -64,7 +66,10 @@ export const TaskProvider = ({ children }) => {
   const [personalTasks, setPersonalTasks] = useState([]);
   const [sharedTasks, setSharedTasks] = useState([]);
   
-  const tasks = !user ? personalTasks : Array.from(new Map([...personalTasks, ...sharedTasks].map(t => [t.id, t])).values());
+  const tasks = useMemo(
+    () => (!user ? personalTasks : Array.from(new Map([...personalTasks, ...sharedTasks].map(t => [t.id, t])).values())),
+    [user, personalTasks, sharedTasks]
+  );
 
   const [categories, setCategories] = useState([]);
   const [readingSessions, setReadingSessions] = useState([]);
@@ -506,6 +511,12 @@ export const TaskProvider = ({ children }) => {
   };
 
   const addTask = async (taskData) => {
+    const normalizedSubTasks = Array.isArray(taskData.subTasks)
+      ? taskData.subTasks.map((st) => ({
+          ...st,
+          dueTime: normalizeDueTime(st?.dueTime),
+        }))
+      : [];
     const newTask = {
       id: uuidv4(),
       title: taskData.title,
@@ -514,7 +525,9 @@ export const TaskProvider = ({ children }) => {
       targetCount: taskData.targetCount || 1,
       specificDays: taskData.specificDays || [],
       hasTimer: false,
-      subTasks: taskData.subTasks || [],
+      dueTime: normalizeDueTime(taskData.dueTime),
+      reminderOffsets: normalizeReminderOffsets(taskData.reminderOffsets),
+      subTasks: normalizedSubTasks,
       completedDates: [],
       timerLogs: [],
       averageSpeed: null,
@@ -522,7 +535,8 @@ export const TaskProvider = ({ children }) => {
       createdAt: new Date().toISOString(),
       order: Date.now(),
       isShared: taskData.isShared || false,
-      members: taskData.members || []
+      members: taskData.members || [],
+      pendingMembers: taskData.pendingMembers || []
     };
     
     if (!user) {
@@ -537,7 +551,20 @@ export const TaskProvider = ({ children }) => {
     const currentTasks = tasksRef.current;
     const task = currentTasks.find(t => t.id === id);
     if (!task) return;
-    const updatedTask = { ...task, ...updates };
+    const normalizedUpdates = { ...updates };
+    if ('dueTime' in normalizedUpdates) {
+      normalizedUpdates.dueTime = normalizeDueTime(normalizedUpdates.dueTime);
+    }
+    if ('reminderOffsets' in normalizedUpdates) {
+      normalizedUpdates.reminderOffsets = normalizeReminderOffsets(normalizedUpdates.reminderOffsets);
+    }
+    if (Array.isArray(normalizedUpdates.subTasks)) {
+      normalizedUpdates.subTasks = normalizedUpdates.subTasks.map((st) => ({
+        ...st,
+        dueTime: normalizeDueTime(st?.dueTime),
+      }));
+    }
+    const updatedTask = { ...task, ...normalizedUpdates };
     if (!user && !updatedTask.isShared) {
       setPersonalTasks(prev => prev.map(t => t.id === id ? updatedTask : t));
     }
@@ -667,8 +694,12 @@ export const TaskProvider = ({ children }) => {
 
   const [snackbarInfo, setSnackbarInfo] = useState({ open: false, message: '', onUndo: null });
 
-  const showSnackbar = (message, onUndo) => setSnackbarInfo({ open: true, message, onUndo });
-  const closeSnackbar = () => setSnackbarInfo(prev => ({ ...prev, open: false }));
+  const showSnackbar = useCallback((message, onUndo = null) => {
+    setSnackbarInfo({ open: true, message, onUndo });
+  }, []);
+  const closeSnackbar = useCallback(() => {
+    setSnackbarInfo(prev => ({ ...prev, open: false }));
+  }, []);
 
   const playDing = () => {
     try {
@@ -1606,12 +1637,41 @@ export const TaskProvider = ({ children }) => {
         const cat = categories.find((c) => c.id === t.categoryId);
         return {
           id: t.id,
-          title: t.title,
+          title: t.dueTime ? `${t.dueTime} · ${t.title}` : t.title,
           categoryColor: cat?.color || '#A8C7FA',
         };
       });
     syncNativeTasks(openTodayTasks);
   }, [personalTasks, sharedTasks, categories, resetHour]);
+
+  // Sync upcoming pre-deadline reminder alarms to native Android AlarmManager (offline-ready)
+  useEffect(() => {
+    const pushNativeReminders = (sourceTasks) => {
+      const upcoming = buildUpcomingReminders(sourceTasks, {
+        vacationMode,
+        resetHour,
+      });
+      syncNativeReminders(upcoming);
+    };
+
+    const currentList = !user
+      ? personalTasks
+      : Array.from(new Map([...personalTasks, ...sharedTasks].map((t) => [t.id, t])).values());
+    pushNativeReminders(currentList);
+
+    const handleResumeSync = () => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        pushNativeReminders(tasksRef.current);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleResumeSync);
+    window.addEventListener('focus', handleResumeSync);
+    return () => {
+      document.removeEventListener('visibilitychange', handleResumeSync);
+      window.removeEventListener('focus', handleResumeSync);
+    };
+  }, [personalTasks, sharedTasks, vacationMode, resetHour, user]);
 
   // Sync latest active book + cover URL to Reading Timer Android Widget
   useEffect(() => {
@@ -1844,6 +1904,7 @@ export const TaskProvider = ({ children }) => {
       shoppingListId,
       forceSync,
       isLoading,
+      showSnackbar,
       snackbarInfo,
       closeSnackbar,
       timerRunning,

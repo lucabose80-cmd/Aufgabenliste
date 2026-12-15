@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.7.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.7.0',
+    date: '15.12.2026',
+    title: 'Zeiten & Erinnerungen für Aufgaben und Unteraufgaben',
+    highlights: [
+      'Optionale Fälligkeitszeiten: Aufgaben und einzelne Unteraufgaben können jetzt auf Wunsch eine Uhrzeit („bis HH:mm“) bekommen – direkt im überarbeiteten Aufgaben-Editor oder per Uhr-Icon in der Schnelleingabe.',
+      '2× Erinnerung vorher: Vor Ablauf einer Aufgabe oder Unteraufgabe wirst du automatisch zweimal benachrichtigt (Standard: 1 Std. & 15 Min. vorher, flexibel anpassbar oder deaktivierbar) – lokal und 100 % offlinefähig unter Android und im Web.',
+      'Schicker Überblick: Dezente Zeit-Badges direkt auf Aufgabenkarten, im kompakten Widget und neben zeitgesteuerten Unterpunkten.',
+    ],
+  },
   {
     version: '2.6.0',
     date: '13.12.2026',

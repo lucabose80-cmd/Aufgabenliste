@@ -73,6 +73,13 @@ public class NativeWidgetsPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void syncReminders(PluginCall call) {
+        String remindersJson = call.getString("remindersJson", "[]");
+        TaskReminderScheduler.syncReminders(getContext(), remindersJson);
+        call.resolve();
+    }
+
+    @PluginMethod
     public void syncTimer(PluginCall call) {
         boolean running = call.getBoolean("running", false);
         int elapsedSeconds = call.getInt("elapsedSeconds", 0);

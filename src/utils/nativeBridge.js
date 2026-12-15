@@ -138,6 +138,17 @@ export const syncNativeTasks = async (tasks) => {
   }
 };
 
+export const syncNativeReminders = async (reminders = []) => {
+  if (!isNativeAndroid()) return;
+  try {
+    await NativeWidgets.syncReminders({
+      remindersJson: JSON.stringify(Array.isArray(reminders) ? reminders : []),
+    });
+  } catch (e) {
+    console.warn('syncNativeReminders failed:', e);
+  }
+};
+
 export const syncNativeTimer = async (running, elapsedSeconds, bookId = null) => {
   if (!isNativeAndroid()) return;
   try {
