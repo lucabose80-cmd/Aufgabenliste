@@ -2,7 +2,9 @@ package de.lucabose.aufgabenliste;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -123,5 +125,24 @@ public class NativeWidgetsPlugin extends Plugin {
             }
         }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void openExternalUrl(PluginCall call) {
+        String rawUrl = call.getString("url", "");
+        String url = rawUrl != null ? rawUrl.trim() : "";
+        String lower = url.toLowerCase();
+        if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+            call.reject("Invalid URL");
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Failed to open external URL: " + e.getMessage());
+        }
     }
 }

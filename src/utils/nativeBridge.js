@@ -190,6 +190,26 @@ export const requestNativeNotificationPermission = async () => {
   }
 };
 
+export const openExternalUrl = async (url) => {
+  if (typeof url !== 'string') return false;
+  const cleanUrl = url.trim();
+  if (!/^https?:\/\//i.test(cleanUrl)) return false;
+
+  if (isNativeAndroid()) {
+    try {
+      await NativeWidgets.openExternalUrl({ url: cleanUrl });
+      return true;
+    } catch (e) {
+      console.warn('Native openExternalUrl failed, falling back to window.open:', e);
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.open === 'function') {
+    window.open(cleanUrl, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+  return false;
+};
+
 export const checkOtaUpdate = async () => {
   if (!isNativeAndroid()) {
     return { status: 'web', message: 'Nur in der Android-App verfügbar' };

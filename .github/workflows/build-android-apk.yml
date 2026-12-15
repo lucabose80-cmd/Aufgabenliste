@@ -73,7 +73,7 @@ jobs:
           tag_name: android-latest
           name: Aufgabenliste Android APK (Latest)
           body: |
-            Fest signierte Android-APK (`v1.0.${{ github.run_number }}`) — zukünftige Updates können direkt drüberinstalliert werden, ohne Login-Verlust:
+            Fest signierte Android-APK (`v1.0.${{ github.run_number }}`, versionCode ${{ github.run_number }}) — zukünftige Updates können direkt drüberinstalliert werden, ohne Login-Verlust:
             - **Lese-Timer Homescreen-Widget** (Buch wechseln, Start/Pause, Beenden & Speichern)
             - **Lockscreen & Statusleisten Live-Timer** (ohne Musik zu unterbrechen)
             - **Kompaktes Aufgaben-Widget** (offene Aufgaben auf einen Blick)

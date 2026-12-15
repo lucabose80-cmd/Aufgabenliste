@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import {
   Box, Card, Typography, Grid, Button, Select, MenuItem, FormControl, InputLabel,
@@ -17,7 +17,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
 import SaveIcon from '@mui/icons-material/Save';
 import CategoriesManager from './CategoriesManager';
-import { isNativeAndroid, checkOtaUpdate } from '../utils/nativeBridge';
+import { isNativeAndroid, checkOtaUpdate, openExternalUrl } from '../utils/nativeBridge';
+import { checkForApkUpdate, getInstalledApkInfo } from '../utils/apkUpdateCheck';
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../data/changelog';
 
 const COLORS = [
@@ -43,6 +44,8 @@ const Settings = () => {
   const [otaChecking, setOtaChecking] = useState(false);
   const [otaStatusMsg, setOtaStatusMsg] = useState('');
   const [otaApplyFn, setOtaApplyFn] = useState(null);
+  const [apkUpdateInfo, setApkUpdateInfo] = useState(null);
+  const [installedApkInfo, setInstalledApkInfo] = useState(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [backupNotice, setBackupNotice] = useState('');
@@ -50,14 +53,34 @@ const Settings = () => {
   const [goalMinutesInput, setGoalMinutesInput] = useState(readingGoalMinutesPerDay ? String(readingGoalMinutesPerDay) : '');
   const [goalsSaved, setGoalsSaved] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    getInstalledApkInfo().then((info) => {
+      if (active && info) {
+        setInstalledApkInfo(info);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleManualOtaCheck = async () => {
     setOtaChecking(true);
     setOtaStatusMsg('');
-    const res = await checkOtaUpdate();
+    const [otaRes, apkRes] = await Promise.all([
+      checkOtaUpdate(),
+      checkForApkUpdate({ force: true }),
+    ]);
     setOtaChecking(false);
-    setOtaStatusMsg(res.message || '');
-    if (res.status === 'ready' && res.applyNow) {
-      setOtaApplyFn(() => res.applyNow);
+    setApkUpdateInfo(apkRes || null);
+    if (otaRes?.status === 'ready' && otaRes.applyNow) {
+      setOtaApplyFn(() => otaRes.applyNow);
+    }
+    if (apkRes && otaRes?.status === 'up-to-date') {
+      setOtaStatusMsg(`Neues APK-Update (${apkRes.latestVersion || 'verfügbar'}) über App-Hub verfügbar.`);
+    } else {
+      setOtaStatusMsg(otaRes?.message || '');
     }
   };
 
@@ -437,28 +460,46 @@ const Settings = () => {
 
       {/* App-Updates & Verlauf */}
       <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '24px' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.75 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.75 }}>
           <Typography variant="h6" fontWeight={700}>
             App-Updates &amp; Verlauf
           </Typography>
-          <Box
-            sx={{
-              px: 1.15,
-              py: 0.25,
-              borderRadius: 9999,
-              bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.18 : 0.12),
-              color: 'primary.main',
-              fontSize: '0.74rem',
-              fontWeight: 700,
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            v{APP_VERSION}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+            {installedApkInfo?.version && (
+              <Box
+                sx={{
+                  px: 1.05,
+                  py: 0.25,
+                  borderRadius: 9999,
+                  bgcolor: 'background.surfaceVariant',
+                  color: 'text.secondary',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                APK v{installedApkInfo.version}
+              </Box>
+            )}
+            <Box
+              sx={{
+                px: 1.15,
+                py: 0.25,
+                borderRadius: 9999,
+                bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.18 : 0.12),
+                color: 'primary.main',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              v{APP_VERSION}
+            </Box>
           </Box>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           {isNativeAndroid()
-            ? 'Prüft auf neue Web-Updates über Vercel und lädt sie direkt ohne neue APK.'
+            ? 'Prüft auf Web-Updates (OTA) sowie neue Android-APK-Versionen über App-Hub.'
             : 'Übersicht über die aktuellen Neuerungen und Versionen der App.'}
         </Typography>
         <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -495,6 +536,42 @@ const Settings = () => {
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
             {otaStatusMsg}
           </Typography>
+        )}
+        {apkUpdateInfo && (
+          <Box
+            sx={{
+              mt: 1.75,
+              p: 1.5,
+              borderRadius: '16px',
+              bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.14 : 0.08),
+              border: '1px solid',
+              borderColor: alpha(muiTheme.palette.primary.main, 0.28),
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1.25,
+              flexWrap: 'wrap',
+            }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="body2" fontWeight={700}>
+                Neue Android-APK: {apkUpdateInfo.latestVersion || 'Update verfügbar'}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                Installiert: v{apkUpdateInfo.currentVersion}
+                {apkUpdateInfo.sizeLabel ? ` · ${apkUpdateInfo.sizeLabel}` : ''}
+              </Typography>
+            </Box>
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<DownloadIcon fontSize="small" />}
+              onClick={() => openExternalUrl(apkUpdateInfo.updateUrl)}
+              sx={{ borderRadius: 9999 }}
+            >
+              APK im Browser laden{apkUpdateInfo.sizeLabel ? ` (${apkUpdateInfo.sizeLabel})` : ''}
+            </Button>
+          </Box>
         )}
       </Card>
 

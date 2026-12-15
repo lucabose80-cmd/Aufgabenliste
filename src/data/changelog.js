@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.7.1';
+export const APP_VERSION = '2.7.2';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.7.2',
+    date: '15.12.2026',
+    title: 'Automatische Android-APK-Update-Prüfung über App-Hub',
+    highlights: [
+      'Prüft beim App-Start (max. 1× täglich) sowie manuell in den Einstellungen automatisch, ob eine neuere signierte Android-APK über App-Hub bereitsteht.',
+      'Zeigt ein dezentes Material-3-Update-Banner und öffnet mit einem Tipp den direkten Download über den Systembrowser – inklusive Anzeige der installierten APK-Version.',
+    ],
+  },
   {
     version: '2.7.1',
     date: '15.12.2026',

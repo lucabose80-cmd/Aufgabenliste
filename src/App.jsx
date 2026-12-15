@@ -1,11 +1,14 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { ThemeProvider, CssBaseline, Box, AppBar, Toolbar, Typography, IconButton, Button, BottomNavigation, BottomNavigationAction, Paper, Snackbar, Badge, Dialog, CircularProgress } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import SettingsIcon from '@mui/icons-material/Settings';
+import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
+import CloseIcon from '@mui/icons-material/Close';
 import { createAppTheme } from './Theme';
 import { TaskProvider, useTaskContext } from './context/TaskContext';
 import Sidebar from './components/Sidebar';
@@ -18,7 +21,8 @@ import ProfileModal from './components/ProfileModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { db } from './firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { initOfflineFirstOtaUpdater, notifyNativeAppResumed } from './utils/nativeBridge';
+import { initOfflineFirstOtaUpdater, notifyNativeAppResumed, openExternalUrl } from './utils/nativeBridge';
+import { checkForApkUpdate, dismissApkUpdate } from './utils/apkUpdateCheck';
 import { APP_VERSION } from './data/changelog';
 import BookCompletionModal from './components/BookCompletionModal';
 
@@ -46,6 +50,7 @@ function MainApp() {
   const { user } = useAuth();
   const { snackbarInfo, closeSnackbar, pendingTasks, pendingLists, enableReadingFeature, pendingWidgetFinish } = useTaskContext();
   const [otaApplyFn, setOtaApplyFn] = useState(null);
+  const [apkUpdateInfo, setApkUpdateInfo] = useState(null);
   
   const pendingCount = (pendingTasks?.length || 0) + (pendingLists?.length || 0) + (hasUpdate ? 1 : 0);
 
@@ -59,6 +64,18 @@ function MainApp() {
     initOfflineFirstOtaUpdater((applyNow) => {
       setOtaApplyFn(() => applyNow);
     });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    checkForApkUpdate().then((info) => {
+      if (active && info) {
+        setApkUpdateInfo(info);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Android WebView / PWA resume self-heal:
@@ -331,6 +348,72 @@ function MainApp() {
           }}
         >
           <Box sx={{ maxWidth: 1120, mx: 'auto', width: '100%' }}>
+            {apkUpdateInfo && (
+              <Paper
+                elevation={0}
+                sx={{
+                  mb: 2.5,
+                  p: { xs: 1.5, sm: 2 },
+                  borderRadius: '20px',
+                  bgcolor: (t) => alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.14 : 0.08),
+                  border: '1px solid',
+                  borderColor: (t) => alpha(t.palette.primary.main, 0.3),
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1.5,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0, flex: '1 1 220px' }}>
+                  <Box
+                    sx={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: '12px',
+                      bgcolor: (t) => alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.24 : 0.14),
+                      color: 'primary.main',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <SystemUpdateAltIcon fontSize="small" />
+                  </Box>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2" fontWeight={700} sx={{ lineHeight: 1.25 }}>
+                      Neues APK-Update verfügbar
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontVariantNumeric: 'tabular-nums' }}>
+                      v{apkUpdateInfo.currentVersion} → {apkUpdateInfo.latestVersion || 'Neu'}
+                      {apkUpdateInfo.sizeLabel ? ` · ${apkUpdateInfo.sizeLabel}` : ''}
+                    </Typography>
+                  </Box>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, ml: 'auto' }}>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    onClick={() => openExternalUrl(apkUpdateInfo.updateUrl)}
+                    sx={{ borderRadius: 9999, px: 2 }}
+                  >
+                    Im Browser laden
+                  </Button>
+                  <IconButton
+                    size="small"
+                    aria-label="Später erinnern"
+                    onClick={() => {
+                      dismissApkUpdate(apkUpdateInfo.versionKey);
+                      setApkUpdateInfo(null);
+                    }}
+                    sx={{ color: 'text.secondary' }}
+                  >
+                    <CloseIcon fontSize="small" />
+                  </IconButton>
+                </Box>
+              </Paper>
+            )}
             <Suspense
               fallback={
                 <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', py: 10 }}>
