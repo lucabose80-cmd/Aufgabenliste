@@ -10,7 +10,7 @@ const REQUIRED_MIN_APK_CODE = null;
 
 const LAST_CHECK_KEY = 'aufgabenliste_apk_last_check_ts';
 const DISMISSED_VERSION_KEY = 'aufgabenliste_apk_dismissed_ver';
-const CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const CHECK_COOLDOWN_MS = 0; // bei jedem App-Start prüfen
 const FETCH_TIMEOUT_MS = 6000;
 
 export const getInstalledApkInfo = async () => {
@@ -44,7 +44,7 @@ export const checkForApkUpdate = async ({ force = false } = {}) => {
   if (!force) {
     try {
       const lastCheck = Number(localStorage.getItem(LAST_CHECK_KEY) || '0');
-      if (lastCheck > 0 && Date.now() - lastCheck < CHECK_COOLDOWN_MS) {
+      if (CHECK_COOLDOWN_MS > 0 && lastCheck > 0 && Date.now() - lastCheck < CHECK_COOLDOWN_MS) {
         return null;
       }
     } catch {
