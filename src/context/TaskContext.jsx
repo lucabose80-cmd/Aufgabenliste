@@ -25,6 +25,38 @@ const TaskContext = createContext();
 
 export const useTaskContext = () => useContext(TaskContext);
 
+let confettiModulePromise = null;
+
+const fireTaskConfetti = () => {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (!confettiModulePromise) {
+    confettiModulePromise = import('canvas-confetti');
+  }
+  confettiModulePromise
+    .then((mod) => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      mod.default({
+        particleCount: 70,
+        spread: 60,
+        origin: { y: 0.8 },
+        zIndex: 9999,
+        disableForReducedMotion: true,
+      });
+    })
+    .catch(() => {
+      confettiModulePromise = null;
+    });
+};
+
+const resetTaskConfetti = () => {
+  if (!confettiModulePromise) return;
+  confettiModulePromise
+    .then((mod) => {
+      mod.default?.reset?.();
+    })
+    .catch(() => {});
+};
+
 const TIMER_STORAGE_KEY = 'aufgabenliste_timer_state';
 
 const readSavedTimerState = () => {
@@ -538,11 +570,11 @@ export const TaskProvider = ({ children }) => {
       members: taskData.members || [],
       pendingMembers: taskData.pendingMembers || []
     };
-    
-    if (!user) {
-      if (!newTask.isShared) {
-        setPersonalTasks(prev => [...prev, newTask]);
-      }
+
+    if (newTask.isShared) {
+      setSharedTasks(prev => (prev.some(t => t.id === newTask.id) ? prev : [...prev, newTask]));
+    } else {
+      setPersonalTasks(prev => (prev.some(t => t.id === newTask.id) ? prev : [...prev, newTask]));
     }
     saveTaskToFirestore(newTask);
   };
@@ -565,14 +597,21 @@ export const TaskProvider = ({ children }) => {
       }));
     }
     const updatedTask = { ...task, ...normalizedUpdates };
-    if (!user && !updatedTask.isShared) {
+    if (task.isShared !== updatedTask.isShared) {
+      if (updatedTask.isShared) {
+        setPersonalTasks(prev => prev.filter(t => t.id !== id));
+        setSharedTasks(prev => (prev.some(t => t.id === id) ? prev.map(t => t.id === id ? updatedTask : t) : [...prev, updatedTask]));
+      } else {
+        setSharedTasks(prev => prev.filter(t => t.id !== id));
+        setPersonalTasks(prev => (prev.some(t => t.id === id) ? prev.map(t => t.id === id ? updatedTask : t) : [...prev, updatedTask]));
+      }
+      deleteTaskFromFirestore(task.id, task.isShared);
+    } else if (updatedTask.isShared) {
+      setSharedTasks(prev => prev.map(t => t.id === id ? updatedTask : t));
+    } else {
       setPersonalTasks(prev => prev.map(t => t.id === id ? updatedTask : t));
     }
-    
-    if (task.isShared !== updatedTask.isShared) {
-      deleteTaskFromFirestore(task.id, task.isShared);
-    }
-    
+
     saveTaskToFirestore(updatedTask);
   };
 
@@ -642,10 +681,12 @@ export const TaskProvider = ({ children }) => {
   };
 
   const deleteTask = async (taskId) => {
-    const task = tasks.find(t => t.id === taskId);
+    const task = tasksRef.current.find(t => t.id === taskId);
     if (!task) return;
-    
-    if (!user && !task.isShared) {
+
+    if (task.isShared) {
+      setSharedTasks(prev => prev.filter(t => t.id !== taskId));
+    } else {
       setPersonalTasks(prev => prev.filter(t => t.id !== taskId));
     }
     deleteTaskFromFirestore(taskId, task.isShared);
@@ -657,15 +698,15 @@ export const TaskProvider = ({ children }) => {
     if (!task) return;
     const today = getTodayDateString(task);
     const myName = userDisplayName || user?.email || 'Unbekannt';
-    const updatedSubTasks = task.subTasks.map(st => 
-      st.id === subTaskId 
-        ? { ...st, completed: !st.completed, completedBy: !st.completed ? myName : null } 
+    const updatedSubTasks = task.subTasks.map(st =>
+      st.id === subTaskId
+        ? { ...st, completed: !st.completed, completedBy: !st.completed ? myName : null }
         : st
     );
     const allCompleted = updatedSubTasks.every(st => st.completed);
     let updatedCompletedDates = [...(task.completedDates || [])];
     let newCompletedByMap = { ...(task.completedByMap || {}) };
-    
+
     if (task.type === 'general') {
       if (allCompleted) { deleteTask(taskId); return; }
     } else {
@@ -680,7 +721,9 @@ export const TaskProvider = ({ children }) => {
       }
     }
     const updatedTask = { ...task, subTasks: updatedSubTasks, completedDates: updatedCompletedDates, completedByMap: newCompletedByMap };
-    if (!user && !task.isShared) {
+    if (task.isShared) {
+      setSharedTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
+    } else {
       setPersonalTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
     }
     saveTaskToFirestore(updatedTask);
@@ -701,36 +744,83 @@ export const TaskProvider = ({ children }) => {
     setSnackbarInfo(prev => ({ ...prev, open: false }));
   }, []);
 
+  const audioCtxRef = useRef(null);
+
+  useEffect(() => {
+    const handleVisibilityAudioAndConfetti = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        resetTaskConfetti();
+        const ctx = audioCtxRef.current;
+        if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          ctx.suspend().catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityAudioAndConfetti);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityAudioAndConfetti);
+      const ctx = audioCtxRef.current;
+      if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function') {
+        ctx.close().catch(() => {});
+      }
+      audioCtxRef.current = null;
+    };
+  }, []);
+
   const playDing = () => {
     try {
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         // Fallback vibration here just in case
         navigator.vibrate([60, 40, 60]);
       }
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      
-      const playTone = (freq, startTime, duration, vol, type = 'sine') => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, startTime);
-        gain.gain.setValueAtTime(0, startTime);
-        gain.gain.linearRampToValueAtTime(vol, startTime + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-        osc.start(startTime);
-        osc.stop(startTime + duration);
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      let ctx = audioCtxRef.current;
+      if (!ctx || ctx.state === 'closed') {
+        ctx = new AudioCtx();
+        audioCtxRef.current = ctx;
+      }
+
+      const scheduleChime = () => {
+        if (!ctx || ctx.state === 'closed') return;
+        const playTone = (freq, startTime, duration, vol, type = 'sine') => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, startTime);
+          gain.gain.setValueAtTime(0, startTime);
+          gain.gain.linearRampToValueAtTime(vol, startTime + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+          osc.onended = () => {
+            try {
+              osc.disconnect();
+              gain.disconnect();
+            } catch {
+              // ignore disconnect errors
+            }
+          };
+          osc.start(startTime);
+          osc.stop(startTime + duration);
+        };
+
+        const now = ctx.currentTime;
+        // Duolingo-style warm satisfying chime (G4 -> C5 with some triangle texture for a "marimba" feel)
+        playTone(392.00, now, 0.12, 1.5, 'sine');
+        playTone(392.00, now, 0.12, 0.6, 'triangle');
+
+        playTone(523.25, now + 0.1, 0.5, 1.5, 'sine');
+        playTone(523.25, now + 0.1, 0.5, 0.6, 'triangle');
       };
 
-      const now = ctx.currentTime;
-      // Duolingo-style warm satisfying chime (G4 -> C5 with some triangle texture for a "marimba" feel)
-      playTone(392.00, now, 0.12, 1.5, 'sine');
-      playTone(392.00, now, 0.12, 0.6, 'triangle');
-      
-      playTone(523.25, now + 0.1, 0.5, 1.5, 'sine');
-      playTone(523.25, now + 0.1, 0.5, 0.6, 'triangle');
-    } catch(e) {
+      if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+        ctx.resume().then(scheduleChime).catch(() => {});
+      } else {
+        scheduleChime();
+      }
+    } catch (e) {
       console.warn('Audio/Vibration feedback failed', e);
     }
   };
@@ -741,17 +831,19 @@ export const TaskProvider = ({ children }) => {
     const task = currentTasks.find(t => t.id === taskId);
     if (!task) return;
     const effectiveDate = date || getTodayDateString(task);
-    
-    if (task.type === 'general') { 
+
+    if (task.type === 'general') {
       playDing();
-      deleteTask(taskId); 
+      deleteTask(taskId);
       showSnackbar('Aufgabe erledigt!', () => {
-        if (!user && !task.isShared) setPersonalTasks(prev => [...prev, task]);
+        if (task.isShared) {
+          setSharedTasks(prev => (prev.some(t => t.id === task.id) ? prev : [...prev, task]));
+        } else {
+          setPersonalTasks(prev => (prev.some(t => t.id === task.id) ? prev : [...prev, task]));
+        }
         saveTaskToFirestore(task);
       });
-      import('canvas-confetti').then(confetti => {
-        confetti.default({ particleCount: 80, spread: 60, origin: { y: 0.8 }, zIndex: 9999 });
-      });
+      fireTaskConfetti();
       if (task.isShared && task.members && user && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const otherMembers = task.members.filter(m => m !== user.uid);
         if (otherMembers.length > 0) {
@@ -761,18 +853,18 @@ export const TaskProvider = ({ children }) => {
             body: JSON.stringify({
               userIds: otherMembers,
               title: "Aufgabe erledigt",
-              body: `${userDisplayName || user.email || 'Jemand'} hat die Aufgabe "${task.name}" abgeschlossen.`
+              body: `${userDisplayName || user.email || 'Jemand'} hat die Aufgabe "${task.title}" abgeschlossen.`
             })
           }).catch(err => console.error(err));
         }
       }
-      return; 
+      return;
     }
-    
+
     const myName = userDisplayName || user?.email || 'Unbekannt';
     const isCompletedOnDate = (task.completedDates || []).includes(effectiveDate);
     const newCompletedDates = isCompletedOnDate ? (task.completedDates || []).filter(d => d !== effectiveDate) : [...(task.completedDates || []), effectiveDate];
-    
+
     const newCompletedByMap = { ...(task.completedByMap || {}) };
     if (!isCompletedOnDate) {
       playDing();
@@ -780,10 +872,12 @@ export const TaskProvider = ({ children }) => {
     } else {
       delete newCompletedByMap[effectiveDate];
     }
-    
+
     const updatedTask = { ...task, completedDates: newCompletedDates, completedByMap: newCompletedByMap };
-    
-    if (!user && !task.isShared) {
+
+    if (task.isShared) {
+      setSharedTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
+    } else {
       setPersonalTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
     }
     saveTaskToFirestore(updatedTask);
@@ -798,16 +892,16 @@ export const TaskProvider = ({ children }) => {
           const undoMap = { ...(currentTaskState.completedByMap || {}) };
           delete undoMap[effectiveDate];
           const revertedTask = { ...currentTaskState, completedDates: undoDates, completedByMap: undoMap };
-          if (!user && !currentTaskState.isShared) {
+          if (currentTaskState.isShared) {
+            setSharedTasks(prev => prev.map(t => t.id === taskId ? revertedTask : t));
+          } else {
             setPersonalTasks(prev => prev.map(t => t.id === taskId ? revertedTask : t));
           }
           saveTaskToFirestore(revertedTask);
         }
       };
       showSnackbar('Aufgabe erledigt!', undoAction);
-      import('canvas-confetti').then(confetti => {
-        confetti.default({ particleCount: 80, spread: 60, origin: { y: 0.8 }, zIndex: 9999 });
-      });
+      fireTaskConfetti();
 
       if (task.isShared && task.members && user && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const otherMembers = task.members.filter(m => m !== user.uid);
@@ -818,7 +912,7 @@ export const TaskProvider = ({ children }) => {
             body: JSON.stringify({
               userIds: otherMembers,
               title: "Aufgabe erledigt",
-              body: `${myName} hat die Aufgabe "${task.name}" abgeschlossen.`
+              body: `${myName} hat die Aufgabe "${task.title}" abgeschlossen.`
             })
           }).catch(err => console.error("Error sending notification:", err));
         }
@@ -1645,12 +1739,24 @@ export const TaskProvider = ({ children }) => {
   }, [personalTasks, sharedTasks, categories, resetHour]);
 
   // Sync upcoming pre-deadline reminder alarms to native Android AlarmManager (offline-ready)
+  const lastRemindersJsonRef = useRef(null);
+  const lastReminderSyncTsRef = useRef(0);
   useEffect(() => {
+    let resumeTimeoutId = null;
+    let lastResumeSyncAt = 0;
+
     const pushNativeReminders = (sourceTasks) => {
       const upcoming = buildUpcomingReminders(sourceTasks, {
         vacationMode,
         resetHour,
       });
+      const serialized = JSON.stringify(upcoming);
+      const now = Date.now();
+      if (serialized === lastRemindersJsonRef.current && now - lastReminderSyncTsRef.current < 300000) {
+        return;
+      }
+      lastRemindersJsonRef.current = serialized;
+      lastReminderSyncTsRef.current = now;
       syncNativeReminders(upcoming);
     };
 
@@ -1660,14 +1766,20 @@ export const TaskProvider = ({ children }) => {
     pushNativeReminders(currentList);
 
     const handleResumeSync = () => {
-      if (typeof document === 'undefined' || !document.hidden) {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const now = Date.now();
+      if (now - lastResumeSyncAt < 1500) return;
+      lastResumeSyncAt = now;
+      if (resumeTimeoutId) clearTimeout(resumeTimeoutId);
+      resumeTimeoutId = setTimeout(() => {
         pushNativeReminders(tasksRef.current);
-      }
+      }, 180);
     };
 
     document.addEventListener('visibilitychange', handleResumeSync);
     window.addEventListener('focus', handleResumeSync);
     return () => {
+      if (resumeTimeoutId) clearTimeout(resumeTimeoutId);
       document.removeEventListener('visibilitychange', handleResumeSync);
       window.removeEventListener('focus', handleResumeSync);
     };
@@ -1802,11 +1914,17 @@ export const TaskProvider = ({ children }) => {
 
   // Pull state from Android Widget / Lockscreen Notification when app becomes active
   useEffect(() => {
+    let lastPullAt = 0;
+
     const pullNativeState = async () => {
+      const now = Date.now();
+      if (now - lastPullAt < 500) return;
+      lastPullAt = now;
+
       const state = await getNativePendingState();
       if (!state) return;
       if (state.selectedBookId) {
-        setWidgetSelectedBookId(state.selectedBookId);
+        setWidgetSelectedBookId((prev) => (prev === state.selectedBookId ? prev : state.selectedBookId));
       }
       if (state.pendingFinish) {
         setTimerRunning(false);
@@ -1816,8 +1934,14 @@ export const TaskProvider = ({ children }) => {
           bookId: state.pendingFinishBookId || state.selectedBookId || '',
         });
       } else if (state.timerRunning || state.elapsedSeconds > 0) {
-        setTimerRunning(!!state.timerRunning);
-        setTimerSeconds(state.elapsedSeconds || 0);
+        const nextRunning = !!state.timerRunning;
+        const nextSeconds = state.elapsedSeconds || 0;
+        if (nextRunning !== timerRunningRef.current) {
+          setTimerRunning(nextRunning);
+        }
+        if (nextSeconds !== timerSecondsRef.current) {
+          setTimerSeconds(nextSeconds);
+        }
       }
     };
 
@@ -1831,7 +1955,7 @@ export const TaskProvider = ({ children }) => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', pullNativeState);
     };
-  }, []);
+  }, [setTimerRunning, setTimerSeconds]);
 
   const saveReadingGoals = async (booksPerYear, minutesPerDay) => {
     const parsedBooks = parseInt(booksPerYear, 10);

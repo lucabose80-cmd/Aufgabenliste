@@ -4,6 +4,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -44,13 +45,31 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void wakeWebView() {
+        if (this.bridge == null) return;
+        final WebView webView = this.bridge.getWebView();
+        if (webView == null) return;
+        webView.onResume();
+        webView.resumeTimers();
+        webView.post(() -> {
+            if (webView.isAttachedToWindow()) {
+                webView.requestFocus();
+                webView.invalidate();
+            }
+        });
+    }
+
     @Override
     public void onResume() {
         super.onResume();
-        if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().onResume();
-            this.bridge.getWebView().resumeTimers();
-            this.bridge.getWebView().requestFocus();
+        wakeWebView();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            wakeWebView();
         }
     }
 }

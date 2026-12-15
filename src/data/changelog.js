@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.7.0';
+export const APP_VERSION = '2.7.1';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.7.1',
+    date: '15.12.2026',
+    title: 'Stabileres Aufwachen aus dem Hintergrund & zuverlässige Push-Erinnerungen',
+    highlights: [
+      'Aufgabenseite reagiert nach Rückkehr aus dem Hintergrund sofort ohne Hänger: optimistische Sofort-Updates beim Abhaken, sauber wiederverwendetes Audio-Feedback und automatisches Reset hängender Konfetti-, Touch- und Modal-Zustände.',
+      'Flüssigere Performance durch Memoizing der Aufgabenkarten, Streak-/Konstanz-Berechnungen sowie gedrosselte Native-/Firestore-Synchronisation beim App-Wechsel.',
+      'Tägliche Push-Erinnerungen (Cron & Einkaufsliste) bereinigen abgelaufene Geräte-Tokens automatisch und brechen nicht mehr durch einzelne alte Tokens ab.',
+    ],
+  },
   {
     version: '2.7.0',
     date: '15.12.2026',

@@ -66,6 +66,7 @@ function MainApp() {
   // MUI modal overlays, aria-hidden/inert locks, or body pointer-events on resume.
   useEffect(() => {
     let healTimer = null;
+    let lastResumeTs = 0;
 
     const releaseStuckPointers = () => {
       try {
@@ -92,6 +93,9 @@ function MainApp() {
           if (isHiddenClass || isHiddenStyle || contentHidden) {
             modal.style.pointerEvents = 'none';
           } else {
+            if (modal.style.pointerEvents === 'none') {
+              modal.style.pointerEvents = '';
+            }
             hasVisibleModal = true;
           }
         });
@@ -127,6 +131,9 @@ function MainApp() {
     };
 
     const handleResume = () => {
+      const now = Date.now();
+      if (now - lastResumeTs < 400) return;
+      lastResumeTs = now;
       notifyNativeAppResumed();
       releaseStuckPointers();
       healStuckOverlaysAndLocks();
@@ -143,11 +150,13 @@ function MainApp() {
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('resume', handleResume);
     window.addEventListener('pageshow', handleResume);
     window.addEventListener('focus', handleResume);
     return () => {
       if (healTimer) clearTimeout(healTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('resume', handleResume);
       window.removeEventListener('pageshow', handleResume);
       window.removeEventListener('focus', handleResume);
     };

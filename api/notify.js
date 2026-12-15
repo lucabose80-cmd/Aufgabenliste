@@ -1,5 +1,5 @@
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 
 // Initialize Firebase Admin (Only once)
@@ -13,30 +13,43 @@ if (getApps().length === 0) {
   });
 }
 
+const INVALID_TOKEN_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+function isInvalidFcmTokenError(err) {
+  const code = err?.code || err?.errorInfo?.code || '';
+  if (INVALID_TOKEN_CODES.has(code)) return true;
+  const msg = String(err?.message || '');
+  return /device unregistered|not registered|invalid registration token|requested entity was not found/i.test(msg);
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: "Method not allowed" });
   }
-  
+
   try {
     const { userIds, title, body } = req.body;
-    
+
     if (!userIds || !title || !body) {
       return res.status(400).json({ error: "Missing data" });
     }
 
     const db = getFirestore();
     const messaging = getMessaging();
-    
+
     let sentCount = 0;
-    
+    let cleanedTokens = 0;
+
     for (const uid of userIds) {
       const userDoc = await db.collection('users').doc(uid).get();
       if (!userDoc.exists) continue;
-      
+
       const fcmToken = userDoc.data().fcmToken;
       if (!fcmToken) continue;
-      
+
       try {
         await messaging.send({
           token: fcmToken,
@@ -66,11 +79,19 @@ export default async function handler(req, res) {
         });
         sentCount++;
       } catch (e) {
-        console.error("Error sending to " + uid, e);
+        console.error("Error sending to " + uid, e?.code || 'unknown', e?.message || e);
+        if (isInvalidFcmTokenError(e)) {
+          try {
+            await userDoc.ref.update({ fcmToken: FieldValue.delete() });
+            cleanedTokens++;
+          } catch (cleanupErr) {
+            console.error(`Failed to delete stale fcmToken for user ${uid}:`, cleanupErr);
+          }
+        }
       }
     }
 
-    return res.status(200).json({ success: true, sent: sentCount });
+    return res.status(200).json({ success: true, sent: sentCount, cleanedTokens });
   } catch (error) {
     console.error("Notify Error:", error);
     return res.status(500).json({ error: error.message });

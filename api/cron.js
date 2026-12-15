@@ -1,5 +1,5 @@
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 
 // Initialize Firebase Admin (Only once)
@@ -13,6 +13,18 @@ if (getApps().length === 0) {
   });
 }
 
+const INVALID_TOKEN_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+function isInvalidFcmTokenError(err) {
+  const code = err?.code || err?.errorInfo?.code || '';
+  if (INVALID_TOKEN_CODES.has(code)) return true;
+  const msg = String(err?.message || '');
+  return /device unregistered|not registered|invalid registration token|requested entity was not found/i.test(msg);
+}
+
 export default async function handler(req, res) {
   try {
     // 1. Passwort Prüfung
@@ -23,96 +35,123 @@ export default async function handler(req, res) {
 
     const db = getFirestore();
     const messaging = getMessaging();
-    
+
     // 2. Hole alle Benutzer
     const usersSnap = await db.collection('users').get();
     let notificationsSent = 0;
-    
+    let cleanedTokens = 0;
+    let failed = 0;
+
     for (const userDoc of usersSnap.docs) {
-      const userData = userDoc.data();
-      if (!userData.fcmToken) continue; // Kein Token -> kann keine Push empfangen
-      
-      // 3. Hole die persönlichen Aufgaben des Benutzers
-      const tasksSnap = await db.collection('users').doc(userDoc.id).collection('tasks').get();
-      const personalTasks = tasksSnap.docs.map(d => d.data());
-      
-      const sharedSnap = await db.collection('shared_tasks').where('members', 'array-contains', userDoc.id).get();
-      const sharedTasks = sharedSnap.docs.map(d => d.data());
-      
-      const tasks = Array.from(new Map([...personalTasks, ...sharedTasks].map(t => [t.id, t])).values());
-      
-      // Heutiges Datum (angepasst an Europe/Berlin und den 3 Uhr Reset der App)
-      const userTime = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Berlin" }));
-      // Hole eventuell gespeicherte ResetHour (Fallback: 3)
-      const resetHour = userData.resetHour || 3;
-      userTime.setHours(userTime.getHours() - resetHour);
-      
-      const yyyy = userTime.getFullYear();
-      const mm = String(userTime.getMonth() + 1).padStart(2, '0');
-      const dd = String(userTime.getDate()).padStart(2, '0');
-      const todayStr = `${yyyy}-${mm}-${dd}`;
-      const dayOfWeek = userTime.getDay(); // 0 = Sunday, 1 = Monday, etc.
+      try {
+        const userData = userDoc.data();
+        if (!userData.fcmToken) continue; // Kein Token -> kann keine Push empfangen
+        if (userData.vacationMode === true) continue;
 
-      // Hole Kategorien um verwaiste Aufgaben zu ignorieren
-      const catsSnap = await db.collection('users').doc(userDoc.id).collection('categories').get();
-      const validCategoryIds = catsSnap.docs.map(d => d.id);
-      
-      // 4. Suche nach offenen Routinen
-      const incompleteRoutines = tasks.filter(t => {
-        // Ignoriere pausierte Aufgaben und Aufgaben in gelöschten Kategorien
-        if (t.isPaused) return false;
-        if (!validCategoryIds.includes(t.categoryId)) return false;
+        // 3. Hole die persönlichen Aufgaben, geteilten Aufgaben, Kategorien und Einstellungen parallel
+        const [tasksSnap, sharedSnap, catsSnap, settingsSnap] = await Promise.all([
+          db.collection('users').doc(userDoc.id).collection('tasks').get(),
+          db.collection('shared_tasks').where('members', 'array-contains', userDoc.id).get(),
+          db.collection('users').doc(userDoc.id).collection('categories').get(),
+          db.collection('users').doc(userDoc.id).collection('settings').doc('general').get(),
+        ]);
 
-        // Prüfe ob die Aufgabe heute relevant ist
-        let isRelevantToday = false;
-        if (t.type === 'daily') {
-          isRelevantToday = true;
-        } else if (t.type === 'specific-days' && Array.isArray(t.specificDays)) {
-          isRelevantToday = t.specificDays.includes(dayOfWeek);
-        }
+        if (settingsSnap.exists && settingsSnap.data()?.vacationMode === true) continue;
 
-        if (!isRelevantToday) return false;
+        const personalTasks = tasksSnap.docs.map(d => d.data());
+        const sharedTasks = sharedSnap.docs.map(d => d.data());
+        const tasks = Array.from(new Map([...personalTasks, ...sharedTasks].map(t => [t.id, t])).values());
 
-        // Ist sie heute schon erledigt?
-        if ((t.completedDates || []).includes(todayStr)) return false;
-        if (t.isShared && t.completedByMap && t.completedByMap[todayStr]) return false;
-        
-        return true;
-      });
-      
-      // 5. Benachrichtigung senden, falls noch was offen ist
-      if (incompleteRoutines.length > 0) {
-        await messaging.send({
-          token: userData.fcmToken,
-          notification: {
-            title: "TaskMaster",
-            body: `Erinnerung: Du hast heute noch ${incompleteRoutines.length} offene Routine(n)!`
-          },
-          webpush: {
-            notification: {
-              icon: "https://aufgabenliste-beta.vercel.app/pwa-192x192.png"
-            }
-          },
-          android: {
-            priority: "high",
-            notification: {
-              channelId: "default",
-              visibility: "public"
-            }
-          },
-          apns: {
-            payload: {
-              aps: {
-                sound: "default"
+        // Heutiges Datum (angepasst an Europe/Berlin und den 3 Uhr Reset der App)
+        const userTime = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Berlin" }));
+        // Hole eventuell gespeicherte ResetHour (Fallback: 3)
+        const resetHour = userData.resetHour || 3;
+        userTime.setHours(userTime.getHours() - resetHour);
+
+        const yyyy = userTime.getFullYear();
+        const mm = String(userTime.getMonth() + 1).padStart(2, '0');
+        const dd = String(userTime.getDate()).padStart(2, '0');
+        const todayStr = `${yyyy}-${mm}-${dd}`;
+        const dayOfWeek = userTime.getDay(); // 0 = Sunday, 1 = Monday, etc.
+
+        // Hole Kategorien um verwaiste Aufgaben zu ignorieren
+        const validCategoryIds = catsSnap.docs.map(d => d.id);
+
+        // 4. Suche nach offenen Routinen
+        const incompleteRoutines = tasks.filter(t => {
+          // Ignoriere pausierte Aufgaben und Aufgaben in gelöschten Kategorien
+          if (t.isPaused) return false;
+          if (!validCategoryIds.includes(t.categoryId)) return false;
+
+          // Prüfe ob die Aufgabe heute relevant ist
+          let isRelevantToday = false;
+          if (t.type === 'daily') {
+            isRelevantToday = true;
+          } else if (t.type === 'specific-days' && Array.isArray(t.specificDays)) {
+            isRelevantToday = t.specificDays.includes(dayOfWeek);
+          }
+
+          if (!isRelevantToday) return false;
+
+          // Ist sie heute schon erledigt?
+          if ((t.completedDates || []).includes(todayStr)) return false;
+          if (t.isShared && t.completedByMap && t.completedByMap[todayStr]) return false;
+
+          return true;
+        });
+
+        // 5. Benachrichtigung senden, falls noch was offen ist
+        if (incompleteRoutines.length > 0) {
+          try {
+            await messaging.send({
+              token: userData.fcmToken,
+              notification: {
+                title: "TaskMaster",
+                body: `Erinnerung: Du hast heute noch ${incompleteRoutines.length} offene Routine(n)!`
+              },
+              webpush: {
+                notification: {
+                  icon: "https://aufgabenliste-beta.vercel.app/pwa-192x192.png"
+                }
+              },
+              android: {
+                priority: "high",
+                notification: {
+                  channelId: "default",
+                  visibility: "public"
+                }
+              },
+              apns: {
+                payload: {
+                  aps: {
+                    sound: "default"
+                  }
+                }
               }
+            });
+            notificationsSent++;
+          } catch (sendErr) {
+            console.error(`Cron FCM error for user ${userDoc.id}:`, sendErr?.code || 'unknown', sendErr?.message || sendErr);
+            if (isInvalidFcmTokenError(sendErr)) {
+              try {
+                await userDoc.ref.update({ fcmToken: FieldValue.delete() });
+                cleanedTokens++;
+              } catch (cleanupErr) {
+                console.error(`Failed to delete stale fcmToken for user ${userDoc.id}:`, cleanupErr);
+                failed++;
+              }
+            } else {
+              failed++;
             }
           }
-        });
-        notificationsSent++;
+        }
+      } catch (userErr) {
+        console.error(`Cron user error (${userDoc.id}):`, userErr);
+        failed++;
       }
     }
 
-    return res.status(200).json({ success: true, sent: notificationsSent });
+    return res.status(200).json({ success: true, sent: notificationsSent, cleanedTokens, failed });
   } catch (error) {
     console.error("Cron Error:", error);
     return res.status(500).json({ error: error.message });

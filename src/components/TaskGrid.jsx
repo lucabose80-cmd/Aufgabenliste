@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { memo, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import { format, subDays, subHours, isSameWeek } from 'date-fns';
 import { de } from 'date-fns/locale';
@@ -48,18 +48,47 @@ import {
   computeReminderClockTimes,
 } from '../utils/taskReminders';
 
-const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelete, setGlobalEditMode, isCompact = false }) => {
+const formatLocalYmd = (date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onEdit, onDelete, setGlobalEditMode, isCompact = false }) => {
   const timerRef = useRef(null);
   const touchStartRef = useRef(null);
   const longPressedRef = useRef(false);
   const [swipeOffset, setSwipeOffset] = useState(0);
 
-  const clearLongPress = () => {
+  const clearLongPress = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, []);
+
+  const resetTouchGesture = useCallback(() => {
+    clearLongPress();
+    touchStartRef.current = null;
+    longPressedRef.current = false;
+    setSwipeOffset(0);
+  }, [clearLongPress]);
+
+  useEffect(() => {
+    const handleVisibilityReset = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        resetTouchGesture();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityReset);
+    window.addEventListener('blur', resetTouchGesture);
+    return () => {
+      clearLongPress();
+      document.removeEventListener('visibilitychange', handleVisibilityReset);
+      window.removeEventListener('blur', resetTouchGesture);
+    };
+  }, [clearLongPress, resetTouchGesture]);
 
   const handlePointerDown = (e) => {
     if (isEditMode) return;
@@ -101,7 +130,7 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
     }
   };
 
-  const { toggleTaskCompletion, toggleSubTask, updateTask, categories, getTodayDateString, resetHour } = useTaskContext();
+  const { toggleTaskCompletion, toggleSubTask, updateTask, categories, resetHour } = useTaskContext();
 
   const handleTouchEnd = () => {
     clearLongPress();
@@ -120,7 +149,7 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
 
   const [expanded, setExpanded] = useState(false);
   const hasValidCategory = categories.some(c => c.id === task.categoryId);
-  
+
   const {
     attributes,
     listeners,
@@ -128,7 +157,7 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: task.id });
+  } = useSortable({ id: task.id, disabled: !isEditMode });
 
   const dndTransform = CSS.Transform.toString(transform) || '';
   const style = {
@@ -139,17 +168,16 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
     zIndex: isDragging ? 999 : 1,
   };
 
-  const today = getTodayDateString();
   const isCompleted = task.type === 'general' ? (task.completedDates || []).length > 0 : (task.completedDates || []).includes(today);
-  
+
   const totalSubTasksCount = task.subTasks.length;
   const completedSubTasksCount = task.subTasks.filter(st => st.completed).length;
   const allSubTasksCompleted = totalSubTasksCount === 0 || completedSubTasksCount === totalSubTasksCount;
   const progressPercentage = totalSubTasksCount > 0 ? Math.round((completedSubTasksCount / totalSubTasksCount) * 100) : 0;
 
   const daysMap = { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa', 0: 'So' };
-  const specificDaysString = task.type === 'specific-days' && task.specificDays 
-    ? task.specificDays.map(d => daysMap[d]).join(', ') 
+  const specificDaysString = task.type === 'specific-days' && task.specificDays
+    ? task.specificDays.map(d => daysMap[d]).join(', ')
     : '';
 
   const completedByToday = task.isShared && task.completedByMap && task.completedByMap[today];
@@ -168,41 +196,45 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
     switch (task.type) {
       case 'daily': return 'Täglich';
       case 'weekly': return 'Einmal pro Woche';
-      case 'x-times': 
+      case 'x-times': {
         const count = getXTimesCompletionsThisWeek();
         return `${count}/${task.targetCount}x pro Woche`;
+      }
       case 'specific-days': return 'Bestimmte Tage';
       case 'general': return 'Allgemeines To-Do';
       default: return task.type;
     }
   };
 
-  const calculateStreak = () => {
+  const streak = useMemo(() => {
     if (task.type === 'general') return 0;
     const completedDates = task.completedDates || [];
     if (completedDates.length === 0) return 0;
 
-    let streak = 0;
-    const now = subHours(new Date(), resetHour || 3);
-    const todayStr = format(now, 'yyyy-MM-dd');
-    let createdStr = task.createdAt ? format(new Date(task.createdAt), 'yyyy-MM-dd') : null;
+    const completedSet = new Set(completedDates);
+    let count = 0;
+    const parts = String(today || '').split('-').map(Number);
+    const now = parts.length === 3 ? new Date(parts[0], parts[1] - 1, parts[2]) : new Date();
+    const todayStr = formatLocalYmd(now);
+    const createdStr = task.createdAt ? formatLocalYmd(new Date(task.createdAt)) : null;
 
     if (task.type === 'daily' || task.type === 'specific-days') {
       let checkDate = now;
+      const specificDays = Array.isArray(task.specificDays) ? task.specificDays : [];
       const isScheduled = (d) => {
         if (task.type === 'daily') return true;
-        if (task.type === 'specific-days') return task.specificDays.includes(d.getDay());
+        if (task.type === 'specific-days') return specificDays.includes(d.getDay());
         return false;
       };
 
       while (true) {
-        const dateStr = format(checkDate, 'yyyy-MM-dd');
-        const completed = completedDates.includes(dateStr);
+        const dateStr = formatLocalYmd(checkDate);
+        const completed = completedSet.has(dateStr);
         const scheduled = isScheduled(checkDate);
 
         if (scheduled) {
           if (completed) {
-            streak++;
+            count++;
           } else {
             if (dateStr === todayStr) {
               // Grace period
@@ -212,15 +244,15 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
           }
         } else {
           if (completed) {
-            streak++;
+            count++;
           }
         }
 
         checkDate = subDays(checkDate, 1);
 
-        if (createdStr && format(checkDate, 'yyyy-MM-dd') < createdStr) {
+        if (createdStr && formatLocalYmd(checkDate) < createdStr) {
           break;
-        } else if (streak > 3650) {
+        } else if (count > 3650) {
           break;
         }
       }
@@ -229,19 +261,21 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
       const day = now.getDay();
       const diff = now.getDate() - day + (day === 0 ? -6 : 1);
       let currentMonday = new Date(now.getFullYear(), now.getMonth(), diff);
-      currentMonday.setHours(0,0,0,0);
-      
+      currentMonday.setHours(0, 0, 0, 0);
+
       let isCurrentWeek = true;
 
       while (true) {
-        let count = 0;
+        let weekCount = 0;
         for (let i = 0; i < 7; i++) {
-          const dStr = format(new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + i), 'yyyy-MM-dd');
-          if (completedDates.includes(dStr)) count++;
+          const dStr = formatLocalYmd(
+            new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + i)
+          );
+          if (completedSet.has(dStr)) weekCount++;
         }
-        
-        if (count >= target) {
-          streak++;
+
+        if (weekCount >= target) {
+          count++;
         } else {
           if (isCurrentWeek) {
             // Grace period: week is not over yet
@@ -252,52 +286,58 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
 
         isCurrentWeek = false;
         currentMonday = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() - 7);
-        
+
         if (createdStr) {
-           const sundayStr = format(new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + 6), 'yyyy-MM-dd');
-           if (sundayStr < createdStr) break;
-        } else if (streak > 520) {
-           break;
+          const sundayStr = formatLocalYmd(
+            new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + 6)
+          );
+          if (sundayStr < createdStr) break;
+        } else if (count > 520) {
+          break;
         }
       }
     }
-    return streak;
-  };
+    return count;
+  }, [task.type, task.completedDates, task.createdAt, task.specificDays, task.targetCount, today]);
 
-  const getConsistencyScore = () => {
-    if (!task.createdAt || task.type === 'general') return null;
+  const { consistencyScore, tooltipDays } = useMemo(() => {
+    if (!task.createdAt || task.type === 'general') {
+      return { consistencyScore: null, tooltipDays: 1 };
+    }
     const createdAtDate = new Date(task.createdAt);
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const parts = String(today || '').split('-').map(Number);
+    const todayMidnight = parts.length === 3 ? new Date(parts[0], parts[1] - 1, parts[2]) : new Date();
     const createdDay = new Date(createdAtDate.getFullYear(), createdAtDate.getMonth(), createdAtDate.getDate());
 
-    const isCompletedToday = (task.completedDates || []).some(dateStr => {
+    const isCompletedCalToday = (task.completedDates || []).some(dateStr => {
       const d = new Date(dateStr);
-      return d.getFullYear() === today.getFullYear() && 
-             d.getMonth() === today.getMonth() && 
-             d.getDate() === today.getDate();
+      return d.getFullYear() === todayMidnight.getFullYear() &&
+        d.getMonth() === todayMidnight.getMonth() &&
+        d.getDate() === todayMidnight.getDate();
     });
 
-    const calendarDaysPast = Math.max(0, Math.floor((today - createdDay) / (1000 * 60 * 60 * 24)));
-    const daysSinceCreation = isCompletedToday ? calendarDaysPast + 1 : calendarDaysPast;
-    
-    if (daysSinceCreation === 0) return 100;
-    
+    const calendarDaysPast = Math.max(0, Math.floor((todayMidnight - createdDay) / (1000 * 60 * 60 * 24)));
+    const daysSinceCreation = isCompletedCalToday ? calendarDaysPast + 1 : calendarDaysPast;
+    const tDays = Math.min(30, Math.max(1, calendarDaysPast));
+
+    if (daysSinceCreation === 0) {
+      return { consistencyScore: 100, tooltipDays: tDays };
+    }
+
     const totalDays = Math.min(30, daysSinceCreation);
-    
-    let expectedCompletions = 1;
+
     const completedCount = (task.completedDates || []).filter(dateStr => {
       const d = new Date(dateStr);
       const dDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      const daysAgo = Math.floor((today - dDay) / (1000 * 60 * 60 * 24));
-      
-      if (isCompletedToday) {
+      const daysAgo = Math.floor((todayMidnight - dDay) / (1000 * 60 * 60 * 24));
+
+      if (isCompletedCalToday) {
         return daysAgo >= 0 && daysAgo < totalDays;
-      } else {
-        return daysAgo > 0 && daysAgo <= totalDays;
       }
+      return daysAgo > 0 && daysAgo <= totalDays;
     }).length;
 
+    let expectedCompletions;
     switch (task.type) {
       case 'daily':
         expectedCompletions = totalDays;
@@ -308,25 +348,23 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
       case 'x-times':
         expectedCompletions = Math.max(1, Math.floor((totalDays / 7) * task.targetCount));
         break;
-      case 'specific-days':
+      case 'specific-days': {
         let specificDaysCount = 0;
         for (let i = 0; i < totalDays; i++) {
-          const offset = isCompletedToday ? i : i + 1;
-          const d = new Date(today.getTime() - offset * 24 * 60 * 60 * 1000);
-          if (task.specificDays.includes(d.getDay())) specificDaysCount++;
+          const offset = isCompletedCalToday ? i : i + 1;
+          const d = new Date(todayMidnight.getTime() - offset * 24 * 60 * 60 * 1000);
+          if ((task.specificDays || []).includes(d.getDay())) specificDaysCount++;
         }
         expectedCompletions = Math.max(1, specificDaysCount);
         break;
+      }
       default:
-        return null;
+        return { consistencyScore: null, tooltipDays: tDays };
     }
 
     const consistency = Math.min(100, Math.round((completedCount / expectedCompletions) * 100));
-    return consistency;
-  };
-
-  const streak = calculateStreak();
-  const consistencyScore = getConsistencyScore();
+    return { consistencyScore: consistency, tooltipDays: tDays };
+  }, [task.type, task.createdAt, task.completedDates, task.specificDays, task.targetCount, today]);
 
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
@@ -469,6 +507,7 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={resetTouchGesture}
       onContextMenu={(e) => e.preventDefault()}
       sx={{ 
         display: 'flex',
@@ -667,7 +706,7 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
               )}
 
               {consistencyScore !== null && (
-                <MuiTooltip title={`Zuverlässigkeit der letzten ${Math.min(30, Math.max(1, Math.floor((new Date() - new Date(task.createdAt)) / (1000 * 60 * 60 * 24))))} Tage`}>
+                <MuiTooltip title={`Zuverlässigkeit der letzten ${tooltipDays} Tage`}>
                   <Box
                     sx={{
                       display: 'inline-flex',
@@ -1236,25 +1275,45 @@ const SortableTaskItem = ({ task, nowMs, isWrongDay, isEditMode, onEdit, onDelet
       </Box>
     </Card>
   );
-};
+});
 
 const TaskGrid = () => {
-  const { tasks, categories, getTodayDateString, reorderTasks, reorderCategories, resetHour, deleteTask, vacationMode, taskColumns } = useTaskContext();
+  const { tasks, categories, getTodayDateString, reorderTasks, reorderCategories, resetHour, addTask, deleteTask, vacationMode, taskColumns } = useTaskContext();
   const [showCompleted, setShowCompleted] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [taskToEdit, setTaskToEdit] = useState(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [quickAddText, setQuickAddText] = useState('');
+  const [quickAddTime, setQuickAddTime] = useState('');
+  const [quickTimeAnchor, setQuickTimeAnchor] = useState(null);
+  const lastNowSyncRef = useRef(nowMs);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     const syncStateOnResume = () => {
-      if (typeof navigator !== 'undefined') setIsOnline(navigator.onLine);
-      setNowMs(Date.now());
+      if (typeof document !== 'undefined' && document.hidden) {
+        setIsEditMode(false);
+        setQuickTimeAnchor(null);
+        return;
+      }
+      if (typeof navigator !== 'undefined') {
+        const online = navigator.onLine;
+        setIsOnline((prev) => (prev === online ? prev : online));
+      }
+      const now = Date.now();
+      if (now - lastNowSyncRef.current >= 15000) {
+        lastNowSyncRef.current = now;
+        setNowMs(now);
+      }
     };
-    const intervalId = setInterval(() => setNowMs(Date.now()), 60000);
+    const intervalId = setInterval(() => {
+      const now = Date.now();
+      lastNowSyncRef.current = now;
+      setNowMs(now);
+    }, 60000);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('focus', syncStateOnResume);
@@ -1295,88 +1354,134 @@ const TaskGrid = () => {
     });
   };
 
-  const mappedTasks = tasks.map(t => {
-    const cat = categories.find(c => c.id === t.categoryId);
-    const isWrongDay = t.type === 'specific-days' && !t.specificDays.includes(dayOfWeek);
-    const isCompletedToday = (t.completedDates || []).includes(today) || (t.isShared && t.completedByMap && t.completedByMap[today]);
-    return { ...t, categoryColor: cat ? cat.color : undefined, isWrongDay, isCompletedToday };
-  });
+  const { activeTasks, doneTasks } = useMemo(() => {
+    const mappedTasks = tasks.map(t => {
+      const cat = categories.find(c => c.id === t.categoryId);
+      const isWrongDay = t.type === 'specific-days' && !(t.specificDays || []).includes(dayOfWeek);
+      const isCompletedToday = (t.completedDates || []).includes(today) || (t.isShared && t.completedByMap && t.completedByMap[today]);
+      return { ...t, categoryColor: cat ? cat.color : undefined, isWrongDay, isCompletedToday };
+    });
 
-  const activeTasks = mappedTasks.filter(t => {
-    if (t.isWrongDay) return false; 
-    if (t.isCompletedToday) return false;
-    return true;
-  }).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const active = mappedTasks
+      .filter(t => !t.isWrongDay && !t.isCompletedToday)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-  const doneTasks = mappedTasks.filter(t => {
-    if (t.type === 'general' && (t.completedDates || []).length > 0) return false;
-    if (!t.isCompletedToday) return false;
-    return true;
-  }).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const done = mappedTasks
+      .filter(t => !(t.type === 'general' && (t.completedDates || []).length > 0) && t.isCompletedToday)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-  const allTasksForToday = tasks.filter(t => (t.type !== 'general' || t.isShared) && t.type !== 'weekly' && t.type !== 'x-times' && (t.type !== 'specific-days' || (t.specificDays && t.specificDays.includes(dayOfWeek))));
-  const totalTasks = allTasksForToday.length;
-  const completedTasks = allTasksForToday.filter(t => (t.completedDates || []).includes(today) || (t.isShared && t.completedByMap && t.completedByMap[today])).length;
+    return { activeTasks: active, doneTasks: done };
+  }, [tasks, categories, today, dayOfWeek]);
+
+  const { totalTasks, completedTasks } = useMemo(() => {
+    const allForToday = tasks.filter(
+      t => (t.type !== 'general' || t.isShared) && t.type !== 'weekly' && t.type !== 'x-times' && (t.type !== 'specific-days' || (t.specificDays && t.specificDays.includes(dayOfWeek)))
+    );
+    const doneCount = allForToday.filter(
+      t => (t.completedDates || []).includes(today) || (t.isShared && t.completedByMap && t.completedByMap[today])
+    ).length;
+    return { totalTasks: allForToday.length, completedTasks: doneCount };
+  }, [tasks, today, dayOfWeek]);
+
   const progressPercent = totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
 
-  const getPerfectDays = () => {
-    return [6, 5, 4, 3, 2, 1, 0].map(daysAgo => {
-      const d = subDays(subHours(new Date(), resetHour || 3), daysAgo);
-      const dateStr = format(d, 'yyyy-MM-dd');
+  const { perfectDays, allPerfect } = useMemo(() => {
+    const parts = String(today || '').split('-').map(Number);
+    const baseDate = parts.length === 3
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date();
+    const createdById = new Map();
+    tasks.forEach(t => {
+      if (t.createdAt) {
+        const parsed = new Date(t.createdAt);
+        if (!Number.isNaN(parsed.getTime())) {
+          createdById.set(t.id, formatLocalYmd(parsed));
+        }
+      }
+    });
+
+    const days = [6, 5, 4, 3, 2, 1, 0].map(daysAgo => {
+      const d = subDays(baseDate, daysAgo);
+      const dateStr = formatLocalYmd(d);
       const dow = d.getDay();
-      
+
       const trackable = tasks.filter(t => {
         if ((!t.isShared && t.type === 'general') || t.type === 'weekly' || t.type === 'x-times') return false;
-        if (t.createdAt && dateStr < format(new Date(t.createdAt), 'yyyy-MM-dd')) return false;
+        const createdStr = createdById.get(t.id);
+        if (createdStr && dateStr < createdStr) return false;
         if (t.type === 'specific-days' && t.specificDays && !t.specificDays.includes(dow)) return false;
         return true;
       });
 
       if (trackable.length === 0) return { dateStr, perfect: false };
-      const isPerfect = trackable.every(t => (t.completedDates || []).includes(dateStr) || (t.isShared && t.completedByMap && t.completedByMap[dateStr]));
+      const isPerfect = trackable.every(
+        t => (t.completedDates || []).includes(dateStr) || (t.isShared && t.completedByMap && t.completedByMap[dateStr])
+      );
       return { dateStr, perfect: isPerfect };
     });
-  };
-  const perfectDays = getPerfectDays();
-  const allPerfect = perfectDays.every(d => d.perfect);
 
-  const getMonthlyScore = () => {
+    return { perfectDays: days, allPerfect: days.every(d => d.perfect) };
+  }, [tasks, today]);
+
+  const { monthScore, badgeInfo } = useMemo(() => {
     let possibleCompletions = 0;
     let actualCompletions = 0;
-    const baseDate = subHours(new Date(), resetHour || 3);
-    
-    for (let i = 0; i < 30; i++) {
-      const d = subDays(baseDate, i);
-      const dateStr = format(d, 'yyyy-MM-dd');
-      const dow = d.getDay();
-      
-      const trackable = tasks.filter(t => {
-          if ((!t.isShared && t.type === 'general') || t.type === 'weekly' || t.type === 'x-times') return false;
-        if (t.createdAt && dateStr < format(new Date(t.createdAt), 'yyyy-MM-dd')) return false;
-        if (t.type === 'specific-days' && t.specificDays && !t.specificDays.includes(dow)) return false;
-        return true;
+    const parts = String(today || '').split('-').map(Number);
+    const baseDate = parts.length === 3
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date();
+
+    const trackableBase = tasks
+      .filter(t => !(!t.isShared && t.type === 'general') && t.type !== 'weekly' && t.type !== 'x-times')
+      .map(t => {
+        let createdStr = null;
+        if (t.createdAt) {
+          const parsed = new Date(t.createdAt);
+          if (!Number.isNaN(parsed.getTime())) {
+            createdStr = formatLocalYmd(parsed);
+          }
+        }
+        return {
+          task: t,
+          createdStr,
+          completedSet: new Set(t.completedDates || []),
+        };
       });
 
-      possibleCompletions += trackable.length;
-      trackable.forEach(t => {
-        if ((t.completedDates || []).includes(dateStr) || (t.isShared && t.completedByMap && t.completedByMap[dateStr])) {
+    for (let i = 0; i < 30; i++) {
+      const d = subDays(baseDate, i);
+      const dateStr = formatLocalYmd(d);
+      const dow = d.getDay();
+
+      trackableBase.forEach(({ task: t, createdStr, completedSet }) => {
+        if (createdStr && dateStr < createdStr) return;
+        if (t.type === 'specific-days' && t.specificDays && !t.specificDays.includes(dow)) return;
+        possibleCompletions++;
+        if (completedSet.has(dateStr) || (t.isShared && t.completedByMap && t.completedByMap[dateStr])) {
           actualCompletions++;
         }
       });
     }
 
-    if (possibleCompletions === 0) return null;
-    return Math.round((actualCompletions / possibleCompletions) * 100);
-  };
+    if (possibleCompletions === 0) {
+      return { monthScore: null, badgeInfo: null };
+    }
+    const score = Math.round((actualCompletions / possibleCompletions) * 100);
+    let badge;
+    if (score >= 90) badge = { label: 'S-Tier', color: '#ffd700', icon: '🌟' };
+    else if (score >= 75) badge = { label: 'Gold', color: '#ffb347', icon: '🏆' };
+    else if (score >= 50) badge = { label: 'Silber', color: '#c0c0c0', icon: '🥈' };
+    else badge = { label: 'Bronze', color: '#cd7f32', icon: '🥉' };
 
-  const monthScore = getMonthlyScore();
-  let badgeInfo = null;
-  if (monthScore !== null) {
-    if (monthScore >= 90) badgeInfo = { label: 'S-Tier', color: '#ffd700', icon: '🌟' };
-    else if (monthScore >= 75) badgeInfo = { label: 'Gold', color: '#ffb347', icon: '🏆' };
-    else if (monthScore >= 50) badgeInfo = { label: 'Silber', color: '#c0c0c0', icon: '🥈' };
-    else badgeInfo = { label: 'Bronze', color: '#cd7f32', icon: '🥉' };
-  }
+    return { monthScore: score, badgeInfo: badge };
+  }, [tasks, today]);
+
+  const handleEditTask = useCallback((t) => setTaskToEdit(t), []);
+  const handleDeleteTask = useCallback((t) => {
+    if (window.confirm(`Möchtest du die Aufgabe "${t.title}" wirklich löschen?`)) {
+      deleteTask(t.id);
+    }
+  }, [deleteTask]);
 
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
 
@@ -1393,7 +1498,7 @@ const TaskGrid = () => {
         m += 12;
         y -= 1;
       }
-      
+
       const daysInMonth = new Date(y, m + 1, 0).getDate();
       let possibleCompletions = 0;
       let actualCompletions = 0;
@@ -1402,12 +1507,12 @@ const TaskGrid = () => {
         const d = new Date(y, m, day);
         if (d > baseDate) continue;
 
-        const dateStr = format(d, 'yyyy-MM-dd');
+        const dateStr = formatLocalYmd(d);
         const dow = d.getDay();
-        
+
         const trackable = tasks.filter(t => {
-            if ((!t.isShared && t.type === 'general') || t.type === 'weekly' || t.type === 'x-times') return false;
-          if (t.createdAt && dateStr < format(new Date(t.createdAt), 'yyyy-MM-dd')) return false;
+          if ((!t.isShared && t.type === 'general') || t.type === 'weekly' || t.type === 'x-times') return false;
+          if (t.createdAt && dateStr < formatLocalYmd(new Date(t.createdAt))) return false;
           if (t.type === 'specific-days' && t.specificDays && !t.specificDays.includes(dow)) return false;
           return true;
         });
@@ -1426,7 +1531,7 @@ const TaskGrid = () => {
         if (score >= 90) badge = { label: 'S-Tier', color: '#ffd700', icon: '🌟' };
         else if (score >= 75) badge = { label: 'Gold', color: '#ffb347', icon: '🏆' };
         else if (score >= 50) badge = { label: 'Silber', color: '#c0c0c0', icon: '🥈' };
-        
+
         history.push({
           id: `${y}-${m}`,
           monthName: format(new Date(y, m, 1), 'MMMM yyyy', { locale: de }),
@@ -1437,11 +1542,6 @@ const TaskGrid = () => {
     }
     return history;
   };
-
-  const [quickAddText, setQuickAddText] = useState('');
-  const [quickAddTime, setQuickAddTime] = useState('');
-  const [quickTimeAnchor, setQuickTimeAnchor] = useState(null);
-  const { addTask } = useTaskContext();
   const handleQuickAdd = async (e) => {
     e.preventDefault();
     if (!quickAddText.trim()) return;
@@ -1918,23 +2018,23 @@ const TaskGrid = () => {
                               alignItems: 'start',
                             }}
                           >
-                            {catTasks.map(task => (
-                              <SortableTaskItem
-                                key={task.id}
-                                task={task}
-                                nowMs={nowMs}
-                                isWrongDay={task.isWrongDay}
-                                isEditMode={isEditMode}
-                                isCompact={taskColumns === 2}
-                                setGlobalEditMode={setIsEditMode}
-                                onEdit={(t) => setTaskToEdit(t)}
-                                onDelete={(t) => {
-                                  if (window.confirm(`Möchtest du die Aufgabe "${t.title}" wirklich löschen?`)) {
-                                    deleteTask(t.id);
-                                  }
-                                }}
-                              />
-                            ))}
+                            {catTasks.map(task => {
+                              const hasAnyTimedField = Boolean(task.dueTime || (task.subTasks || []).some((st) => st?.dueTime));
+                              return (
+                                <SortableTaskItem
+                                  key={task.id}
+                                  task={task}
+                                  today={today}
+                                  nowMs={hasAnyTimedField ? nowMs : 0}
+                                  isWrongDay={task.isWrongDay}
+                                  isEditMode={isEditMode}
+                                  isCompact={taskColumns === 2}
+                                  setGlobalEditMode={setIsEditMode}
+                                  onEdit={handleEditTask}
+                                  onDelete={handleDeleteTask}
+                                />
+                              );
+                            })}
                           </Box>
                         </SortableContext>
                       </DndContext>
@@ -2041,23 +2141,23 @@ const TaskGrid = () => {
                     opacity: 0.72,
                   }}
                 >
-                  {doneTasks.map(task => (
-                    <SortableTaskItem
-                      key={task.id}
-                      task={task}
-                      nowMs={nowMs}
-                      isWrongDay={false}
-                      isEditMode={isEditMode}
-                      isCompact={taskColumns === 2}
-                      setGlobalEditMode={setIsEditMode}
-                      onEdit={(t) => setTaskToEdit(t)}
-                      onDelete={(t) => {
-                        if (window.confirm(`Möchtest du die Aufgabe "${t.title}" wirklich löschen?`)) {
-                          deleteTask(t.id);
-                        }
-                      }}
-                    />
-                  ))}
+                  {doneTasks.map(task => {
+                    const hasAnyTimedField = Boolean(task.dueTime || (task.subTasks || []).some((st) => st?.dueTime));
+                    return (
+                      <SortableTaskItem
+                        key={task.id}
+                        task={task}
+                        today={today}
+                        nowMs={hasAnyTimedField ? nowMs : 0}
+                        isWrongDay={false}
+                        isEditMode={isEditMode}
+                        isCompact={taskColumns === 2}
+                        setGlobalEditMode={setIsEditMode}
+                        onEdit={handleEditTask}
+                        onDelete={handleDeleteTask}
+                      />
+                    );
+                  })}
                 </Box>
               </SortableContext>
             </DndContext>
