@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.7.2';
+export const APP_VERSION = '2.7.3';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.7.3',
+    date: '16.12.2026',
+    title: 'Automatische Update-Prüfung bei jedem Öffnen',
+    highlights: [
+      'Prüft jetzt bei jedem Öffnen und beim Zurückkehren aus dem Hintergrund automatisch auf neue Web- (OTA) und Android-APK-Updates.',
+      'Verhindert doppelte gleichzeitige Update-Downloads bei schnellem App-Wechsel.',
+    ],
+  },
   {
     version: '2.7.2',
     date: '15.12.2026',

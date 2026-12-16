@@ -11,6 +11,7 @@ const NativeWidgets = registerPlugin('NativeWidgets');
 const OTA_MANIFEST_URL = 'https://aufgabenliste-beta.vercel.app/ota-manifest.json';
 const OTA_VERSION_STORAGE_KEY = 'aufgabenliste_ota_version';
 const cachedCoverUriMap = new Map();
+let pendingOtaCheck = null;
 
 export const isNativeAndroid = () => {
   try {
@@ -211,60 +212,69 @@ export const openExternalUrl = async (url) => {
 };
 
 export const checkOtaUpdate = async () => {
-  if (!isNativeAndroid()) {
-    return { status: 'web', message: 'Nur in der Android-App verfügbar' };
-  }
-  try {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return { status: 'offline', message: 'Keine Internetverbindung' };
+  if (pendingOtaCheck) return pendingOtaCheck;
+  pendingOtaCheck = (async () => {
+    if (!isNativeAndroid()) {
+      return { status: 'web', message: 'Nur in der Android-App verfügbar' };
     }
-
-    const res = await fetch(`${OTA_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) {
-      return { status: 'error', message: `Manifest nicht erreichbar (HTTP ${res.status})` };
-    }
-    const manifest = await res.json();
-    if (!manifest?.version || !manifest?.url) {
-      return { status: 'error', message: 'Ungültiges Update-Manifest' };
-    }
-
-    const currentVersion = localStorage.getItem(OTA_VERSION_STORAGE_KEY);
-    if (currentVersion === manifest.version) {
-      return { status: 'up-to-date', version: manifest.version, message: 'App ist auf dem neuesten Stand' };
-    }
-
-    const bundle = await CapacitorUpdater.download({
-      url: manifest.url,
-      version: manifest.version,
-      checksum: manifest.checksum || '',
-    });
-
-    if (bundle?.id) {
-      // Queue for next cold start ONLY ('kill' delay) so Android never reloads the WebView
-      // while paused/frozen in the background (which can leave touch input unresponsive on resume).
-      await CapacitorUpdater.next({ id: bundle.id });
-      try {
-        await CapacitorUpdater.setMultiDelay({
-          delayConditions: [{ kind: 'kill' }],
-        });
-      } catch (delayErr) {
-        console.warn('setMultiDelay failed:', delayErr);
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return { status: 'offline', message: 'Keine Internetverbindung' };
       }
-      localStorage.setItem(OTA_VERSION_STORAGE_KEY, manifest.version);
-      return {
-        status: 'ready',
-        version: manifest.version,
-        message: 'Update heruntergeladen und bereit',
-        applyNow: async () => {
-          await CapacitorUpdater.set({ id: bundle.id });
-        },
-      };
-    }
 
-    return { status: 'error', message: 'Bundle konnte nicht gespeichert werden' };
-  } catch (e) {
-    console.warn('OTA update check failed:', e);
-    return { status: 'error', message: e?.message || 'Update-Prüfung fehlgeschlagen' };
+      const res = await fetch(`${OTA_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) {
+        return { status: 'error', message: `Manifest nicht erreichbar (HTTP ${res.status})` };
+      }
+      const manifest = await res.json();
+      if (!manifest?.version || !manifest?.url) {
+        return { status: 'error', message: 'Ungültiges Update-Manifest' };
+      }
+
+      const currentVersion = localStorage.getItem(OTA_VERSION_STORAGE_KEY);
+      if (currentVersion === manifest.version) {
+        return { status: 'up-to-date', version: manifest.version, message: 'App ist auf dem neuesten Stand' };
+      }
+
+      const bundle = await CapacitorUpdater.download({
+        url: manifest.url,
+        version: manifest.version,
+        checksum: manifest.checksum || '',
+      });
+
+      if (bundle?.id) {
+        // Queue for next cold start ONLY ('kill' delay) so Android never reloads the WebView
+        // while paused/frozen in the background (which can leave touch input unresponsive on resume).
+        await CapacitorUpdater.next({ id: bundle.id });
+        try {
+          await CapacitorUpdater.setMultiDelay({
+            delayConditions: [{ kind: 'kill' }],
+          });
+        } catch (delayErr) {
+          console.warn('setMultiDelay failed:', delayErr);
+        }
+        localStorage.setItem(OTA_VERSION_STORAGE_KEY, manifest.version);
+        return {
+          status: 'ready',
+          version: manifest.version,
+          message: 'Update heruntergeladen und bereit',
+          applyNow: async () => {
+            await CapacitorUpdater.set({ id: bundle.id });
+          },
+        };
+      }
+
+      return { status: 'error', message: 'Bundle konnte nicht gespeichert werden' };
+    } catch (e) {
+      console.warn('OTA update check failed:', e);
+      return { status: 'error', message: e?.message || 'Update-Prüfung fehlgeschlagen' };
+    }
+  })();
+
+  try {
+    return await pendingOtaCheck;
+  } finally {
+    pendingOtaCheck = null;
   }
 };
 

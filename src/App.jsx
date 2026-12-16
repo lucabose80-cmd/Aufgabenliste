@@ -21,7 +21,7 @@ import ProfileModal from './components/ProfileModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { db } from './firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { initOfflineFirstOtaUpdater, notifyNativeAppResumed, openExternalUrl } from './utils/nativeBridge';
+import { initOfflineFirstOtaUpdater, notifyNativeAppResumed, openExternalUrl, checkOtaUpdate } from './utils/nativeBridge';
 import { checkForApkUpdate, dismissApkUpdate } from './utils/apkUpdateCheck';
 import { APP_VERSION } from './data/changelog';
 import BookCompletionModal from './components/BookCompletionModal';
@@ -82,6 +82,9 @@ function MainApp() {
   // Releases interrupted touch/drag gestures on background and clears any stuck invisible
   // MUI modal overlays, aria-hidden/inert locks, or body pointer-events on resume.
   useEffect(() => {
+    let active = true;
+    let wasBackgrounded = false;
+    let lastUpdateCheckTs = Date.now();
     let healTimer = null;
     let lastResumeTs = 0;
 
@@ -147,6 +150,11 @@ function MainApp() {
       }
     };
 
+    const handlePause = () => {
+      wasBackgrounded = true;
+      releaseStuckPointers();
+    };
+
     const handleResume = () => {
       const now = Date.now();
       if (now - lastResumeTs < 400) return;
@@ -156,23 +164,43 @@ function MainApp() {
       healStuckOverlaysAndLocks();
       if (healTimer) clearTimeout(healTimer);
       healTimer = setTimeout(healStuckOverlaysAndLocks, 260);
+
+      if (wasBackgrounded) {
+        wasBackgrounded = false;
+        if (now - lastUpdateCheckTs >= 5000) {
+          lastUpdateCheckTs = now;
+          checkOtaUpdate().then((res) => {
+            if (active && res?.status === 'ready' && res.applyNow) {
+              setOtaApplyFn(() => res.applyNow);
+            }
+          });
+          checkForApkUpdate().then((info) => {
+            if (active && info) {
+              setApkUpdateInfo(info);
+            }
+          });
+        }
+      }
     };
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        releaseStuckPointers();
+        handlePause();
       } else {
         handleResume();
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('pause', handlePause);
     document.addEventListener('resume', handleResume);
     window.addEventListener('pageshow', handleResume);
     window.addEventListener('focus', handleResume);
     return () => {
+      active = false;
       if (healTimer) clearTimeout(healTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('pause', handlePause);
       document.removeEventListener('resume', handleResume);
       window.removeEventListener('pageshow', handleResume);
       window.removeEventListener('focus', handleResume);
