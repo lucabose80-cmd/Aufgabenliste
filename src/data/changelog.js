@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.7.3';
+export const APP_VERSION = '2.7.4';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.7.4',
+    date: '16.12.2026',
+    title: 'Zentriertes APK-Update-Popup',
+    highlights: [
+      'APK-Updates werden jetzt als zentrales, abgedunkeltes Popup in der Bildschirmmitte angezeigt, sodass neue Android-Versionen nicht mehr übersehen werden.',
+      'Tippen außerhalb oder Zurück schließt das Fenster nicht versehentlich; „Später erinnern“ blendet den Hinweis nur für die aktuelle Sitzung aus.',
+    ],
+  },
   {
     version: '2.7.3',
     date: '16.12.2026',
