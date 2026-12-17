@@ -9,6 +9,7 @@ import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import SettingsIcon from '@mui/icons-material/Settings';
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import DownloadIcon from '@mui/icons-material/Download';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { createAppTheme } from './Theme';
 import { TaskProvider, useTaskContext } from './context/TaskContext';
 import Sidebar from './components/Sidebar';
@@ -49,7 +50,8 @@ function MainApp() {
   
   const { user } = useAuth();
   const { snackbarInfo, closeSnackbar, pendingTasks, pendingLists, enableReadingFeature, pendingWidgetFinish } = useTaskContext();
-  const [otaApplyFn, setOtaApplyFn] = useState(null);
+  const [otaUpdateInfo, setOtaUpdateInfo] = useState(null);
+  const [otaApplying, setOtaApplying] = useState(false);
   const [apkUpdateInfo, setApkUpdateInfo] = useState(null);
   const dismissedApkSessionRef = useRef(null);
   
@@ -62,9 +64,20 @@ function MainApp() {
   }, [pendingWidgetFinish]);
 
   useEffect(() => {
-    initOfflineFirstOtaUpdater((applyNow) => {
-      setOtaApplyFn(() => applyNow);
+    let active = true;
+    initOfflineFirstOtaUpdater((applyNow, info) => {
+      if (active && applyNow) {
+        setOtaUpdateInfo({
+          applyNow,
+          appVersion: info?.appVersion || null,
+          size: info?.size || null,
+          version: info?.version || null,
+        });
+      }
     });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -172,7 +185,12 @@ function MainApp() {
           lastUpdateCheckTs = now;
           checkOtaUpdate().then((res) => {
             if (active && res?.status === 'ready' && res.applyNow) {
-              setOtaApplyFn(() => res.applyNow);
+              setOtaUpdateInfo({
+                applyNow: res.applyNow,
+                appVersion: res.appVersion || null,
+                size: res.size || null,
+                version: res.version || null,
+              });
             }
           });
           checkForApkUpdate().then((info) => {
@@ -267,6 +285,27 @@ function MainApp() {
       case 'settings': return 'Einstellungen';
       case 'shopping': return 'Einkaufsliste';
       default: return 'TaskMaster';
+    }
+  };
+
+  const activeUpdateType = apkUpdateInfo ? 'apk' : (otaUpdateInfo ? 'ota' : null);
+  const otaSizeLabel = otaUpdateInfo?.size > 0
+    ? `${(otaUpdateInfo.size / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`
+    : null;
+  const otaVersionLabel = otaUpdateInfo?.appVersion
+    ? (otaUpdateInfo.appVersion !== CURRENT_APP_VERSION
+        ? `v${CURRENT_APP_VERSION} → v${otaUpdateInfo.appVersion}`
+        : `v${otaUpdateInfo.appVersion} · Direktes Update`)
+    : 'Direktes Update · ohne neue APK';
+
+  const handleApplyOtaUpdate = async () => {
+    if (!otaUpdateInfo?.applyNow || otaApplying) return;
+    setOtaApplying(true);
+    try {
+      await otaUpdateInfo.applyNow();
+    } catch (err) {
+      console.warn('Applying OTA update failed:', err);
+      setOtaApplying(false);
     }
   };
 
@@ -437,7 +476,7 @@ function MainApp() {
       </Dialog>
 
       <Dialog
-        open={Boolean(apkUpdateInfo)}
+        open={Boolean(activeUpdateType)}
         disableEscapeKeyDown
         onClose={(_, reason) => {
           if (reason === 'backdropClick' || reason === 'escapeKeyDown') return;
@@ -463,7 +502,7 @@ function MainApp() {
           },
         }}
       >
-        {apkUpdateInfo && (
+        {activeUpdateType === 'apk' && apkUpdateInfo && (
           <DialogContent sx={{ p: { xs: 3, sm: 3.5 }, textAlign: 'center' }}>
             <Box
               sx={{
@@ -509,7 +548,7 @@ function MainApp() {
             </Box>
 
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1.75, mb: 3, lineHeight: 1.55 }}>
-              Für diese Version wird eine neue Android-APK benötigt. Beim Drüberinstallieren bleiben deine Daten und dein Login vollständig erhalten.
+              Die neue APK-Version ist nötig, um einen reibungslosen Ablauf zu gewährleisten. Beim Drüberinstallieren bleiben deine Daten und dein Login vollständig erhalten.
             </Typography>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -531,6 +570,81 @@ function MainApp() {
                   dismissedApkSessionRef.current = apkUpdateInfo.versionKey;
                   setApkUpdateInfo(null);
                 }}
+                sx={{ borderRadius: 9999, color: 'text.secondary', py: 0.75 }}
+              >
+                Später erinnern
+              </Button>
+            </Box>
+          </DialogContent>
+        )}
+
+        {activeUpdateType === 'ota' && otaUpdateInfo && (
+          <DialogContent sx={{ p: { xs: 3, sm: 3.5 }, textAlign: 'center' }}>
+            <Box
+              sx={{
+                width: 60,
+                height: 60,
+                borderRadius: '18px',
+                bgcolor: (t) => alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.2 : 0.12),
+                border: '1px solid',
+                borderColor: (t) => alpha(t.palette.primary.main, 0.3),
+                color: 'primary.main',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                mx: 'auto',
+                mb: 2,
+              }}
+            >
+              <SystemUpdateAltIcon sx={{ fontSize: 30 }} />
+            </Box>
+
+            <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.25 }}>
+              Neues App-Update bereit
+            </Typography>
+
+            <Box
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                mt: 1.25,
+                px: 1.5,
+                py: 0.45,
+                borderRadius: 9999,
+                bgcolor: 'background.surfaceVariant',
+                color: 'text.primary',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {otaVersionLabel}
+              {otaSizeLabel ? ` · ${otaSizeLabel}` : ''}
+            </Box>
+
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.75, mb: 3, lineHeight: 1.55 }}>
+              Das Update wurde bereits im Hintergrund geladen und ist startklar. Lade die App kurz neu, um alle Neuerungen direkt zu nutzen — eine neue APK ist nicht nötig.
+            </Typography>
+
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <Button
+                variant="contained"
+                size="large"
+                fullWidth
+                disabled={otaApplying}
+                startIcon={otaApplying ? <CircularProgress size={18} color="inherit" /> : <RefreshIcon />}
+                onClick={handleApplyOtaUpdate}
+                sx={{ borderRadius: 9999, py: 1.25, fontWeight: 700 }}
+              >
+                {otaApplying ? 'Wird geladen...' : 'Jetzt neu laden'}
+              </Button>
+              <Button
+                variant="text"
+                size="small"
+                fullWidth
+                disabled={otaApplying}
+                onClick={() => setOtaUpdateInfo(null)}
                 sx={{ borderRadius: 9999, color: 'text.secondary', py: 0.75 }}
               >
                 Später erinnern
@@ -569,33 +683,6 @@ function MainApp() {
             }
           />
         )}
-
-        <Snackbar
-          open={!!otaApplyFn}
-          onClose={(_, reason) => {
-            if (reason !== 'clickaway') setOtaApplyFn(null);
-          }}
-          message="Neues App-Update bereit"
-          sx={{ bottom: { xs: 84, md: 24 } }}
-          action={
-            <Button
-              size="small"
-              sx={{
-                color: '#A8C7FA',
-                fontWeight: 700,
-                px: 1.5,
-                borderRadius: 9999,
-                '&:hover': { bgcolor: 'rgba(168, 199, 250, 0.14)' },
-              }}
-              onClick={() => {
-                if (otaApplyFn) otaApplyFn();
-                setOtaApplyFn(null);
-              }}
-            >
-              Jetzt laden
-            </Button>
-          }
-        />
       </Box>
     </Box>
   );

@@ -257,6 +257,8 @@ export const checkOtaUpdate = async () => {
         return {
           status: 'ready',
           version: manifest.version,
+          appVersion: manifest.appVersion || null,
+          size: typeof manifest.size === 'number' ? manifest.size : null,
           message: 'Update heruntergeladen und bereit',
           applyNow: async () => {
             await CapacitorUpdater.set({ id: bundle.id });
@@ -300,7 +302,7 @@ export const initOfflineFirstOtaUpdater = async (onUpdateDownloaded) => {
     await CapacitorUpdater.notifyAppReady();
     const result = await checkOtaUpdate();
     if (result.status === 'ready' && typeof onUpdateDownloaded === 'function') {
-      onUpdateDownloaded(result.applyNow);
+      onUpdateDownloaded(result.applyNow, result);
     }
   } catch (e) {
     console.warn('OTA init skipped:', e);

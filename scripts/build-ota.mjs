@@ -120,8 +120,18 @@ const checksum = crypto.createHash('sha256').update(zipBuffer).digest('hex');
 const commitSha = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 7);
 const version = commitSha ? `1.0.${Date.now()}-${commitSha}` : `1.0.${Date.now()}`;
 
+let appVersion = null;
+try {
+  const changelogSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/data/changelog.js'), 'utf8');
+  const match = changelogSrc.match(/export\s+const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+  if (match?.[1]) appVersion = match[1];
+} catch {
+  // ignore if changelog cannot be read
+}
+
 const manifest = {
   version,
+  ...(appVersion ? { appVersion } : {}),
   url: `${BASE_URL}/${BUNDLE_NAME}`,
   checksum,
   builtAt: new Date().toISOString(),

@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.7.4';
+export const APP_VERSION = '2.7.5';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.7.5',
+    date: '16.12.2026',
+    title: 'Einheitliches Update-Popup für normale & APK-Updates',
+    highlights: [
+      'Auch normale App-Updates (OTA) erscheinen jetzt im zentrierten Blockier-Popup in der Bildschirmmitte statt als kleine Leiste unten.',
+      'APK-Update-Hinweis ergänzt, dass die neue APK-Version für einen reibungslosen Ablauf benötigt wird.',
+    ],
+  },
   {
     version: '2.7.4',
     date: '16.12.2026',
