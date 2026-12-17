@@ -337,8 +337,9 @@ function MainApp() {
               component="h1"
               sx={{
                 flexGrow: 1,
+                fontFamily: (t) => t.typography.h2.fontFamily,
                 fontWeight: 700,
-                fontSize: { xs: '1.15rem', sm: '1.3rem' },
+                fontSize: { xs: '1.35rem', sm: '1.5rem' },
                 letterSpacing: '-0.02em',
                 color: 'text.primary',
               }}
@@ -355,7 +356,7 @@ function MainApp() {
                     sx={{
                       color: 'text.secondary',
                       '&:hover': {
-                        bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+                        bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(244,234,221,0.08)' : 'rgba(42,33,26,0.05)',
                         color: 'text.primary',
                       },
                     }}
@@ -372,7 +373,7 @@ function MainApp() {
                       gap: 1,
                       px: { xs: 1.15, sm: 1.5 },
                       py: 0.65,
-                      borderRadius: 9999,
+                      borderRadius: '10px',
                       bgcolor: 'background.paper',
                       border: '1px solid',
                       borderColor: 'divider',
@@ -396,7 +397,7 @@ function MainApp() {
                   color="primary"
                   onClick={() => setIsAuthModalOpen(true)}
                   size="small"
-                  sx={{ borderRadius: 9999, px: 2.5 }}
+                  sx={{ borderRadius: '10px', px: 2 }}
                 >
                   Einloggen
                 </Button>
@@ -438,7 +439,7 @@ function MainApp() {
             display: { md: 'none' },
             zIndex: 1100,
             borderRadius: 0,
-            bgcolor: (t) => t.palette.mode === 'dark' ? '#131314' : '#FFFFFF',
+            bgcolor: (t) => t.palette.mode === 'dark' ? '#1C1815' : '#FFFDF9',
           }}
           elevation={0}
         >
@@ -494,7 +495,7 @@ function MainApp() {
           },
           paper: {
             sx: {
-              borderRadius: '28px',
+              borderRadius: '22px',
               mx: 2,
               overflow: 'hidden',
               borderColor: (t) => alpha(t.palette.primary.main, 0.35),
@@ -508,7 +509,7 @@ function MainApp() {
               sx={{
                 width: 60,
                 height: 60,
-                borderRadius: '18px',
+                borderRadius: '14px',
                 bgcolor: (t) => alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.2 : 0.12),
                 border: '1px solid',
                 borderColor: (t) => alpha(t.palette.primary.main, 0.3),
@@ -523,7 +524,11 @@ function MainApp() {
               <SystemUpdateAltIcon sx={{ fontSize: 30 }} />
             </Box>
 
-            <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.25 }}>
+            <Typography
+              variant="h6"
+              fontWeight={700}
+              sx={{ fontFamily: (t) => t.typography.h3.fontFamily, fontSize: '1.35rem', lineHeight: 1.25 }}
+            >
               Neues APK-Update verfügbar
             </Typography>
 
@@ -535,7 +540,7 @@ function MainApp() {
                 mt: 1.25,
                 px: 1.5,
                 py: 0.45,
-                borderRadius: 9999,
+                borderRadius: '10px',
                 bgcolor: 'background.surfaceVariant',
                 color: 'text.primary',
                 fontSize: '0.8rem',
@@ -558,7 +563,7 @@ function MainApp() {
                 fullWidth
                 startIcon={<DownloadIcon />}
                 onClick={() => openExternalUrl(apkUpdateInfo.updateUrl)}
-                sx={{ borderRadius: 9999, py: 1.25, fontWeight: 700 }}
+                sx={{ borderRadius: '10px', py: 1.25, fontWeight: 700 }}
               >
                 Update im Browser laden
               </Button>
@@ -570,7 +575,7 @@ function MainApp() {
                   dismissedApkSessionRef.current = apkUpdateInfo.versionKey;
                   setApkUpdateInfo(null);
                 }}
-                sx={{ borderRadius: 9999, color: 'text.secondary', py: 0.75 }}
+                sx={{ borderRadius: '10px', color: 'text.secondary', py: 0.75 }}
               >
                 Später erinnern
               </Button>
@@ -584,7 +589,7 @@ function MainApp() {
               sx={{
                 width: 60,
                 height: 60,
-                borderRadius: '18px',
+                borderRadius: '14px',
                 bgcolor: (t) => alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.2 : 0.12),
                 border: '1px solid',
                 borderColor: (t) => alpha(t.palette.primary.main, 0.3),
@@ -599,7 +604,11 @@ function MainApp() {
               <SystemUpdateAltIcon sx={{ fontSize: 30 }} />
             </Box>
 
-            <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.25 }}>
+            <Typography
+              variant="h6"
+              fontWeight={700}
+              sx={{ fontFamily: (t) => t.typography.h3.fontFamily, fontSize: '1.35rem', lineHeight: 1.25 }}
+            >
               Neues App-Update bereit
             </Typography>
 
@@ -611,7 +620,7 @@ function MainApp() {
                 mt: 1.25,
                 px: 1.5,
                 py: 0.45,
-                borderRadius: 9999,
+                borderRadius: '10px',
                 bgcolor: 'background.surfaceVariant',
                 color: 'text.primary',
                 fontSize: '0.8rem',
@@ -635,7 +644,7 @@ function MainApp() {
                 disabled={otaApplying}
                 startIcon={otaApplying ? <CircularProgress size={18} color="inherit" /> : <RefreshIcon />}
                 onClick={handleApplyOtaUpdate}
-                sx={{ borderRadius: 9999, py: 1.25, fontWeight: 700 }}
+                sx={{ borderRadius: '10px', py: 1.25, fontWeight: 700 }}
               >
                 {otaApplying ? 'Wird geladen...' : 'Jetzt neu laden'}
               </Button>
@@ -645,7 +654,7 @@ function MainApp() {
                 fullWidth
                 disabled={otaApplying}
                 onClick={() => setOtaUpdateInfo(null)}
-                sx={{ borderRadius: 9999, color: 'text.secondary', py: 0.75 }}
+                sx={{ borderRadius: '10px', color: 'text.secondary', py: 0.75 }}
               >
                 Später erinnern
               </Button>
@@ -666,11 +675,11 @@ function MainApp() {
                 <Button
                   size="small"
                   sx={{
-                    color: '#A8C7FA',
+                    color: 'primary.main',
                     fontWeight: 700,
                     px: 1.5,
-                    borderRadius: 9999,
-                    '&:hover': { bgcolor: 'rgba(168, 199, 250, 0.14)' },
+                    borderRadius: '10px',
+                    '&:hover': { bgcolor: (t) => alpha(t.palette.primary.main, 0.14) },
                   }}
                   onClick={() => {
                     snackbarInfo.onUndo();
@@ -693,7 +702,7 @@ function ThemeWrapper() {
   const muiTheme = React.useMemo(() => createAppTheme(theme, accentColor), [theme, accentColor]);
 
   useEffect(() => {
-    const bgColor = theme === 'dark' ? '#131314' : '#F0F4F9';
+    const bgColor = theme === 'dark' ? '#171412' : '#FAF6F0';
     document.documentElement.style.backgroundColor = bgColor;
     document.body.style.backgroundColor = bgColor;
     let meta = document.querySelector('meta[name="theme-color"]');

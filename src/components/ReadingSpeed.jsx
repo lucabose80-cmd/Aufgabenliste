@@ -514,15 +514,15 @@ const ReadingSpeed = () => {
         </Box>
       )}
 
-      {/* Google One Segmented Pill Sub-Navigation */}
+      {/* Editorial Paper Segmented Sub-Navigation */}
       <Box
         sx={{
           display: 'grid',
           gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-          gap: 0.75,
-          p: 0.65,
+          gap: 0.6,
+          p: 0.6,
           bgcolor: 'background.paper',
-          borderRadius: '20px',
+          borderRadius: '14px',
           border: '1px solid',
           borderColor: 'divider',
         }}
@@ -541,20 +541,22 @@ const ReadingSpeed = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: { xs: 0.35, sm: 0.85 },
-                py: { xs: 1, sm: 1.1 },
+                py: { xs: 0.95, sm: 1.05 },
                 px: 1,
-                borderRadius: '14px',
+                borderRadius: '10px',
                 cursor: 'pointer',
                 userSelect: 'none',
+                border: '1px solid',
+                borderColor: isActive ? alpha(theme.palette.primary.main, 0.3) : 'transparent',
                 bgcolor: isActive
-                  ? alpha(theme.palette.primary.main, isDark ? 0.2 : 0.12)
+                  ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1)
                   : 'transparent',
                 color: isActive ? 'primary.main' : 'text.secondary',
-                transition: 'background-color 0.2s ease, color 0.2s ease',
+                transition: 'background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease',
                 '&:hover': {
                   bgcolor: isActive
-                    ? alpha(theme.palette.primary.main, isDark ? 0.24 : 0.16)
-                    : (isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)'),
+                    ? alpha(theme.palette.primary.main, isDark ? 0.2 : 0.14)
+                    : (isDark ? 'rgba(244, 234, 221, 0.04)' : 'rgba(42, 33, 26, 0.03)'),
                   color: isActive ? 'primary.main' : 'text.primary',
                 },
               }}
@@ -577,20 +579,26 @@ const ReadingSpeed = () => {
 
       {activeTab === 0 ? (
         <>
-          {/* Focused Timer Hero Card */}
-          <Card sx={{ p: { xs: 2.5, sm: 4 }, borderRadius: '24px' }}>
+          {/* Open Editorial Journal Timer Section */}
+          <Box
+            sx={{
+              pb: 3,
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+            }}
+          >
             <Box
               sx={{
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                py: { xs: 2, sm: 2.5 },
+                py: { xs: 1.5, sm: 2.25 },
               }}
             >
-              {/* Book Selector Pill + Live Progress */}
+              {/* Book Selector + Live Progress Strip */}
               {books.length > 0 && (
-                <Box sx={{ width: '100%', maxWidth: 360, mb: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.25 }}>
+                <Box sx={{ width: '100%', maxWidth: 400, mb: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.25 }}>
                   <Select
                     value={selectedTimerKey}
                     onChange={(e) => handleBookSelect(e.target.value)}
@@ -599,8 +607,10 @@ const ReadingSpeed = () => {
                     disabled={timerRunning}
                     fullWidth
                     sx={{
-                      bgcolor: 'background.surfaceVariant',
-                      borderRadius: 9999,
+                      bgcolor: 'background.paper',
+                      borderRadius: '10px',
+                      border: '1px solid',
+                      borderColor: 'divider',
                       px: 0.75,
                       fontWeight: 500,
                       '& .MuiOutlinedInput-notchedOutline': { border: 'none' },
@@ -619,26 +629,36 @@ const ReadingSpeed = () => {
                       sx={{
                         width: '100%',
                         p: 1.5,
-                        borderRadius: '18px',
-                        bgcolor: 'background.surfaceVariant',
+                        borderRadius: '14px',
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 1.75,
+                        gap: 1.6,
                       }}
                     >
                       <BookCover
                         coverUrl={getBookCoverForLanguage(selectedBook, effectiveSelectedLang)}
                         title={selectedBook.name}
-                        width={52}
-                        height={76}
-                        borderRadius="10px"
+                        width={48}
+                        height={70}
+                        borderRadius="7px"
                       />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                           <Typography
                             variant="subtitle2"
-                            fontWeight={700}
-                            sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}
+                            fontWeight={600}
+                            sx={{
+                              fontFamily: (t) => t.typography.h5.fontFamily,
+                              fontSize: '0.96rem',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              flex: 1,
+                              minWidth: 0,
+                            }}
                           >
                             {selectedBook.name}
                           </Typography>
@@ -648,7 +668,7 @@ const ReadingSpeed = () => {
                           <Typography
                             variant="caption"
                             color="text.secondary"
-                            sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', mb: 0.75 }}
+                            sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', mb: 0.65 }}
                           >
                             {selectedBook.author}
                           </Typography>
@@ -678,23 +698,17 @@ const ReadingSpeed = () => {
                 </Box>
               )}
 
-              {/* Timer Status Pill */}
-              {(timerRunning || timerSeconds > 0) && (
-                <Box
-                  sx={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 0.75,
-                    px: 1.5,
-                    py: 0.35,
-                    mb: 1,
-                    borderRadius: 9999,
-                    bgcolor: timerRunning
-                      ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12)
-                      : alpha(theme.palette.warning.main, isDark ? 0.18 : 0.12),
-                    color: timerRunning ? 'primary.main' : 'warning.main',
-                  }}
-                >
+              {/* Editorial Timer Kicker */}
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 0.75,
+                  mb: 0.75,
+                  color: timerRunning ? 'primary.main' : timerSeconds > 0 ? 'warning.main' : 'text.secondary',
+                }}
+              >
+                {(timerRunning || timerSeconds > 0) && (
                   <Box
                     sx={{
                       width: 7,
@@ -703,32 +717,40 @@ const ReadingSpeed = () => {
                       bgcolor: 'currentColor',
                     }}
                   />
-                  <Typography variant="caption" fontWeight={700} sx={{ letterSpacing: '0.02em' }}>
-                    {timerRunning ? 'Lese-Session läuft' : 'Pausiert'}
-                  </Typography>
-                </Box>
-              )}
+                )}
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.1em',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {timerRunning ? 'Lesezeit läuft' : timerSeconds > 0 ? 'Pausiert' : 'Lesejournal · Timer'}
+                </Typography>
+              </Box>
 
-              {/* Big Tabular Timer Display */}
+              {/* Big Editorial Serif Timer Display */}
               <Typography
                 variant="h2"
                 sx={{
-                  fontFamily: '"Plus Jakarta Sans", monospace',
-                  fontWeight: 700,
+                  fontFamily: (t) => t.typography.h2.fontFamily,
+                  fontWeight: 600,
                   fontVariantNumeric: 'tabular-nums',
-                  letterSpacing: '-0.03em',
+                  letterSpacing: '-0.02em',
                   fontSize: { xs: '3.75rem', sm: '4.5rem' },
-                  lineHeight: 1.1,
+                  lineHeight: 1.05,
                   color: timerRunning ? 'primary.main' : 'text.primary',
                   transition: 'color 0.25s ease',
-                  my: 1,
+                  my: 0.75,
                 }}
               >
                 {formatTime(timerSeconds)}
               </Typography>
 
               {/* Controls */}
-              <Box sx={{ mt: 3.5, display: 'flex', gap: 1.5, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Box sx={{ mt: 3, display: 'flex', gap: 1.25, flexWrap: 'wrap', justifyContent: 'center' }}>
                 {timerRunning ? (
                   <>
                     <Button
@@ -737,7 +759,7 @@ const ReadingSpeed = () => {
                       onClick={handlePauseTimer}
                       startIcon={<PauseIcon />}
                       size="large"
-                      sx={{ borderRadius: 9999, px: 3.5, py: 1.25 }}
+                      sx={{ borderRadius: '10px', px: 3, py: 1.15 }}
                     >
                       Pausieren
                     </Button>
@@ -747,7 +769,7 @@ const ReadingSpeed = () => {
                       onClick={handleStopTimer}
                       startIcon={<StopIcon />}
                       size="large"
-                      sx={{ borderRadius: 9999, px: 3.5, py: 1.25 }}
+                      sx={{ borderRadius: '10px', px: 3, py: 1.15 }}
                     >
                       Beenden & Speichern
                     </Button>
@@ -760,7 +782,7 @@ const ReadingSpeed = () => {
                       onClick={handleStartTimer}
                       startIcon={<PlayArrowIcon />}
                       size="large"
-                      sx={{ borderRadius: 9999, px: 4.5, py: 1.25 }}
+                      sx={{ borderRadius: '10px', px: 3.75, py: 1.15 }}
                     >
                       {timerSeconds === 0 ? 'Session starten' : 'Fortsetzen'}
                     </Button>
@@ -771,7 +793,7 @@ const ReadingSpeed = () => {
                         onClick={handleStopTimer}
                         startIcon={<StopIcon />}
                         size="large"
-                        sx={{ borderRadius: 9999, px: 3.5, py: 1.25 }}
+                        sx={{ borderRadius: '10px', px: 3, py: 1.15 }}
                       >
                         Beenden & Speichern
                       </Button>
@@ -786,8 +808,8 @@ const ReadingSpeed = () => {
                   startIcon={<AddIcon fontSize="small" />}
                   onClick={handleOpenManualEntry}
                   sx={{
-                    mt: 2.5,
-                    borderRadius: 9999,
+                    mt: 2.25,
+                    borderRadius: '10px',
                     color: 'text.secondary',
                     px: 2,
                     '&:hover': { color: 'text.primary' },
@@ -798,7 +820,7 @@ const ReadingSpeed = () => {
               )}
 
               {readingGoalMinutesPerDay > 0 && (
-                <Box sx={{ width: '100%', maxWidth: 320, mt: 2.5, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+                <Box sx={{ width: '100%', maxWidth: 340, mt: 2.75, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.6 }}>
                     <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ fontSize: '0.72rem' }}>
                       Tagesziel
@@ -825,22 +847,34 @@ const ReadingSpeed = () => {
                 </Box>
               )}
             </Box>
-          </Card>
+          </Box>
 
           {/* Recent Reading Sessions */}
           {recentSessions.length > 0 && (
-            <Card sx={{ p: { xs: 2.25, sm: 3 }, borderRadius: '24px' }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1.5 }}>
-                <Typography variant="h6" fontWeight={700} sx={{ fontSize: '1.05rem' }}>
+            <Card sx={{ p: 0, borderRadius: '16px', overflow: 'hidden' }}>
+              <Box
+                sx={{
+                  px: { xs: 2, sm: 2.5 },
+                  py: { xs: 1.75, sm: 2 },
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 1.5,
+                }}
+              >
+                <Typography variant="h5" sx={{ fontSize: '1.15rem', fontWeight: 600 }}>
                   Letzte Lese-Einträge
                 </Typography>
                 <Box
                   sx={{
                     display: 'inline-flex',
-                    p: 0.4,
-                    borderRadius: 9999,
+                    p: 0.35,
+                    borderRadius: '10px',
                     bgcolor: 'background.surfaceVariant',
-                    gap: 0.4,
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    gap: 0.35,
                   }}
                 >
                   {[
@@ -853,15 +887,15 @@ const ReadingSpeed = () => {
                         key={opt.value}
                         onClick={() => setSessionFilter(opt.value)}
                         sx={{
-                          px: 1.5,
-                          py: 0.45,
-                          borderRadius: 9999,
+                          px: 1.35,
+                          py: 0.4,
+                          borderRadius: '8px',
                           cursor: 'pointer',
-                          fontSize: '0.76rem',
+                          fontSize: '0.74rem',
                           fontWeight: active ? 600 : 500,
                           bgcolor: active ? 'background.paper' : 'transparent',
                           color: active ? 'text.primary' : 'text.secondary',
-                          boxShadow: active ? (isDark ? '0 1px 4px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.08)') : 'none',
+                          boxShadow: active ? (isDark ? '0 1px 4px rgba(0,0,0,0.4)' : '0 1px 3px rgba(42,33,26,0.08)') : 'none',
                           transition: 'all 0.15s ease',
                         }}
                       >
@@ -872,7 +906,7 @@ const ReadingSpeed = () => {
                 </Box>
               </Box>
 
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column' }}>
                 {recentSessions.map(session => {
                   const book = session.bookId ? books.find(b => b.id === session.bookId) : null;
                   const speed = session.timeSpent > 0 && session.amount > 0
@@ -887,10 +921,14 @@ const ReadingSpeed = () => {
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 1.5,
-                        p: { xs: 1.5, sm: 2 },
-                        borderRadius: '18px',
-                        bgcolor: 'background.surfaceVariant',
-                        transition: 'background-color 0.2s ease',
+                        px: { xs: 2, sm: 2.5 },
+                        py: 1.6,
+                        borderTop: '1px solid',
+                        borderColor: 'divider',
+                        transition: 'background-color 0.15s ease',
+                        '&:hover': {
+                          bgcolor: alpha(theme.palette.primary.main, isDark ? 0.04 : 0.025),
+                        },
                       }}
                     >
                       <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -907,10 +945,10 @@ const ReadingSpeed = () => {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 0.35,
-                                px: 0.9,
+                                px: 0.85,
                                 py: 0.15,
-                                borderRadius: 9999,
-                                bgcolor: alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12),
+                                borderRadius: '8px',
+                                bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
                                 color: 'primary.main',
                                 fontSize: '0.7rem',
                                 fontWeight: 600,
@@ -923,17 +961,17 @@ const ReadingSpeed = () => {
                           )}
                         </Box>
 
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, mt: 0.75 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, mt: 0.7 }}>
                           {book && (
                             <Box
                               sx={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 0.4,
-                                px: 1,
+                                px: 0.9,
                                 py: 0.2,
-                                borderRadius: 9999,
-                                bgcolor: 'background.paper',
+                                borderRadius: '8px',
+                                bgcolor: 'background.surfaceVariant',
                                 border: '1px solid',
                                 borderColor: 'divider',
                                 color: 'text.primary',

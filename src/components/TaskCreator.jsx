@@ -771,7 +771,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                   variant="outlined"
                   size="large"
                   onClick={handleCancelEdit}
-                  sx={{ borderRadius: 9999, px: 3 }}
+                  sx={{ borderRadius: '10px', px: 3 }}
                   fullWidth
                 >
                   Abbrechen
@@ -782,7 +782,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                 variant="contained"
                 size="large"
                 startIcon={editingTaskId ? <SaveIcon /> : <AddIcon />}
-                sx={{ borderRadius: 9999, py: 1.25 }}
+                sx={{ borderRadius: '10px', py: 1.25 }}
                 fullWidth
               >
                 {editingTaskId ? 'Aktualisieren' : 'Aufgabe erstellen'}
@@ -793,8 +793,8 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
       </Card>
 
       {!isOverlay && (
-        <Card sx={{ p: { xs: 2.25, sm: 3.5 }, borderRadius: '24px' }}>
-          <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 700 }}>
+        <Card sx={{ p: { xs: 2.25, sm: 3.5 }, borderRadius: '18px' }}>
+          <Typography variant="h5" sx={{ mb: 2.5, fontWeight: 600 }}>
             Alle Aufgaben verwalten
           </Typography>
           {tasks.length === 0 ? (

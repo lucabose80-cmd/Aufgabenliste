@@ -197,7 +197,7 @@ const BookCompletionModalBody = ({
               Deine Bewertung{langMeta ? ` (${langMeta.flag} ${langMeta.short})` : ''} (1–10)
             </Typography>
             {rating && (
-              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, color: isDark ? '#FDD663' : '#C25E00', fontSize: '0.76rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.76rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                 <StarIcon sx={{ fontSize: 13 }} />
                 {rating}/10
               </Box>
@@ -224,7 +224,7 @@ const BookCompletionModalBody = ({
                     bgcolor: filled
                       ? alpha(theme.palette.warning.main, isDark ? 0.28 : 0.2)
                       : 'background.surfaceVariant',
-                    color: filled ? (isDark ? '#FDD663' : '#B45309') : 'text.secondary',
+                    color: filled ? (isDark ? '#E2B164' : '#B57B20') : 'text.secondary',
                     border: '1px solid',
                     borderColor: active ? 'warning.main' : 'transparent',
                     transition: 'all 0.12s ease',

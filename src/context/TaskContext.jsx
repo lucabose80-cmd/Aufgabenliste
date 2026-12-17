@@ -91,6 +91,9 @@ const writeSavedTimerState = (running, baseSeconds, startedAtEpochMs) => {
   }
 };
 
+const EDITORIAL_DEFAULT_ACCENT = '#C4633B';
+const LEGACY_DEFAULT_ACCENTS = new Set(['#6366f1', '#1a73e8', '#8ab4f8']);
+
 export const TaskProvider = ({ children }) => {
   const { user } = useAuth();
   
@@ -116,7 +119,7 @@ export const TaskProvider = ({ children }) => {
   
   // Settings
   const [theme, setTheme] = useState('dark');
-  const [accentColor, setAccentColor] = useState('#6366f1');
+  const [accentColor, setAccentColor] = useState(EDITORIAL_DEFAULT_ACCENT);
   const [shoppingListId, setShoppingListId] = useState(null);
   const [pinnedNavItems, setPinnedNavItems] = useState(['home', 'reading-speed', 'shopping']);
   const [dashboardOrder, setDashboardOrder] = useState(['tracker', 'highlights', 'chart', 'quickStats']);
@@ -228,9 +231,9 @@ export const TaskProvider = ({ children }) => {
 
       const savedCategories = localStorage.getItem('categories');
       const loadedCategories = savedCategories ? JSON.parse(savedCategories) : [
-        { id: '1', name: 'Allgemein', color: '#6366f1' },
-        { id: '2', name: 'Gesundheit', color: '#10b981' },
-        { id: '3', name: 'Lernen', color: '#ec4899' },
+        { id: '1', name: 'Allgemein', color: '#C4633B' },
+        { id: '2', name: 'Gesundheit', color: '#3E6E4F' },
+        { id: '3', name: 'Lernen', color: '#B57B20' },
       ];
       setCategories(loadedCategories);
 
@@ -250,7 +253,16 @@ export const TaskProvider = ({ children }) => {
       if (savedTheme) setTheme(savedTheme);
 
       const savedColor = localStorage.getItem('accentColor');
-      if (savedColor) setAccentColor(savedColor);
+      const editorialMigrated = localStorage.getItem('editorial_accent_migrated_v1') === '1';
+      if (savedColor) {
+        if (!editorialMigrated && LEGACY_DEFAULT_ACCENTS.has(savedColor.toLowerCase())) {
+          setAccentColor(EDITORIAL_DEFAULT_ACCENT);
+          localStorage.setItem('accentColor', EDITORIAL_DEFAULT_ACCENT);
+          localStorage.setItem('editorial_accent_migrated_v1', '1');
+        } else {
+          setAccentColor(savedColor);
+        }
+      }
 
       const savedList = localStorage.getItem('shoppingListId');
       if (savedList) setShoppingListId(savedList);
@@ -383,7 +395,17 @@ export const TaskProvider = ({ children }) => {
         const data = docSnap.data();
         if (data.calorieGoal !== undefined) setCalorieGoal(data.calorieGoal);
         if (data.theme) setTheme(data.theme);
-        if (data.accentColor) setAccentColor(data.accentColor);
+        if (data.accentColor) {
+          const editorialMigrated = localStorage.getItem('editorial_accent_migrated_v1') === '1';
+          if (!editorialMigrated && LEGACY_DEFAULT_ACCENTS.has(String(data.accentColor).toLowerCase())) {
+            setAccentColor(EDITORIAL_DEFAULT_ACCENT);
+            localStorage.setItem('accentColor', EDITORIAL_DEFAULT_ACCENT);
+            localStorage.setItem('editorial_accent_migrated_v1', '1');
+            setDoc(settingsRef, { accentColor: EDITORIAL_DEFAULT_ACCENT }, { merge: true }).catch(() => {});
+          } else {
+            setAccentColor(data.accentColor);
+          }
+        }
         if (data.shoppingListId !== undefined) setShoppingListId(data.shoppingListId);
         if (data.pinnedNavItems) setPinnedNavItems(data.pinnedNavItems);
         if (data.dashboardOrder) setDashboardOrder(data.dashboardOrder);
@@ -1607,7 +1629,10 @@ export const TaskProvider = ({ children }) => {
 
   const saveSettings = async (newTheme, newAccentColor, newShoppingListId, newPinned, newDashboardOrder, newPastReviewOrder, newResetHour, newEnableReadingFeature) => {
     if (newTheme) setTheme(newTheme);
-    if (newAccentColor) setAccentColor(newAccentColor);
+    if (newAccentColor) {
+      setAccentColor(newAccentColor);
+      localStorage.setItem('editorial_accent_migrated_v1', '1');
+    }
     if (newShoppingListId !== undefined) setShoppingListId(newShoppingListId);
     if (newPinned) setPinnedNavItems(newPinned);
     if (newDashboardOrder) setDashboardOrder(newDashboardOrder);
@@ -1732,7 +1757,7 @@ export const TaskProvider = ({ children }) => {
         return {
           id: t.id,
           title: t.dueTime ? `${t.dueTime} · ${t.title}` : t.title,
-          categoryColor: cat?.color || '#A8C7FA',
+          categoryColor: cat?.color || '#D9825B',
         };
       });
     syncNativeTasks(openTodayTasks);

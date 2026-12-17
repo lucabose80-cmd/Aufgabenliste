@@ -141,7 +141,7 @@ const EditionCoverPickerBody = ({
             variant="contained"
             disabled={!query.trim() || loading || !isOnline}
             startIcon={loading ? <CircularProgress size={14} color="inherit" /> : <ImageSearchIcon fontSize="small" />}
-            sx={{ borderRadius: 9999, px: 2.25, flexShrink: 0 }}
+            sx={{ borderRadius: '10px', px: 2.25, flexShrink: 0 }}
           >
             Suchen
           </Button>
@@ -260,7 +260,7 @@ const EditionCoverPickerBody = ({
       </DialogContent>
 
       <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2.5, flexWrap: 'wrap', gap: 1 }}>
-        <Button onClick={onClose} sx={{ borderRadius: 9999 }}>
+        <Button onClick={onClose} sx={{ borderRadius: '10px' }}>
           Abbrechen
         </Button>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -268,7 +268,7 @@ const EditionCoverPickerBody = ({
             <Button
               variant="outlined"
               onClick={() => onConfirm(null)}
-              sx={{ borderRadius: 9999, px: 2 }}
+              sx={{ borderRadius: '10px', px: 2 }}
             >
               Ohne Cover (Offline)
             </Button>
@@ -277,7 +277,7 @@ const EditionCoverPickerBody = ({
             variant="contained"
             disabled={!effectiveUrl}
             onClick={() => onConfirm(effectiveUrl)}
-            sx={{ borderRadius: 9999, px: 2.5 }}
+            sx={{ borderRadius: '10px', px: 2.5 }}
           >
             {isNewEdition ? `${langMeta.flag} ${langMeta.label} hinzufügen` : 'Cover übernehmen'}
           </Button>

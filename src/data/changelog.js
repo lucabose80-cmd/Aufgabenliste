@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.7.5';
+export const APP_VERSION = '2.8.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.8.0',
+    date: '17.12.2026',
+    title: 'Neues Design: Editorial Paper',
+    highlights: [
+      'Warme Editorial-Paper-Farbwelt mit Espresso-Dark-Mode (#171412), Elfenbein-Light-Mode (#FAF6F0) sowie abgestimmten Terrakotta- und Salbeigrün-Akzenten.',
+      'Aufgaben-Ansicht mit offener „Heute im Blick“-Übersicht, Newsreader-Serifen-Überschriften, Wochen-Rhythmus-Kacheln und flacher Hairline-Checkliste.',
+      'Neues Lesejournal mit „Gerade am Lesen“-Spotlight-Karte, kompaktem 2-Spalten-Bücherregal, offenem Timer und sauber getrennten Lese-Einträgen.',
+    ],
+  },
   {
     version: '2.7.5',
     date: '16.12.2026',

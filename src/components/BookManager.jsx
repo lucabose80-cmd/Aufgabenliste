@@ -199,6 +199,31 @@ const BookManager = ({ onStartReading }) => {
   const completedEntries = useMemo(() => trackingEntries.filter(e => e.completed), [trackingEntries]);
   const booksWithoutCover = useMemo(() => books.filter(b => !b.coverUrl), [books]);
 
+  const { spotlightEntry, shelfActiveEntries } = useMemo(() => {
+    if (activeEntries.length === 0) {
+      return { spotlightEntry: null, shelfActiveEntries: [] };
+    }
+    let chosen = activeEntries[0];
+    if (sortBy === 'default' && !searchQuery.trim() && activeEntries.length > 1) {
+      let bestTs = -1;
+      activeEntries.forEach((entry) => {
+        const sessions = getSessionsForBookEdition(entry.book, readingSessions, entry.langCode);
+        const latestTs = sessions.reduce((maxTs, s) => {
+          const ts = new Date(s.createdAt || s.date || 0).getTime() || 0;
+          return ts > maxTs ? ts : maxTs;
+        }, 0);
+        if (latestTs > bestTs) {
+          bestTs = latestTs;
+          chosen = entry;
+        }
+      });
+    }
+    return {
+      spotlightEntry: chosen,
+      shelfActiveEntries: activeEntries.filter((e) => e.key !== chosen.key),
+    };
+  }, [activeEntries, readingSessions, sortBy, searchQuery]);
+
   const unassignedSessionsCount = useMemo(
     () => readingSessions.filter(s => !s.bookId || !books.some(b => b.id === s.bookId)).length,
     [readingSessions, books]
@@ -381,16 +406,30 @@ const BookManager = ({ onStartReading }) => {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-      {/* Header Card */}
-      <Card sx={{ p: { xs: 2.25, sm: 3 }, borderRadius: '24px' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: 2.5 }}>
+      {/* Open Editorial Header & Active Books Library */}
+      <Box>
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 1.5,
+            pb: 2,
+            mb: 2,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
             <Box
               sx={{
                 width: 38,
                 height: 38,
-                borderRadius: '12px',
-                bgcolor: alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12),
+                borderRadius: '10px',
+                bgcolor: alpha(theme.palette.primary.main, isDark ? 0.14 : 0.08),
+                border: '1px solid',
+                borderColor: alpha(theme.palette.primary.main, 0.24),
                 color: 'primary.main',
                 display: 'flex',
                 alignItems: 'center',
@@ -400,8 +439,8 @@ const BookManager = ({ onStartReading }) => {
               <MenuBookIcon fontSize="small" />
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={700} sx={{ fontSize: '1.08rem', lineHeight: 1.2 }}>
-                Meine Bücher
+              <Typography variant="h4" sx={{ fontSize: { xs: '1.35rem', sm: '1.5rem' }, fontWeight: 600, lineHeight: 1.15 }}>
+                Lesejournal
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 {activeEntries.length} aktiv{plannedEntries.length > 0 ? ` · ${plannedEntries.length} geplant` : ''} · {completedEntries.length} abgeschlossen
@@ -418,7 +457,7 @@ const BookManager = ({ onStartReading }) => {
                   onClick={handleFetchMissingCovers}
                   disabled={isFetchingAllCovers}
                   size="small"
-                  sx={{ borderRadius: 9999, borderColor: 'divider', color: 'primary.main', px: 1.75 }}
+                  sx={{ borderRadius: '10px', borderColor: 'divider', color: 'primary.main', px: 1.5 }}
                 >
                   {isFetchingAllCovers ? 'Lade Cover...' : `Cover laden (${booksWithoutCover.length})`}
                 </Button>
@@ -436,10 +475,11 @@ const BookManager = ({ onStartReading }) => {
                   }
                 }}
                 sx={{
+                  borderRadius: '10px',
                   border: '1px solid',
                   borderColor: (searchOpen || searchQuery.trim()) ? 'primary.main' : 'divider',
                   bgcolor: (searchOpen || searchQuery.trim())
-                    ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.1)
+                    ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1)
                     : 'transparent',
                   color: (searchOpen || searchQuery.trim()) ? 'primary.main' : 'text.secondary',
                 }}
@@ -452,10 +492,11 @@ const BookManager = ({ onStartReading }) => {
                 size="small"
                 onClick={(e) => setSortMenuAnchor(e.currentTarget)}
                 sx={{
+                  borderRadius: '10px',
                   border: '1px solid',
                   borderColor: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'divider',
                   bgcolor: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all')
-                    ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.1)
+                    ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1)
                     : 'transparent',
                   color: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'text.secondary',
                 }}
@@ -568,7 +609,7 @@ const BookManager = ({ onStartReading }) => {
               variant="outlined"
               onClick={() => setIsManageModalOpen(true)}
               size="small"
-              sx={{ borderRadius: 9999, borderColor: 'divider', color: 'text.secondary', px: 1.75 }}
+              sx={{ borderRadius: '10px', borderColor: 'divider', color: 'text.secondary', px: 1.5 }}
             >
               Autoren/Reihen
             </Button>
@@ -577,7 +618,7 @@ const BookManager = ({ onStartReading }) => {
               variant="contained"
               onClick={openAddModal}
               size="small"
-              sx={{ borderRadius: 9999, px: 2 }}
+              sx={{ borderRadius: '10px', px: 1.75 }}
             >
               Buch hinzufügen
             </Button>
@@ -606,14 +647,25 @@ const BookManager = ({ onStartReading }) => {
                     </IconButton>
                   </InputAdornment>
                 ) : null,
-                sx: { borderRadius: '14px', bgcolor: 'background.surfaceVariant' },
+                sx: { borderRadius: '12px', bgcolor: 'background.paper' },
               }}
             />
           </Box>
         </Collapse>
 
         {(availableLanguages.length > 0 || categoryFilter !== 'all' || tagFilter !== 'all' || sortBy !== 'default') && (
-          <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', mb: 2, pb: 0.25, alignItems: 'center' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              gap: 0.75,
+              overflowX: 'auto',
+              mb: 2,
+              pb: 0.25,
+              alignItems: 'center',
+              scrollbarWidth: 'none',
+              '&::-webkit-scrollbar': { display: 'none' },
+            }}
+          >
             {availableLanguages.length > 0 && [
               { id: 'all', label: 'Alle Sprachen' },
               ...availableLanguages.map((code) => {
@@ -630,17 +682,17 @@ const BookManager = ({ onStartReading }) => {
                   sx={{
                     px: 1.35,
                     py: 0.45,
-                    borderRadius: 9999,
+                    borderRadius: '10px',
                     cursor: 'pointer',
                     userSelect: 'none',
                     flexShrink: 0,
                     fontSize: '0.74rem',
                     fontWeight: active ? 700 : 500,
                     bgcolor: active
-                      ? alpha(theme.palette.primary.main, isDark ? 0.2 : 0.12)
-                      : 'background.surfaceVariant',
+                      ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1)
+                      : 'background.paper',
                     border: '1px solid',
-                    borderColor: active ? 'primary.main' : 'transparent',
+                    borderColor: active ? 'primary.main' : 'divider',
                     color: active ? 'primary.main' : 'text.secondary',
                     transition: 'all 0.15s ease',
                   }}
@@ -658,7 +710,7 @@ const BookManager = ({ onStartReading }) => {
                   gap: 0.4,
                   px: 1.2,
                   py: 0.45,
-                  borderRadius: 9999,
+                  borderRadius: '10px',
                   cursor: 'pointer',
                   userSelect: 'none',
                   flexShrink: 0,
@@ -683,7 +735,7 @@ const BookManager = ({ onStartReading }) => {
                   gap: 0.4,
                   px: 1.2,
                   py: 0.45,
-                  borderRadius: 9999,
+                  borderRadius: '10px',
                   cursor: 'pointer',
                   userSelect: 'none',
                   flexShrink: 0,
@@ -708,13 +760,13 @@ const BookManager = ({ onStartReading }) => {
                   gap: 0.4,
                   px: 1.15,
                   py: 0.45,
-                  borderRadius: 9999,
+                  borderRadius: '10px',
                   cursor: 'pointer',
                   userSelect: 'none',
                   flexShrink: 0,
                   fontSize: '0.72rem',
                   fontWeight: 600,
-                  bgcolor: 'background.surfaceVariant',
+                  bgcolor: 'background.paper',
                   border: '1px solid',
                   borderColor: 'divider',
                   color: 'text.secondary',
@@ -735,7 +787,7 @@ const BookManager = ({ onStartReading }) => {
               mb: 2,
               px: 2,
               py: 1.25,
-              borderRadius: '14px',
+              borderRadius: '12px',
               bgcolor: alpha(theme.palette.primary.main, isDark ? 0.14 : 0.08),
               border: '1px solid',
               borderColor: alpha(theme.palette.primary.main, 0.25),
@@ -754,14 +806,16 @@ const BookManager = ({ onStartReading }) => {
           </Box>
         )}
 
-        {/* Active Books List (differentiated per language edition) */}
+        {/* Active Books: Editorial Spotlight + 2-Column Shelf */}
         {activeEntries.length === 0 ? (
           <Box
             sx={{
               p: 4,
               textAlign: 'center',
-              borderRadius: '18px',
-              bgcolor: 'background.surfaceVariant',
+              borderRadius: '16px',
+              bgcolor: 'background.paper',
+              border: '1px solid',
+              borderColor: 'divider',
             }}
           >
             <Typography variant="body2" color="text.secondary">
@@ -771,31 +825,126 @@ const BookManager = ({ onStartReading }) => {
             </Typography>
           </Box>
         ) : (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            {activeEntries.map((entry) => {
-              const { book, langCode, langMeta, coverUrl, rating, totalPages, isMultiLang } = entry;
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.25 }}>
+            {/* Spotlight Book Card ("Gerade am Lesen") */}
+            {spotlightEntry && (() => {
+              const { book, langCode, langMeta, coverUrl, rating, totalPages, isMultiLang } = spotlightEntry;
               const info = getBookProgressInfo(book, langCode, totalPages);
               return (
-                <Box
-                  key={entry.key}
+                <Card
+                  key={spotlightEntry.key}
                   onClick={() => openInfoModal(book, langCode)}
                   sx={{
-                    p: { xs: 1.5, sm: 2 },
+                    p: { xs: 2, sm: 2.5 },
                     borderRadius: '18px',
-                    bgcolor: 'background.surfaceVariant',
-                    border: '1px solid transparent',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 1.25,
                     cursor: 'pointer',
                     transition: 'border-color 0.15s ease',
                     '&:hover': {
-                      borderColor: alpha(theme.palette.primary.main, 0.35),
+                      borderColor: alpha(theme.palette.primary.main, 0.4),
                     },
                   }}
                 >
-                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
-                    {/* Book Cover on the left (edition-specific cover & badge) */}
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 1,
+                      mb: 1.5,
+                      pb: 1.1,
+                      borderBottom: '1px solid',
+                      borderColor: 'divider',
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        letterSpacing: '0.08em',
+                        textTransform: 'uppercase',
+                        color: 'primary.main',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Gerade am Lesen
+                    </Typography>
+
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
+                      {onStartReading && (
+                        <Tooltip title="Im Timer weiterlesen">
+                          <Button
+                            size="small"
+                            variant="contained"
+                            startIcon={<PlayArrowIcon sx={{ fontSize: 15 }} />}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onStartReading(book.id, langCode);
+                            }}
+                            sx={{
+                              borderRadius: '8px',
+                              px: 1.1,
+                              py: 0.3,
+                              fontSize: '0.72rem',
+                              minWidth: 'auto',
+                              mr: 0.25,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            Weiterlesen
+                          </Button>
+                        </Tooltip>
+                      )}
+                      <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe abschließen` : 'Buch abschließen'}>
+                        <Checkbox
+                          icon={<CheckCircleOutlinedIcon sx={{ fontSize: 19, color: 'text.secondary', opacity: 0.7 }} />}
+                          checkedIcon={<CheckCircleIcon sx={{ fontSize: 19, color: 'success.main' }} />}
+                          checked={spotlightEntry.completed}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => handleToggleCompleted(spotlightEntry)}
+                          sx={{ p: 0.4 }}
+                        />
+                      </Tooltip>
+                      {unassignedSessionsCount > 0 && (
+                        <Tooltip title={`Allen ${unassignedSessionsCount} Einträgen ohne Buch dieses Buch zuweisen`}>
+                          <IconButton
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              assignBookToUnassignedSessions(book.id);
+                            }}
+                            color="success"
+                            size="small"
+                          >
+                            <LibraryAddCheckIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      <IconButton
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(book, langCode);
+                        }}
+                        size="small"
+                        sx={{ color: 'text.secondary' }}
+                      >
+                        <EditIcon fontSize="small" />
+                      </IconButton>
+                      <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe entfernen` : 'Buch löschen'}>
+                        <IconButton
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteEntry(spotlightEntry);
+                          }}
+                          size="small"
+                          sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: { xs: 1.75, sm: 2.25 } }}>
                     <Tooltip title={langMeta ? `Cover für ${langMeta.label} suchen / ändern` : 'Cover suchen / ändern'}>
                       <Box
                         onClick={(e) => {
@@ -806,17 +955,19 @@ const BookManager = ({ onStartReading }) => {
                           cursor: 'pointer',
                           flexShrink: 0,
                           position: 'relative',
-                          width: 54,
-                          height: 80,
+                          width: 68,
+                          height: 100,
+                          borderRadius: '8px',
+                          boxShadow: isDark ? '0 8px 20px rgba(0,0,0,0.4)' : '0 8px 20px rgba(42,33,26,0.16)',
                           '&:hover': { opacity: 0.9 },
                         }}
                       >
                         <BookCover
                           coverUrl={coverUrl}
                           title={book.name}
-                          width={54}
-                          height={80}
-                          borderRadius="10px"
+                          width={68}
+                          height={100}
+                          borderRadius="8px"
                         />
                         {langCode && <LanguageCoverBadge languages={[langCode]} size="sm" />}
                         {rating && (
@@ -830,9 +981,9 @@ const BookManager = ({ onStartReading }) => {
                               gap: 0.2,
                               px: 0.55,
                               py: 0.1,
-                              borderRadius: 9999,
-                              bgcolor: 'rgba(19, 19, 20, 0.86)',
-                              color: '#FDD663',
+                              borderRadius: '6px',
+                              bgcolor: 'rgba(23, 20, 18, 0.88)',
+                              color: '#E2B164',
                               fontSize: '0.6rem',
                               fontWeight: 700,
                               lineHeight: 1.25,
@@ -848,89 +999,17 @@ const BookManager = ({ onStartReading }) => {
                     </Tooltip>
 
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="subtitle1" fontWeight={700} sx={{ fontSize: '0.98rem', lineHeight: 1.3 }}>
-                            {book.name}
-                          </Typography>
-                          {(book.author || (sortBy === 'category' && entry.categories.length > 0)) && (
-                            <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.82rem', mt: 0.2 }}>
-                              {[
-                                book.author,
-                                sortBy === 'category' && entry.categories.length > 0 ? entry.categories.join(' · ') : null,
-                              ].filter(Boolean).join(' · ')}
-                            </Typography>
-                          )}
-                        </Box>
-
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
-                          {onStartReading && (
-                            <Tooltip title="Im Timer weiterlesen">
-                              <IconButton
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onStartReading(book.id, langCode);
-                                }}
-                                size="small"
-                                sx={{
-                                  color: 'primary.main',
-                                  bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
-                                  '&:hover': { bgcolor: alpha(theme.palette.primary.main, isDark ? 0.28 : 0.18) },
-                                  mr: 0.25,
-                                }}
-                              >
-                                <PlayArrowIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          )}
-                          <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe abschließen` : 'Buch abschließen'}>
-                            <Checkbox
-                              icon={<CheckCircleOutlinedIcon sx={{ fontSize: 20, color: 'text.secondary', opacity: 0.7 }} />}
-                              checkedIcon={<CheckCircleIcon sx={{ fontSize: 20, color: 'success.main' }} />}
-                              checked={entry.completed}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={() => handleToggleCompleted(entry)}
-                              sx={{ p: 0.5 }}
-                            />
-                          </Tooltip>
-                          {unassignedSessionsCount > 0 && (
-                            <Tooltip title={`Allen ${unassignedSessionsCount} Einträgen ohne Buch dieses Buch zuweisen`}>
-                              <IconButton
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  assignBookToUnassignedSessions(book.id);
-                                }}
-                                color="success"
-                                size="small"
-                              >
-                                <LibraryAddCheckIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          )}
-                          <IconButton
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditModal(book, langCode);
-                            }}
-                            size="small"
-                            sx={{ color: 'text.secondary' }}
-                          >
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                          <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe entfernen` : 'Buch löschen'}>
-                            <IconButton
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteEntry(entry);
-                              }}
-                              size="small"
-                              sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        </Box>
-                      </Box>
+                      <Typography variant="h5" sx={{ fontSize: { xs: '1.15rem', sm: '1.28rem' }, fontWeight: 600, lineHeight: 1.2 }}>
+                        {book.name}
+                      </Typography>
+                      {(book.author || (sortBy === 'category' && spotlightEntry.categories.length > 0)) && (
+                        <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.84rem', mt: 0.3 }}>
+                          {[
+                            book.author,
+                            sortBy === 'category' && spotlightEntry.categories.length > 0 ? spotlightEntry.categories.join(' · ') : null,
+                          ].filter(Boolean).join(' · ')}
+                        </Typography>
+                      )}
 
                       {/* Metadata Pills */}
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
@@ -941,11 +1020,11 @@ const BookManager = ({ onStartReading }) => {
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 0.3,
-                              px: 0.9,
+                              px: 0.85,
                               py: 0.2,
-                              borderRadius: 9999,
-                              bgcolor: alpha(theme.palette.warning.main, isDark ? 0.2 : 0.14),
-                              color: isDark ? '#FDD663' : '#C25E00',
+                              borderRadius: '8px',
+                              bgcolor: alpha(theme.palette.warning.main, isDark ? 0.18 : 0.12),
+                              color: isDark ? '#E2B164' : '#B57B20',
                               fontSize: '0.7rem',
                               fontWeight: 700,
                               fontVariantNumeric: 'tabular-nums',
@@ -958,10 +1037,10 @@ const BookManager = ({ onStartReading }) => {
                         {book.series && (
                           <Box
                             sx={{
-                              px: 1,
+                              px: 0.9,
                               py: 0.2,
-                              borderRadius: 9999,
-                              bgcolor: 'background.paper',
+                              borderRadius: '8px',
+                              bgcolor: 'background.surfaceVariant',
                               border: '1px solid',
                               borderColor: 'divider',
                               fontSize: '0.7rem',
@@ -975,9 +1054,9 @@ const BookManager = ({ onStartReading }) => {
                         {book.universe && (
                           <Box
                             sx={{
-                              px: 1,
+                              px: 0.9,
                               py: 0.2,
-                              borderRadius: 9999,
+                              borderRadius: '8px',
                               bgcolor: alpha(theme.palette.secondary.main, isDark ? 0.16 : 0.1),
                               color: 'secondary.main',
                               fontSize: '0.7rem',
@@ -993,10 +1072,10 @@ const BookManager = ({ onStartReading }) => {
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 0.4,
-                              px: 1,
+                              px: 0.9,
                               py: 0.2,
-                              borderRadius: 9999,
-                              bgcolor: alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12),
+                              borderRadius: '8px',
+                              bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
                               color: 'primary.main',
                               fontSize: '0.7rem',
                               fontWeight: 600,
@@ -1007,29 +1086,305 @@ const BookManager = ({ onStartReading }) => {
                           </Box>
                         )}
                       </Box>
+
+                      {/* Spotlight Progress Bar */}
+                      {info.total > 0 && (
+                        <Box sx={{ mt: 1.5 }}>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', fontWeight: 500 }}>
+                              {isMultiLang && langMeta ? `Fortschritt (${langMeta.short})` : 'Fortschritt'}
+                            </Typography>
+                            <Typography variant="caption" color="text.primary" sx={{ fontSize: '0.72rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                              {info.pagesRead} / {info.total} S. · {info.pct}%
+                            </Typography>
+                          </Box>
+                          <LinearProgress variant="determinate" value={info.pct} sx={{ height: 6, borderRadius: 9999 }} />
+                        </Box>
+                      )}
                     </Box>
                   </Box>
-
-                  {/* Book Progress Bar (per language edition) */}
-                  {info.total > 0 && (
-                    <Box>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', fontWeight: 500 }}>
-                          {isMultiLang && langMeta ? `Fortschritt (${langMeta.short})` : 'Fortschritt'}
-                        </Typography>
-                        <Typography variant="caption" color="text.primary" sx={{ fontSize: '0.72rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                          {info.pagesRead} / {info.total} S. · {info.pct}%
-                        </Typography>
-                      </Box>
-                      <LinearProgress variant="determinate" value={info.pct} sx={{ height: 6, borderRadius: 9999 }} />
-                    </Box>
-                  )}
-                </Box>
+                </Card>
               );
-            })}
+            })()}
+
+            {/* 2-Column Shelf Grid for other active books */}
+            {shelfActiveEntries.length > 0 && (
+              <Box>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    display: 'block',
+                    mb: 1.25,
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.09em',
+                    textTransform: 'uppercase',
+                    color: 'text.secondary',
+                  }}
+                >
+                  Im Regal · {shelfActiveEntries.length}
+                </Typography>
+
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: { xs: 1.15, sm: 1.5 },
+                  }}
+                >
+                  {shelfActiveEntries.map((entry) => {
+                    const { book, langCode, langMeta, coverUrl, rating, totalPages, isMultiLang } = entry;
+                    const info = getBookProgressInfo(book, langCode, totalPages);
+                    return (
+                      <Card
+                        key={entry.key}
+                        onClick={() => openInfoModal(book, langCode)}
+                        sx={{
+                          p: { xs: 1.25, sm: 1.75 },
+                          borderRadius: '14px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: 1.1,
+                          cursor: 'pointer',
+                          transition: 'border-color 0.15s ease',
+                          '&:hover': {
+                            borderColor: alpha(theme.palette.primary.main, 0.4),
+                          },
+                        }}
+                      >
+                        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: { xs: 1, sm: 1.4 } }}>
+                          <Tooltip title={langMeta ? `Cover für ${langMeta.label} suchen / ändern` : 'Cover suchen / ändern'}>
+                            <Box
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openCoverPicker(book, langCode);
+                              }}
+                              sx={{
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                                position: 'relative',
+                                width: 44,
+                                height: 66,
+                                '&:hover': { opacity: 0.9 },
+                              }}
+                            >
+                              <BookCover
+                                coverUrl={coverUrl}
+                                title={book.name}
+                                width={44}
+                                height={66}
+                                borderRadius="7px"
+                              />
+                              {langCode && <LanguageCoverBadge languages={[langCode]} size="sm" />}
+                              {rating && (
+                                <Box
+                                  sx={{
+                                    position: 'absolute',
+                                    bottom: 3,
+                                    right: 3,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 0.15,
+                                    px: 0.45,
+                                    py: 0.05,
+                                    borderRadius: '6px',
+                                    bgcolor: 'rgba(23, 20, 18, 0.88)',
+                                    color: '#E2B164',
+                                    fontSize: '0.56rem',
+                                    fontWeight: 700,
+                                    lineHeight: 1.25,
+                                    fontVariantNumeric: 'tabular-nums',
+                                  }}
+                                >
+                                  <StarIcon sx={{ fontSize: 8.5 }} />
+                                  {rating}
+                                </Box>
+                              )}
+                            </Box>
+                          </Tooltip>
+
+                          <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography
+                              variant="subtitle1"
+                              sx={{
+                                fontFamily: (t) => t.typography.h5.fontFamily,
+                                fontWeight: 600,
+                                fontSize: { xs: '0.88rem', sm: '0.98rem' },
+                                lineHeight: 1.22,
+                                display: '-webkit-box',
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden',
+                              }}
+                            >
+                              {book.name}
+                            </Typography>
+                            {(book.author || (sortBy === 'category' && entry.categories.length > 0)) && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                noWrap
+                                sx={{ display: 'block', fontSize: '0.72rem', mt: 0.25 }}
+                              >
+                                {[
+                                  book.author,
+                                  sortBy === 'category' && entry.categories.length > 0 ? entry.categories.join(' · ') : null,
+                                ].filter(Boolean).join(' · ')}
+                              </Typography>
+                            )}
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.6 }}>
+                              {langCode && <LanguagePill languages={[langCode]} compact />}
+                              {book.series && (
+                                <Box
+                                  sx={{
+                                    px: 0.65,
+                                    py: 0.1,
+                                    borderRadius: '6px',
+                                    bgcolor: 'background.surfaceVariant',
+                                    border: '1px solid',
+                                    borderColor: 'divider',
+                                    fontSize: '0.62rem',
+                                    fontWeight: 500,
+                                    color: 'text.secondary',
+                                    maxWidth: '100%',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {book.series}{book.seriesNumber ? ` · Bd. ${book.seriesNumber}` : ''}
+                                </Box>
+                              )}
+                            </Box>
+                          </Box>
+                        </Box>
+
+                        <Box sx={{ mt: 'auto', display: 'flex', flexDirection: 'column', gap: 1 }}>
+                          {info.total > 0 && (
+                            <Box>
+                              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.35 }}>
+                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.66rem' }}>
+                                  {info.pagesRead}/{info.total} S.
+                                </Typography>
+                                <Typography variant="caption" color="text.primary" fontWeight={700} sx={{ fontSize: '0.66rem', fontVariantNumeric: 'tabular-nums' }}>
+                                  {info.pct}%
+                                </Typography>
+                              </Box>
+                              <LinearProgress variant="determinate" value={info.pct} sx={{ height: 4, borderRadius: 9999 }} />
+                            </Box>
+                          )}
+
+                          <Box
+                            sx={{
+                              pt: 0.65,
+                              borderTop: '1px solid',
+                              borderColor: 'divider',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 0.25,
+                            }}
+                          >
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                              {onStartReading && (
+                                <Tooltip title="Im Timer weiterlesen">
+                                  <IconButton
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onStartReading(book.id, langCode);
+                                    }}
+                                    size="small"
+                                    sx={{
+                                      width: 28,
+                                      height: 28,
+                                      borderRadius: '8px',
+                                      color: 'primary.main',
+                                      bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
+                                      '&:hover': { bgcolor: alpha(theme.palette.primary.main, isDark ? 0.28 : 0.18) },
+                                    }}
+                                  >
+                                    <PlayArrowIcon sx={{ fontSize: 16 }} />
+                                  </IconButton>
+                                </Tooltip>
+                              )}
+                              {info.forecast && (
+                                <Typography
+                                  variant="caption"
+                                  color="primary.main"
+                                  noWrap
+                                  sx={{
+                                    display: { xs: 'none', sm: 'inline' },
+                                    fontSize: '0.66rem',
+                                    fontWeight: 600,
+                                    ml: 0.4,
+                                  }}
+                                >
+                                  {info.forecast}
+                                </Typography>
+                              )}
+                            </Box>
+
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0 }}>
+                              <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe abschließen` : 'Buch abschließen'}>
+                                <Checkbox
+                                  icon={<CheckCircleOutlinedIcon sx={{ fontSize: 18, color: 'text.secondary', opacity: 0.7 }} />}
+                                  checkedIcon={<CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />}
+                                  checked={entry.completed}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={() => handleToggleCompleted(entry)}
+                                  sx={{ p: 0.3 }}
+                                />
+                              </Tooltip>
+                              {unassignedSessionsCount > 0 && (
+                                <Tooltip title={`Allen ${unassignedSessionsCount} Einträgen ohne Buch dieses Buch zuweisen`}>
+                                  <IconButton
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      assignBookToUnassignedSessions(book.id);
+                                    }}
+                                    color="success"
+                                    size="small"
+                                    sx={{ p: 0.35 }}
+                                  >
+                                    <LibraryAddCheckIcon sx={{ fontSize: 16 }} />
+                                  </IconButton>
+                                </Tooltip>
+                              )}
+                              <IconButton
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditModal(book, langCode);
+                                }}
+                                size="small"
+                                sx={{ color: 'text.secondary', p: 0.35 }}
+                              >
+                                <EditIcon sx={{ fontSize: 16 }} />
+                              </IconButton>
+                              <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe entfernen` : 'Buch löschen'}>
+                                <IconButton
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteEntry(entry);
+                                  }}
+                                  size="small"
+                                  sx={{ color: 'text.secondary', p: 0.35, '&:hover': { color: 'error.main' } }}
+                                >
+                                  <DeleteIcon sx={{ fontSize: 16 }} />
+                                </IconButton>
+                              </Tooltip>
+                            </Box>
+                          </Box>
+                        </Box>
+                      </Card>
+                    );
+                  })}
+                </Box>
+              </Box>
+            )}
           </Box>
         )}
-      </Card>
+      </Box>
 
       {/* Planned / SUB (Stapel ungelesener Bücher) Section */}
       {plannedEntries.length > 0 && (
@@ -1042,16 +1397,16 @@ const BookManager = ({ onStartReading }) => {
               gap: 1,
               cursor: 'pointer',
               userSelect: 'none',
-              px: 1.75,
-              py: 0.75,
+              px: 1.5,
+              py: 0.7,
               mb: 1.5,
-              borderRadius: 9999,
+              borderRadius: '10px',
               bgcolor: 'background.paper',
               border: '1px solid',
               borderColor: 'divider',
               color: 'text.secondary',
-              transition: 'color 0.2s ease',
-              '&:hover': { color: 'text.primary' },
+              transition: 'color 0.2s ease, border-color 0.2s ease',
+              '&:hover': { color: 'text.primary', borderColor: alpha(theme.palette.primary.main, 0.35) },
             }}
           >
             <ExpandMoreIcon
@@ -1068,9 +1423,9 @@ const BookManager = ({ onStartReading }) => {
           </Box>
 
           <Collapse in={expandedPlanned || Boolean(searchQuery.trim())} timeout={220}>
-            <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '24px' }}>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-                {plannedEntries.map((entry) => {
+            <Card sx={{ p: 0, borderRadius: '16px', overflow: 'hidden' }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                {plannedEntries.map((entry, idx) => {
                   const { book, langCode, langMeta, coverUrl, isMultiLang } = entry;
                   return (
                     <Box
@@ -1080,14 +1435,13 @@ const BookManager = ({ onStartReading }) => {
                         display: 'flex',
                         alignItems: 'center',
                         gap: 1.5,
-                        p: 1.5,
-                        borderRadius: '16px',
-                        bgcolor: 'background.surfaceVariant',
-                        border: '1px solid transparent',
+                        p: { xs: 1.5, sm: 1.75 },
+                        borderBottom: idx < plannedEntries.length - 1 ? '1px solid' : 'none',
+                        borderColor: 'divider',
                         cursor: 'pointer',
-                        transition: 'border-color 0.15s ease',
+                        transition: 'background-color 0.15s ease',
                         '&:hover': {
-                          borderColor: alpha(theme.palette.primary.main, 0.35),
+                          bgcolor: alpha(theme.palette.primary.main, isDark ? 0.05 : 0.03),
                         },
                       }}
                     >
@@ -1099,13 +1453,18 @@ const BookManager = ({ onStartReading }) => {
                           }}
                           sx={{ cursor: 'pointer', flexShrink: 0, position: 'relative' }}
                         >
-                          <BookCover coverUrl={coverUrl} title={book.name} width={40} height={58} borderRadius="8px" />
+                          <BookCover coverUrl={coverUrl} title={book.name} width={40} height={58} borderRadius="7px" />
                           {langCode && <LanguageCoverBadge languages={[langCode]} size="sm" />}
                         </Box>
                       </Tooltip>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                          <Typography variant="body2" fontWeight={600} color="text.primary">
+                          <Typography
+                            variant="body2"
+                            fontWeight={600}
+                            color="text.primary"
+                            sx={{ fontFamily: (t) => t.typography.h5.fontFamily, fontSize: '0.95rem' }}
+                          >
                             {book.name}
                           </Typography>
                           {langCode && <LanguagePill languages={[langCode]} compact />}
@@ -1127,7 +1486,7 @@ const BookManager = ({ onStartReading }) => {
                             e.stopPropagation();
                             updateBookPlanned(book.id, false, langCode);
                           }}
-                          sx={{ borderRadius: 9999, px: 1.35, py: 0.35, fontSize: '0.74rem', minWidth: 'auto', flexShrink: 0 }}
+                          sx={{ borderRadius: '8px', px: 1.25, py: 0.35, fontSize: '0.74rem', minWidth: 'auto', flexShrink: 0 }}
                         >
                           Lesen
                         </Button>
@@ -1174,16 +1533,16 @@ const BookManager = ({ onStartReading }) => {
               gap: 1,
               cursor: 'pointer',
               userSelect: 'none',
-              px: 1.75,
-              py: 0.75,
+              px: 1.5,
+              py: 0.7,
               mb: 1.5,
-              borderRadius: 9999,
+              borderRadius: '10px',
               bgcolor: 'background.paper',
               border: '1px solid',
               borderColor: 'divider',
               color: 'text.secondary',
-              transition: 'color 0.2s ease',
-              '&:hover': { color: 'text.primary' },
+              transition: 'color 0.2s ease, border-color 0.2s ease',
+              '&:hover': { color: 'text.primary', borderColor: alpha(theme.palette.primary.main, 0.35) },
             }}
           >
             <ExpandMoreIcon
@@ -1199,9 +1558,9 @@ const BookManager = ({ onStartReading }) => {
           </Box>
 
           <Collapse in={expandedCompleted || Boolean(searchQuery.trim())} timeout={220}>
-            <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '24px' }}>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-                {completedEntries.map((entry) => {
+            <Card sx={{ p: 0, borderRadius: '16px', overflow: 'hidden' }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                {completedEntries.map((entry, idx) => {
                   const { book, langCode, langMeta, coverUrl, rating, isMultiLang } = entry;
                   return (
                     <Box
@@ -1211,16 +1570,15 @@ const BookManager = ({ onStartReading }) => {
                         display: 'flex',
                         alignItems: 'center',
                         gap: 1.5,
-                        p: 1.5,
-                        borderRadius: '16px',
-                        bgcolor: 'background.surfaceVariant',
-                        border: '1px solid transparent',
+                        p: { xs: 1.5, sm: 1.75 },
+                        borderBottom: idx < completedEntries.length - 1 ? '1px solid' : 'none',
+                        borderColor: 'divider',
                         opacity: 0.88,
                         cursor: 'pointer',
-                        transition: 'border-color 0.15s ease, opacity 0.15s ease',
+                        transition: 'background-color 0.15s ease, opacity 0.15s ease',
                         '&:hover': {
                           opacity: 1,
-                          borderColor: alpha(theme.palette.primary.main, 0.3),
+                          bgcolor: alpha(theme.palette.primary.main, isDark ? 0.05 : 0.03),
                         },
                       }}
                     >
@@ -1232,7 +1590,7 @@ const BookManager = ({ onStartReading }) => {
                           }}
                           sx={{ cursor: 'pointer', flexShrink: 0, position: 'relative' }}
                         >
-                          <BookCover coverUrl={coverUrl} title={book.name} width={38} height={56} borderRadius="8px" />
+                          <BookCover coverUrl={coverUrl} title={book.name} width={38} height={56} borderRadius="7px" />
                           {rating && (
                             <Box
                               sx={{
@@ -1244,9 +1602,9 @@ const BookManager = ({ onStartReading }) => {
                                 gap: 0.15,
                                 px: 0.45,
                                 py: 0.05,
-                                borderRadius: 9999,
-                                bgcolor: 'rgba(19, 19, 20, 0.88)',
-                                color: '#FDD663',
+                                borderRadius: '6px',
+                                bgcolor: 'rgba(23, 20, 18, 0.88)',
+                                color: '#E2B164',
                                 fontSize: '0.56rem',
                                 fontWeight: 700,
                                 lineHeight: 1.25,
@@ -1261,7 +1619,16 @@ const BookManager = ({ onStartReading }) => {
                       </Tooltip>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                          <Typography variant="body2" fontWeight={600} sx={{ textDecoration: 'line-through', color: 'text.secondary' }}>
+                          <Typography
+                            variant="body2"
+                            fontWeight={600}
+                            sx={{
+                              fontFamily: (t) => t.typography.h5.fontFamily,
+                              fontSize: '0.94rem',
+                              textDecoration: 'line-through',
+                              color: 'text.secondary',
+                            }}
+                          >
                             {book.name}
                           </Typography>
                           {langCode && <LanguagePill languages={[langCode]} compact />}
@@ -1553,7 +1920,7 @@ const BookManager = ({ onStartReading }) => {
               })}
             </Box>
           ) : (typeof navigator !== 'undefined' && navigator.onLine === false) ? (
-            <Box sx={{ p: 3, textAlign: 'center', borderRadius: '16px', bgcolor: 'background.surfaceVariant' }}>
+            <Box sx={{ p: 3, textAlign: 'center', borderRadius: '14px', bgcolor: 'background.surfaceVariant', border: '1px solid', borderColor: 'divider' }}>
               <Typography variant="body2" fontWeight={600} gutterBottom>
                 Offline – Keine Online-Suche möglich
               </Typography>
@@ -1562,7 +1929,7 @@ const BookManager = ({ onStartReading }) => {
               </Typography>
             </Box>
           ) : pickerSearched ? (
-            <Box sx={{ p: 3, textAlign: 'center', borderRadius: '16px', bgcolor: 'background.surfaceVariant' }}>
+            <Box sx={{ p: 3, textAlign: 'center', borderRadius: '14px', bgcolor: 'background.surfaceVariant', border: '1px solid', borderColor: 'divider' }}>
               <Typography variant="body2" fontWeight={600} gutterBottom>
                 Keine Treffer für „{pickerQuery}“
               </Typography>
@@ -1586,7 +1953,7 @@ const BookManager = ({ onStartReading }) => {
               variant="outlined"
               onClick={() => handleSelectPickedCover(pickerCustomUrl.trim() || null)}
               disabled={!pickerCustomUrl.trim()}
-              sx={{ borderRadius: 9999, flexShrink: 0 }}
+              sx={{ borderRadius: '10px', flexShrink: 0 }}
             >
               Nutzen
             </Button>
@@ -1594,7 +1961,7 @@ const BookManager = ({ onStartReading }) => {
         </DialogContent>
         <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2.5 }}>
           {coverPickerBook?.coverUrl ? (
-            <Button color="error" onClick={() => handleSelectPickedCover(null)} sx={{ borderRadius: 9999 }}>
+            <Button color="error" onClick={() => handleSelectPickedCover(null)} sx={{ borderRadius: '10px' }}>
               Cover entfernen
             </Button>
           ) : <Box />}
@@ -1603,7 +1970,7 @@ const BookManager = ({ onStartReading }) => {
               setCoverPickerBook(null);
               setCoverPickerLang(null);
             }}
-            sx={{ borderRadius: 9999 }}
+            sx={{ borderRadius: '10px' }}
           >
             Schließen
           </Button>
@@ -1628,14 +1995,14 @@ const BookManager = ({ onStartReading }) => {
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button onClick={() => setDeleteConfirmEntry(null)} sx={{ borderRadius: 9999 }}>
+          <Button onClick={() => setDeleteConfirmEntry(null)} sx={{ borderRadius: '10px' }}>
             Abbrechen
           </Button>
           <Button
             variant="contained"
             color="error"
             onClick={executeDeleteEntry}
-            sx={{ borderRadius: 9999, px: 2.5 }}
+            sx={{ borderRadius: '10px', px: 2.5 }}
           >
             {deleteConfirmEntry?.isMultiLang ? 'Entfernen' : 'Löschen'}
           </Button>

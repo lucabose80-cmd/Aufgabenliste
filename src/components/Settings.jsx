@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import {
-  Box, Card, Typography, Grid, Button, Select, MenuItem, FormControl, InputLabel,
+  Box, Card, Typography, Button, Select, MenuItem, FormControl, InputLabel,
   Switch, Divider, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions,
   IconButton, TextField
 } from '@mui/material';
@@ -22,14 +22,14 @@ import { checkForApkUpdate, getInstalledApkInfo } from '../utils/apkUpdateCheck'
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../data/changelog';
 
 const COLORS = [
-  { name: 'Google Blau', hex: '#1a73e8' },
-  { name: 'Indigo', hex: '#6366f1' },
-  { name: 'Smaragdgrün', hex: '#10b981' },
-  { name: 'Kirschrot', hex: '#f43f5e' },
-  { name: 'Bernstein', hex: '#f59e0b' },
-  { name: 'Ozeanblau', hex: '#0ea5e9' },
-  { name: 'Amethyst', hex: '#8b5cf6' },
-  { name: 'Pink', hex: '#ec4899' }
+  { name: 'Terrakotta', hex: '#C4633B', darkHex: '#D9825B' },
+  { name: 'Salbeigrün', hex: '#3E6E4F', darkHex: '#7FA98B' },
+  { name: 'Bernstein', hex: '#B57B20', darkHex: '#E2B164' },
+  { name: 'Schieferblau', hex: '#4A6FA5', darkHex: '#89ABD9' },
+  { name: 'Bordeaux', hex: '#9B3D4E', darkHex: '#DE8595' },
+  { name: 'Ozean', hex: '#0E7490', darkHex: '#62B8CE' },
+  { name: 'Oliv', hex: '#6B7B3A', darkHex: '#A8B972' },
+  { name: 'Graphit', hex: '#5C5855', darkHex: '#ADA49D' }
 ];
 
 const Settings = () => {
@@ -160,182 +160,175 @@ const Settings = () => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pb: 10, maxWidth: 760, mx: 'auto' }}>
       {/* Erscheinungsbild & Akzentfarbe */}
-      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '24px' }}>
-        <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 700 }}>
+      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px' }}>
+        <Typography variant="h5" sx={{ mb: 2.5, fontWeight: 600 }}>
           Erscheinungsbild
         </Typography>
 
-        <Grid container spacing={1.5} sx={{ mb: 3.5 }}>
-          <Grid item xs={6}>
-            <Box
-              onClick={() => handleThemeChange('dark')}
-              sx={{
-                py: 2.5,
-                px: 2,
-                borderRadius: '18px',
-                border: '1.5px solid',
-                borderColor: theme === 'dark' ? 'primary.main' : 'divider',
-                bgcolor: theme === 'dark' ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 1,
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                '&:hover': { borderColor: 'primary.main' },
-              }}
-            >
-              <DarkModeIcon sx={{ color: theme === 'dark' ? 'primary.main' : 'text.secondary', fontSize: 28 }} />
-              <Typography variant="body2" fontWeight={600} color={theme === 'dark' ? 'primary.main' : 'text.primary'}>
-                Dark Mode
-              </Typography>
-            </Box>
-          </Grid>
-          <Grid item xs={6}>
-            <Box
-              onClick={() => handleThemeChange('light')}
-              sx={{
-                py: 2.5,
-                px: 2,
-                borderRadius: '18px',
-                border: '1.5px solid',
-                borderColor: theme === 'light' ? 'primary.main' : 'divider',
-                bgcolor: theme === 'light' ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 1,
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                '&:hover': { borderColor: 'primary.main' },
-              }}
-            >
-              <LightModeIcon sx={{ color: theme === 'light' ? 'primary.main' : 'text.secondary', fontSize: 28 }} />
-              <Typography variant="body2" fontWeight={600} color={theme === 'light' ? 'primary.main' : 'text.primary'}>
-                Light Mode
-              </Typography>
-            </Box>
-          </Grid>
-        </Grid>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5, mb: 3.5 }}>
+          <Box
+            onClick={() => handleThemeChange('dark')}
+            sx={{
+              py: 2.5,
+              px: 2,
+              borderRadius: '14px',
+              border: '1.5px solid',
+              borderColor: theme === 'dark' ? 'primary.main' : 'divider',
+              bgcolor: theme === 'dark' ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 1,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              '&:hover': { borderColor: 'primary.main' },
+            }}
+          >
+            <DarkModeIcon sx={{ color: theme === 'dark' ? 'primary.main' : 'text.secondary', fontSize: 28 }} />
+            <Typography variant="body2" fontWeight={600} color={theme === 'dark' ? 'primary.main' : 'text.primary'}>
+              Dark Mode
+            </Typography>
+          </Box>
+          <Box
+            onClick={() => handleThemeChange('light')}
+            sx={{
+              py: 2.5,
+              px: 2,
+              borderRadius: '14px',
+              border: '1.5px solid',
+              borderColor: theme === 'light' ? 'primary.main' : 'divider',
+              bgcolor: theme === 'light' ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 1,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              '&:hover': { borderColor: 'primary.main' },
+            }}
+          >
+            <LightModeIcon sx={{ color: theme === 'light' ? 'primary.main' : 'text.secondary', fontSize: 28 }} />
+            <Typography variant="body2" fontWeight={600} color={theme === 'light' ? 'primary.main' : 'text.primary'}>
+              Light Mode
+            </Typography>
+          </Box>
+        </Box>
 
         <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5, fontWeight: 600 }}>
           Akzentfarbe
         </Typography>
-        <Grid container spacing={1.25}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 1.25 }}>
           {COLORS.map((c) => {
-            const isSelected = accentColor?.toLowerCase() === c.hex.toLowerCase();
+            const normalizedSelected = (accentColor || '').toLowerCase();
+            const isSelected = normalizedSelected === c.hex.toLowerCase() || normalizedSelected === c.darkHex.toLowerCase();
+            const swatchHex = isDark ? c.darkHex : c.hex;
             return (
-              <Grid item xs={6} sm={3} key={c.hex}>
-                <Box
-                  onClick={() => handleColorChange(c.hex)}
-                  sx={{
-                    p: 1.5,
-                    borderRadius: '16px',
-                    border: '1.5px solid',
-                    borderColor: isSelected ? c.hex : 'divider',
-                    bgcolor: isSelected ? alpha(c.hex, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 0.75,
-                    cursor: 'pointer',
-                    position: 'relative',
-                    transition: 'all 0.2s ease',
-                    '&:hover': {
-                      borderColor: c.hex,
-                      transform: 'translateY(-1px)',
-                    },
-                  }}
-                >
-                  <Box sx={{ width: 28, height: 28, borderRadius: '50%', bgcolor: c.hex }} />
-                  <Typography variant="caption" fontWeight={600} align="center" sx={{ fontSize: '0.72rem' }}>
-                    {c.name}
-                  </Typography>
-                  {isSelected && (
-                    <CheckCircleIcon
-                      sx={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        color: c.hex,
-                        fontSize: 18,
-                      }}
-                    />
-                  )}
-                </Box>
-              </Grid>
+              <Box
+                key={c.hex}
+                onClick={() => handleColorChange(c.hex)}
+                sx={{
+                  p: 1.5,
+                  borderRadius: '14px',
+                  border: '1.5px solid',
+                  borderColor: isSelected ? swatchHex : 'divider',
+                  bgcolor: isSelected ? alpha(swatchHex, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 0.75,
+                  cursor: 'pointer',
+                  position: 'relative',
+                  transition: 'all 0.2s ease',
+                  '&:hover': {
+                    borderColor: swatchHex,
+                    transform: 'translateY(-1px)',
+                  },
+                }}
+              >
+                <Box sx={{ width: 28, height: 28, borderRadius: '50%', bgcolor: swatchHex }} />
+                <Typography variant="caption" fontWeight={600} align="center" sx={{ fontSize: '0.72rem' }}>
+                  {c.name}
+                </Typography>
+                {isSelected && (
+                  <CheckCircleIcon
+                    sx={{
+                      position: 'absolute',
+                      top: 8,
+                      right: 8,
+                      color: swatchHex,
+                      fontSize: 18,
+                    }}
+                  />
+                )}
+              </Box>
             );
           })}
-        </Grid>
+        </Box>
 
         <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 3.5, mb: 1.5, fontWeight: 600 }}>
           Aufgaben-Layout
         </Typography>
-        <Grid container spacing={1.5}>
-          <Grid item xs={6}>
-            <Box
-              onClick={() => saveTaskColumns(1)}
-              sx={{
-                py: 2,
-                px: 2,
-                borderRadius: '18px',
-                border: '1.5px solid',
-                borderColor: (taskColumns || 1) === 1 ? 'primary.main' : 'divider',
-                bgcolor: (taskColumns || 1) === 1 ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 0.75,
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                '&:hover': { borderColor: 'primary.main' },
-              }}
-            >
-              <ViewAgendaIcon sx={{ color: (taskColumns || 1) === 1 ? 'primary.main' : 'text.secondary', fontSize: 26 }} />
-              <Typography variant="body2" fontWeight={600} color={(taskColumns || 1) === 1 ? 'primary.main' : 'text.primary'}>
-                1 Spalte
-              </Typography>
-            </Box>
-          </Grid>
-          <Grid item xs={6}>
-            <Box
-              onClick={() => saveTaskColumns(2)}
-              sx={{
-                py: 2,
-                px: 2,
-                borderRadius: '18px',
-                border: '1.5px solid',
-                borderColor: taskColumns === 2 ? 'primary.main' : 'divider',
-                bgcolor: taskColumns === 2 ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 0.75,
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                '&:hover': { borderColor: 'primary.main' },
-              }}
-            >
-              <GridViewIcon sx={{ color: taskColumns === 2 ? 'primary.main' : 'text.secondary', fontSize: 26 }} />
-              <Typography variant="body2" fontWeight={600} color={taskColumns === 2 ? 'primary.main' : 'text.primary'}>
-                2 Spalten
-              </Typography>
-            </Box>
-          </Grid>
-        </Grid>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5 }}>
+          <Box
+            onClick={() => saveTaskColumns(1)}
+            sx={{
+              py: 2,
+              px: 2,
+              borderRadius: '14px',
+              border: '1.5px solid',
+              borderColor: (taskColumns || 1) === 1 ? 'primary.main' : 'divider',
+              bgcolor: (taskColumns || 1) === 1 ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 0.75,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              '&:hover': { borderColor: 'primary.main' },
+            }}
+          >
+            <ViewAgendaIcon sx={{ color: (taskColumns || 1) === 1 ? 'primary.main' : 'text.secondary', fontSize: 26 }} />
+            <Typography variant="body2" fontWeight={600} color={(taskColumns || 1) === 1 ? 'primary.main' : 'text.primary'}>
+              1 Spalte
+            </Typography>
+          </Box>
+          <Box
+            onClick={() => saveTaskColumns(2)}
+            sx={{
+              py: 2,
+              px: 2,
+              borderRadius: '14px',
+              border: '1.5px solid',
+              borderColor: taskColumns === 2 ? 'primary.main' : 'divider',
+              bgcolor: taskColumns === 2 ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 0.75,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              '&:hover': { borderColor: 'primary.main' },
+            }}
+          >
+            <GridViewIcon sx={{ color: taskColumns === 2 ? 'primary.main' : 'text.secondary', fontSize: 26 }} />
+            <Typography variant="body2" fontWeight={600} color={taskColumns === 2 ? 'primary.main' : 'text.primary'}>
+              2 Spalten
+            </Typography>
+          </Box>
+        </Box>
       </Card>
 
       {/* Kategorien verwalten */}
-      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '24px' }}>
-        <Typography variant="h6" sx={{ mb: 2, fontWeight: 700 }}>
+      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px' }}>
+        <Typography variant="h5" sx={{ mb: 2, fontWeight: 600 }}>
           Kategorien verwalten
         </Typography>
         <CategoriesManager isEmbedded={true} />
       </Card>
 
       {/* Allgemeine Einstellungen */}
-      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '24px', display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-        <Typography variant="h6" sx={{ fontWeight: 700 }}>
+      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px', display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+        <Typography variant="h5" sx={{ fontWeight: 600 }}>
           Allgemein
         </Typography>
 
@@ -425,7 +418,7 @@ const Settings = () => {
                   size="small"
                   startIcon={<SaveIcon fontSize="small" />}
                   onClick={handleSaveGoals}
-                  sx={{ borderRadius: 9999, px: 2, height: 40 }}
+                  sx={{ borderRadius: '10px', px: 2, height: 40 }}
                 >
                   {goalsSaved ? 'Gespeichert ✓' : 'Speichern'}
                 </Button>
@@ -436,8 +429,8 @@ const Settings = () => {
       </Card>
 
       {/* Daten-Backup (JSON Export) */}
-      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '24px' }}>
-        <Typography variant="h6" fontWeight={700} sx={{ mb: 0.75 }}>
+      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px' }}>
+        <Typography variant="h5" fontWeight={600} sx={{ mb: 0.75 }}>
           Daten-Backup
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -447,7 +440,7 @@ const Settings = () => {
           variant="outlined"
           startIcon={<DownloadIcon fontSize="small" />}
           onClick={handleExportBackup}
-          sx={{ borderRadius: 9999 }}
+          sx={{ borderRadius: '10px' }}
         >
           Backup als JSON sichern
         </Button>
@@ -459,9 +452,9 @@ const Settings = () => {
       </Card>
 
       {/* App-Updates & Verlauf */}
-      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '24px' }}>
+      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.75 }}>
-          <Typography variant="h6" fontWeight={700}>
+          <Typography variant="h5" fontWeight={600}>
             App-Updates &amp; Verlauf
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
@@ -470,7 +463,7 @@ const Settings = () => {
                 sx={{
                   px: 1.05,
                   py: 0.25,
-                  borderRadius: 9999,
+                  borderRadius: '8px',
                   bgcolor: 'background.surfaceVariant',
                   color: 'text.secondary',
                   fontSize: '0.72rem',
@@ -485,7 +478,7 @@ const Settings = () => {
               sx={{
                 px: 1.15,
                 py: 0.25,
-                borderRadius: 9999,
+                borderRadius: '8px',
                 bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.18 : 0.12),
                 color: 'primary.main',
                 fontSize: '0.74rem',
@@ -509,7 +502,7 @@ const Settings = () => {
               startIcon={otaChecking ? <CircularProgress size={16} color="inherit" /> : <SystemUpdateAltIcon fontSize="small" />}
               disabled={otaChecking}
               onClick={handleManualOtaCheck}
-              sx={{ borderRadius: 9999 }}
+              sx={{ borderRadius: '10px' }}
             >
               {otaChecking ? 'Prüfe...' : 'Nach Updates suchen'}
             </Button>
@@ -518,7 +511,7 @@ const Settings = () => {
             variant="outlined"
             startIcon={<HistoryIcon fontSize="small" />}
             onClick={() => setChangelogOpen(true)}
-            sx={{ borderRadius: 9999, borderColor: 'divider', color: 'text.primary' }}
+            sx={{ borderRadius: '10px', borderColor: 'divider', color: 'text.primary' }}
           >
             Update-Verlauf
           </Button>
@@ -526,7 +519,7 @@ const Settings = () => {
             <Button
               variant="contained"
               onClick={() => otaApplyFn()}
-              sx={{ borderRadius: 9999 }}
+              sx={{ borderRadius: '10px' }}
             >
               Update jetzt laden
             </Button>
@@ -542,7 +535,7 @@ const Settings = () => {
             sx={{
               mt: 1.75,
               p: 1.5,
-              borderRadius: '16px',
+              borderRadius: '14px',
               bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.14 : 0.08),
               border: '1px solid',
               borderColor: alpha(muiTheme.palette.primary.main, 0.28),
@@ -567,7 +560,7 @@ const Settings = () => {
               size="small"
               startIcon={<DownloadIcon fontSize="small" />}
               onClick={() => openExternalUrl(apkUpdateInfo.updateUrl)}
-              sx={{ borderRadius: 9999 }}
+              sx={{ borderRadius: '10px' }}
             >
               APK im Browser laden{apkUpdateInfo.sizeLabel ? ` (${apkUpdateInfo.sizeLabel})` : ''}
             </Button>
@@ -579,12 +572,12 @@ const Settings = () => {
       <Card
         sx={{
           p: { xs: 2.5, sm: 3.5 },
-          borderRadius: '24px',
+          borderRadius: '18px',
           bgcolor: alpha(muiTheme.palette.error.main, isDark ? 0.1 : 0.06),
           borderColor: alpha(muiTheme.palette.error.main, 0.28),
         }}
       >
-        <Typography variant="h6" gutterBottom color="error.main" fontWeight={700}>
+        <Typography variant="h5" gutterBottom color="error.main" fontWeight={600}>
           Gefahrenzone
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
@@ -594,7 +587,7 @@ const Settings = () => {
           variant="contained" 
           color="error" 
           onClick={() => setResetConfirmOpen(true)}
-          sx={{ borderRadius: 9999 }}
+          sx={{ borderRadius: '10px' }}
         >
           Statistiken zurücksetzen
         </Button>
@@ -609,7 +602,7 @@ const Settings = () => {
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button onClick={() => setResetConfirmOpen(false)} sx={{ borderRadius: 9999 }}>
+          <Button onClick={() => setResetConfirmOpen(false)} sx={{ borderRadius: '10px' }}>
             Abbrechen
           </Button>
           <Button
@@ -619,7 +612,7 @@ const Settings = () => {
               setResetConfirmOpen(false);
               resetTaskStatistics();
             }}
-            sx={{ borderRadius: 9999, px: 2.5 }}
+            sx={{ borderRadius: '10px', px: 2.5 }}
           >
             Unwiderruflich löschen
           </Button>
@@ -640,10 +633,10 @@ const Settings = () => {
               key={entry.version}
               sx={{
                 p: 2,
-                borderRadius: '18px',
+                borderRadius: '14px',
                 bgcolor: 'background.surfaceVariant',
-                border: idx === 0 ? '1px solid' : 'none',
-                borderColor: idx === 0 ? alpha(muiTheme.palette.primary.main, 0.4) : 'transparent',
+                border: '1px solid',
+                borderColor: idx === 0 ? alpha(muiTheme.palette.primary.main, 0.4) : 'divider',
               }}
             >
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 0.75 }}>
@@ -652,7 +645,7 @@ const Settings = () => {
                     sx={{
                       px: 1,
                       py: 0.2,
-                      borderRadius: 9999,
+                      borderRadius: '8px',
                       bgcolor: idx === 0
                         ? alpha(muiTheme.palette.primary.main, isDark ? 0.22 : 0.14)
                         : 'background.paper',

@@ -54,13 +54,13 @@ const ProfileModalBody = ({ user, initialDisplayName, logout, onClose }) => {
           size="small"
           startIcon={<LogoutIcon fontSize="small" />}
           onClick={handleLogout}
-          sx={{ borderRadius: 9999 }}
+          sx={{ borderRadius: '10px' }}
         >
           Abmelden
         </Button>
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button onClick={onClose} sx={{ borderRadius: 9999 }}>Abbrechen</Button>
-          <Button onClick={handleSave} variant="contained" sx={{ borderRadius: 9999, px: 2.5 }}>Speichern</Button>
+          <Button onClick={onClose} sx={{ borderRadius: '10px' }}>Abbrechen</Button>
+          <Button onClick={handleSave} variant="contained" sx={{ borderRadius: '10px', px: 2.5 }}>Speichern</Button>
         </Box>
       </DialogActions>
     </>

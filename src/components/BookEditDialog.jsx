@@ -498,8 +498,8 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
                 width: 22,
                 height: 22,
                 borderRadius: '50%',
-                bgcolor: 'rgba(19, 19, 20, 0.85)',
-                color: '#FFFFFF',
+                bgcolor: 'rgba(23, 20, 18, 0.88)',
+                color: '#F3ECE4',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1138,13 +1138,13 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
             >
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                  <StarIcon sx={{ fontSize: 16, color: isDark ? '#FDD663' : '#C25E00' }} />
+                  <StarIcon sx={{ fontSize: 16, color: isDark ? '#E2B164' : '#B57B20' }} />
                   <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Bewertung &amp; Kommentar{formLanguages.length >= 2 && activeReviewMeta ? ` (${activeReviewMeta.flag} ${activeReviewMeta.short})` : ''}
                   </Typography>
                 </Box>
                 {currentRating && (
-                  <Typography variant="caption" fontWeight={700} sx={{ color: isDark ? '#FDD663' : '#C25E00', fontVariantNumeric: 'tabular-nums' }}>
+                  <Typography variant="caption" fontWeight={700} sx={{ color: isDark ? '#E2B164' : '#B57B20', fontVariantNumeric: 'tabular-nums' }}>
                     ★ {currentRating} / 10
                   </Typography>
                 )}
@@ -1166,7 +1166,7 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
                           gap: 0.4,
                           px: 1.1,
                           py: 0.35,
-                          borderRadius: 9999,
+                          borderRadius: '8px',
                           cursor: 'pointer',
                           userSelect: 'none',
                           fontSize: '0.72rem',
@@ -1182,7 +1182,7 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
                         <span>{meta.flag}</span>
                         <span>{meta.label}</span>
                         {edRating && (
-                          <span style={{ color: isDark ? '#FDD663' : '#B45309', fontWeight: 700 }}>
+                          <span style={{ color: isDark ? '#E2B164' : '#B57B20', fontWeight: 700 }}>
                             ★{edRating}
                           </span>
                         )}
@@ -1212,7 +1212,7 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
                         bgcolor: filled
                           ? alpha(theme.palette.warning.main, isDark ? 0.28 : 0.2)
                           : 'background.paper',
-                        color: filled ? (isDark ? '#FDD663' : '#B45309') : 'text.secondary',
+                        color: filled ? (isDark ? '#E2B164' : '#B57B20') : 'text.secondary',
                         border: '1px solid',
                         borderColor: active ? 'warning.main' : 'divider',
                         transition: 'all 0.12s ease',
@@ -1316,7 +1316,7 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
           <Box />
         )}
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button onClick={onClose} sx={{ borderRadius: 9999 }}>
+          <Button onClick={onClose} sx={{ borderRadius: '10px' }}>
             Abbrechen
           </Button>
           <Button
@@ -1324,7 +1324,7 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
             onClick={handleSaveBook}
             disabled={!formName.trim() || missingEditionCoverLangs.length > 0}
             startIcon={<SaveIcon />}
-            sx={{ borderRadius: 9999, px: 3 }}
+            sx={{ borderRadius: '10px', px: 3 }}
           >
             Speichern
           </Button>

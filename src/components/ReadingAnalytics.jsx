@@ -46,8 +46,10 @@ const PillSwitch = ({ options, value, onChange }) => {
       sx={{
         display: 'inline-flex',
         p: 0.4,
-        borderRadius: 9999,
+        borderRadius: '10px',
         bgcolor: 'background.surfaceVariant',
+        border: '1px solid',
+        borderColor: 'divider',
         gap: 0.35,
         flexWrap: 'wrap',
       }}
@@ -61,14 +63,14 @@ const PillSwitch = ({ options, value, onChange }) => {
             sx={{
               px: 1.4,
               py: 0.45,
-              borderRadius: 9999,
+              borderRadius: '8px',
               cursor: 'pointer',
               userSelect: 'none',
               fontSize: '0.76rem',
               fontWeight: active ? 600 : 500,
               bgcolor: active ? 'background.paper' : 'transparent',
               color: active ? 'text.primary' : 'text.secondary',
-              boxShadow: active ? (isDark ? '0 1px 4px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.08)') : 'none',
+              boxShadow: active ? (isDark ? '0 1px 4px rgba(0,0,0,0.4)' : '0 1px 3px rgba(38,31,26,0.08)') : 'none',
               transition: 'all 0.15s ease',
             }}
           >
@@ -486,8 +488,8 @@ const ReadingAnalytics = () => {
 
   if (readingSessions.length === 0) {
     return (
-      <Card sx={{ p: 4, textAlign: 'center', borderRadius: '24px' }}>
-        <Typography variant="h6" fontWeight={600} gutterBottom>
+      <Card sx={{ p: 4, textAlign: 'center', borderRadius: '18px' }}>
+        <Typography variant="h5" fontWeight={600} gutterBottom>
           Noch keine Statistiken
         </Typography>
         <Typography variant="body2" color="text.secondary">
@@ -515,13 +517,13 @@ const ReadingAnalytics = () => {
       return (
         <Box
           sx={{
-            bgcolor: isDark ? '#303134' : '#FFFFFF',
+            bgcolor: isDark ? '#2B2521' : '#FFFDF9',
             px: 1.5,
             py: 1,
             border: '1px solid',
             borderColor: 'divider',
             borderRadius: '12px',
-            boxShadow: isDark ? '0 8px 24px rgba(0,0,0,0.45)' : '0 4px 16px rgba(0,0,0,0.1)',
+            boxShadow: isDark ? '0 8px 24px rgba(0,0,0,0.45)' : '0 4px 16px rgba(38,31,26,0.1)',
           }}
         >
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.25 }}>
@@ -538,7 +540,7 @@ const ReadingAnalytics = () => {
 
   const renderChartInner = (chartId, height = 190) => {
     const data = trendView === 'months' ? monthlyTrendData : trendData;
-    const gridStroke = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(31,31,31,0.07)';
+    const gridStroke = isDark ? 'rgba(244,234,221,0.08)' : 'rgba(42,33,26,0.08)';
     const axisColor = theme.palette.text.secondary;
 
     switch (chartId) {
@@ -664,7 +666,7 @@ const ReadingAnalytics = () => {
   ];
 
   const getHeatmapColor = (intensity) => {
-    if (intensity === 0) return isDark ? 'rgba(255,255,255,0.06)' : 'rgba(31,31,31,0.06)';
+    if (intensity === 0) return isDark ? 'rgba(244,234,221,0.06)' : 'rgba(42,33,26,0.06)';
     const opacities = [0, 0.28, 0.5, 0.74, 1];
     return alpha(theme.palette.success.main, opacities[intensity]);
   };
@@ -674,7 +676,7 @@ const ReadingAnalytics = () => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       {/* Filter & Controls Card */}
-      <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '24px', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+      <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '18px', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.25 }}>
           <PillSwitch
             value={filterType}
@@ -850,7 +852,7 @@ const ReadingAnalytics = () => {
 
       {/* Optional Annual Reading Goal Progress Card */}
       {annualGoalStats && filterType === 'all' && (
-        <Card sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderRadius: '22px' }}>
+        <Card sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderRadius: '18px' }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.85 }}>
               <FlagIcon sx={{ fontSize: 18, color: annualGoalStats.pct >= 100 ? 'success.main' : 'primary.main' }} />
@@ -878,7 +880,7 @@ const ReadingAnalytics = () => {
             key={label}
             sx={{
               p: { xs: 2, sm: 2.5 },
-              borderRadius: '22px',
+              borderRadius: '18px',
               display: 'flex',
               flexDirection: 'column',
               gap: 1.25,
@@ -888,7 +890,7 @@ const ReadingAnalytics = () => {
               sx={{
                 width: 36,
                 height: 36,
-                borderRadius: '12px',
+                borderRadius: '10px',
                 bgcolor: alpha(color, isDark ? 0.18 : 0.12),
                 color,
                 display: 'flex',
@@ -932,7 +934,7 @@ const ReadingAnalytics = () => {
             sx={{
               px: 2,
               py: 1.5,
-              borderRadius: '18px',
+              borderRadius: '16px',
               display: 'flex',
               alignItems: 'center',
               gap: 1.25,
@@ -957,7 +959,7 @@ const ReadingAnalytics = () => {
       </Box>
 
       {/* 12-Week Reading Activity Heatmap */}
-      <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '22px' }}>
+      <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '18px' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.75, flexWrap: 'wrap', gap: 1 }}>
           <Typography variant="subtitle2" fontWeight={700}>
             Lese-Aktivität (letzte 12 Wochen)
@@ -1031,7 +1033,7 @@ const ReadingAnalytics = () => {
             onClick={() => setExpandedChart(id)}
             sx={{
               p: { xs: 2, sm: 2.5 },
-              borderRadius: '22px',
+              borderRadius: '18px',
               display: 'flex',
               flexDirection: 'column',
               cursor: 'pointer',
@@ -1054,7 +1056,7 @@ const ReadingAnalytics = () => {
 
       {/* Language Breakdown Card */}
       {languageSummary.items.length > 0 && filterType === 'all' && (
-        <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '22px' }}>
+        <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '18px' }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.85 }}>
               <TranslateIcon sx={{ fontSize: 18, color: 'primary.main' }} />
@@ -1067,10 +1069,10 @@ const ReadingAnalytics = () => {
                 sx={{
                   px: 1.1,
                   py: 0.25,
-                  borderRadius: 9999,
+                  borderRadius: '8px',
                   background: isDark
-                    ? 'linear-gradient(135deg, rgba(245, 176, 65, 0.22) 0%, rgba(94, 151, 246, 0.24) 100%)'
-                    : 'linear-gradient(135deg, rgba(245, 176, 65, 0.18) 0%, rgba(94, 151, 246, 0.16) 100%)',
+                    ? 'linear-gradient(135deg, rgba(226, 177, 100, 0.22) 0%, rgba(217, 130, 91, 0.24) 100%)'
+                    : 'linear-gradient(135deg, rgba(181, 123, 32, 0.16) 0%, rgba(196, 99, 59, 0.16) 100%)',
                   fontSize: '0.72rem',
                   fontWeight: 700,
                   color: 'text.primary',
@@ -1103,9 +1105,9 @@ const ReadingAnalytics = () => {
                             gap: 0.2,
                             px: 0.75,
                             py: 0.1,
-                            borderRadius: 9999,
+                            borderRadius: '8px',
                             bgcolor: alpha(theme.palette.warning.main, isDark ? 0.2 : 0.14),
-                            color: isDark ? '#FDD663' : '#C25E00',
+                            color: 'warning.main',
                             fontSize: '0.68rem',
                             fontWeight: 700,
                             fontVariantNumeric: 'tabular-nums',
@@ -1144,7 +1146,7 @@ const ReadingAnalytics = () => {
 
       {/* Genres & Thematic Tags Breakdown Card */}
       {filterType === 'all' && (genreTagSummary.topGenres.length > 0 || genreTagSummary.topTags.length > 0) && (
-        <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '22px' }}>
+        <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '18px' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.85, mb: 1.75 }}>
             <LocalOfferIcon sx={{ fontSize: 18, color: 'secondary.main' }} />
             <Typography variant="subtitle2" fontWeight={700}>
@@ -1176,7 +1178,7 @@ const ReadingAnalytics = () => {
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 0.2,
-                              color: isDark ? '#FDD663' : '#C25E00',
+                              color: 'warning.main',
                               fontSize: '0.72rem',
                               fontWeight: 700,
                               fontVariantNumeric: 'tabular-nums',
@@ -1218,7 +1220,7 @@ const ReadingAnalytics = () => {
                     gap: 0.45,
                     px: 1.25,
                     py: 0.4,
-                    borderRadius: 9999,
+                    borderRadius: '8px',
                     cursor: 'pointer',
                     userSelect: 'none',
                     bgcolor: alpha(theme.palette.secondary.main, isDark ? 0.16 : 0.1),
@@ -1242,7 +1244,7 @@ const ReadingAnalytics = () => {
 
       {/* Top Books Ranking */}
       {topBooks.length > 0 && filterType !== 'book' && (
-        <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '22px' }}>
+        <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '18px' }}>
           <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>
             Top Bücher nach gelesenen Seiten
           </Typography>

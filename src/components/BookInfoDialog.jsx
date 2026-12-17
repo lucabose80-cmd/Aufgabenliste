@@ -328,8 +328,8 @@ const BookInfoDialogBody = ({
                   width: 24,
                   height: 24,
                   borderRadius: '50%',
-                  bgcolor: 'rgba(19, 19, 20, 0.84)',
-                  color: '#FFFFFF',
+                  bgcolor: 'rgba(23, 20, 18, 0.88)',
+                  color: '#F3ECE4',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -601,7 +601,7 @@ const BookInfoDialogBody = ({
                       onStartReading(selectedBook.id, activeVisualEdition.langCode || null);
                       onClose();
                     }}
-                    sx={{ borderRadius: 9999, px: 1.5, py: 0.35, fontSize: '0.72rem' }}
+                    sx={{ borderRadius: '10px', px: 1.5, py: 0.35, fontSize: '0.72rem' }}
                   >
                     Jetzt starten
                   </Button>
@@ -618,7 +618,7 @@ const BookInfoDialogBody = ({
               Bewertung &amp; Kommentar{activeVisualEdition.meta && modalVisualEditions.length > 1 ? ` (${activeVisualEdition.meta.flag} ${activeVisualEdition.meta.short})` : ''}
             </Typography>
             {detailRating && (
-              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.3, color: isDark ? '#FDD663' : '#C25E00', fontSize: '0.76rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.3, color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.76rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                 <StarIcon sx={{ fontSize: 14 }} />
                 {detailRating}/10
               </Box>
@@ -647,7 +647,7 @@ const BookInfoDialogBody = ({
                     bgcolor: filled
                       ? alpha(theme.palette.warning.main, isDark ? 0.28 : 0.2)
                       : 'background.surfaceVariant',
-                    color: filled ? (isDark ? '#FDD663' : '#B45309') : 'text.secondary',
+                    color: filled ? (isDark ? '#E2B164' : '#B57B20') : 'text.secondary',
                     border: '1px solid',
                     borderColor: active ? 'warning.main' : 'transparent',
                   }}
@@ -686,7 +686,7 @@ const BookInfoDialogBody = ({
                 updateBookReview(selectedBook.id, detailRating, detailNotes, activeVisualEdition.langCode);
                 setReviewSaved(true);
               }}
-              sx={{ borderRadius: 9999, px: 2.25 }}
+              sx={{ borderRadius: '10px', px: 2.25 }}
             >
               Speichern
             </Button>

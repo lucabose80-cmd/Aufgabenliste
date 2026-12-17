@@ -62,7 +62,7 @@ function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
         gap: 1.1,
         transition: 'background-color 0.15s ease',
         '&:hover': {
-          bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
+          bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(244,234,221,0.03)' : 'rgba(42,33,26,0.02)',
         },
         '&:hover .delete-btn': { opacity: 1 },
       }}
@@ -210,7 +210,7 @@ function CategorySection({ id, title, items, toggleItem, deleteItem, adjustQuant
       {/* Section label matching TaskGrid category headers */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 0.5, mb: 1.25 }}>
         <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: accent, flexShrink: 0 }} />
-        <Typography variant="subtitle1" sx={{ color: 'text.primary', fontWeight: 700, letterSpacing: '-0.01em' }}>
+        <Typography variant="subtitle1" sx={{ color: 'text.primary', fontFamily: (t) => t.typography.h5.fontFamily, fontWeight: 600, fontSize: '1.05rem', letterSpacing: '-0.01em' }}>
           {title}
         </Typography>
         <Box
@@ -626,7 +626,7 @@ const ShoppingList = () => {
 
       {/* ── Collapsible meta panel ── */}
       <Collapse in={showMeta && !!activeList}>
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '20px', p: 2.5, mb: 3, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '16px', p: 2.5, mb: 3, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {/* Members */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             {activeList?.members?.map(uid => {
@@ -870,7 +870,7 @@ const ShoppingList = () => {
             pr: 0.75,
             py: 0.65,
             zIndex: 1200,
-            bgcolor: isDark ? alpha('#1E1F20', 0.94) : alpha('#FFFFFF', 0.94),
+            bgcolor: isDark ? alpha('#211D1A', 0.94) : alpha('#FFFDF9', 0.94),
             backdropFilter: 'blur(16px)',
             WebkitBackdropFilter: 'blur(16px)',
             border: '1px solid',

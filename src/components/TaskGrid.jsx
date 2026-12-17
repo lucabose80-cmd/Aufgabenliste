@@ -20,8 +20,6 @@ import { CSS } from '@dnd-kit/utilities';
 import { Box, Card, Typography, LinearProgress, IconButton, Button, Checkbox, Tooltip as MuiTooltip, Collapse, Select, MenuItem, Dialog, DialogContent, InputBase, Chip, Popover, TextField } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import CheckIcon from '@mui/icons-material/Check';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
@@ -380,7 +378,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
     if (state === 'soon') {
       return {
         bgcolor: alpha(muiTheme.palette.warning.main, isDark ? 0.2 : 0.14),
-        color: isDark ? '#FDD663' : '#C25E00',
+        color: 'warning.main',
         borderColor: alpha(muiTheme.palette.warning.main, 0.38),
       };
     }
@@ -430,14 +428,15 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
             display: 'inline-flex',
             alignItems: 'center',
             gap: 0.35,
-            px: 0.9,
+            px: 0.85,
             py: 0.2,
-            borderRadius: 9999,
+            borderRadius: '8px',
             border: '1px solid',
             fontSize: '0.7rem',
             fontWeight: 600,
             lineHeight: 1.4,
             fontVariantNumeric: 'tabular-nums',
+            flexShrink: 0,
             ...colors,
           }}
         >
@@ -470,7 +469,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
             gap: 0.3,
             px: 0.75,
             py: 0.12,
-            borderRadius: 9999,
+            borderRadius: '8px',
             border: '1px solid',
             fontSize: '0.67rem',
             fontWeight: 600,
@@ -513,10 +512,11 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
         display: 'flex',
         flexDirection: 'column',
         overflow: 'visible',
-        borderRadius: '20px',
+        borderRadius: isCompact ? '14px' : (isDragging ? '14px' : 0),
         mb: 0,
-        bgcolor: swipeTint || 'background.paper',
-        border: '1px solid',
+        bgcolor: swipeTint || (isCompact || isDragging ? 'background.paper' : 'transparent'),
+        border: isCompact || isDragging ? '1px solid' : 'none',
+        borderBottom: isCompact || isDragging ? undefined : '1px solid',
         borderColor: isDragging
           ? 'primary.main'
           : (swipeOffset > 30
@@ -525,8 +525,8 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
               ? alpha(muiTheme.palette.primary.main, 0.45)
               : 'divider')),
         boxShadow: isDragging
-          ? (isDark ? '0 12px 32px rgba(0,0,0,0.5)' : '0 12px 28px rgba(0,0,0,0.12)')
-          : (isDark ? 'none' : '0 1px 2px rgba(0,0,0,0.03)'),
+          ? (isDark ? '0 12px 32px rgba(0,0,0,0.5)' : '0 12px 28px rgba(38,31,26,0.12)')
+          : 'none',
         position: 'relative',
         userSelect: 'none',
         WebkitUserSelect: 'none',
@@ -541,23 +541,22 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
         transition: isDragging
           ? undefined
           : 'box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease',
-        '&:hover': !isEditMode ? {
-          borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(31,31,31,0.16)',
-          boxShadow: isDark
-            ? '0 4px 16px rgba(0,0,0,0.28)'
-            : '0 4px 14px rgba(0,0,0,0.06)',
-        } : {},
+        '&:hover': (!isEditMode && isCompact) ? {
+          borderColor: alpha(muiTheme.palette.primary.main, 0.35),
+        } : (!isEditMode ? {
+          bgcolor: swipeTint || (isDark ? 'rgba(244,234,221,0.025)' : 'rgba(42,33,26,0.02)'),
+        } : {}),
       }}
     >
-      {/* Subtle category indicator pill on left edge */}
-      {task.categoryColor && (
+      {/* Subtle category indicator dot/edge only in compact 2-column card mode */}
+      {isCompact && task.categoryColor && (
         <Box
           sx={{
             position: 'absolute',
             left: 0,
-            top: 16,
-            bottom: 16,
-            width: 3.5,
+            top: 12,
+            bottom: 12,
+            width: 3,
             borderRadius: '0 4px 4px 0',
             bgcolor: task.categoryColor,
             opacity: isCompleted ? 0.35 : 0.85,
@@ -570,7 +569,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
         <Box 
           {...attributes} 
           {...listeners} 
-          sx={{ position: 'absolute', inset: 0, zIndex: 5, cursor: 'grab', touchAction: 'none', borderRadius: '20px' }}
+          sx={{ position: 'absolute', inset: 0, zIndex: 5, cursor: 'grab', touchAction: 'none', borderRadius: '14px' }}
         />
       )}
       {isEditMode && (
@@ -618,8 +617,8 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
         </IconButton>
       )}
 
-      <Box sx={{ flexGrow: 1, px: isCompact ? { xs: 1.35, sm: 2 } : 2, py: isCompact ? { xs: 1.35, sm: 1.75 } : 1.75, display: 'flex', flexDirection: 'column', pointerEvents: isEditMode ? 'none' : 'auto' }}>
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: isCompact ? { xs: 0.75, sm: 1.25 } : 1.25 }}>
+      <Box sx={{ flexGrow: 1, px: isCompact ? { xs: 1.35, sm: 1.75 } : 0.75, py: isCompact ? { xs: 1.35, sm: 1.65 } : 1.5, display: 'flex', flexDirection: 'column', pointerEvents: isEditMode ? 'none' : 'auto' }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: isCompact ? { xs: 0.75, sm: 1.15 } : 1.35 }}>
           {!isEditMode && (
             <Checkbox
               checked={isCompleted}
@@ -628,8 +627,37 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                 toggleTaskCompletion(task.id);
               }}
               disabled={!allSubTasksCompleted && task.subTasks.length > 0}
-              icon={<RadioButtonUncheckedIcon sx={{ fontSize: isCompact ? { xs: 19, sm: 22 } : 22, color: 'text.secondary', opacity: 0.7 }} />}
-              checkedIcon={<CheckCircleIcon sx={{ fontSize: isCompact ? { xs: 19, sm: 22 } : 22, color: 'success.main' }} />}
+              icon={
+                <Box
+                  sx={{
+                    width: isCompact ? 19 : 20,
+                    height: isCompact ? 19 : 20,
+                    borderRadius: '6px',
+                    border: '1.5px solid',
+                    borderColor: (!allSubTasksCompleted && task.subTasks.length > 0) ? 'text.disabled' : 'primary.main',
+                    opacity: (!allSubTasksCompleted && task.subTasks.length > 0) ? 0.45 : 1,
+                    transition: 'border-color 0.15s ease',
+                  }}
+                />
+              }
+              checkedIcon={
+                <Box
+                  sx={{
+                    width: isCompact ? 19 : 20,
+                    height: isCompact ? 19 : 20,
+                    borderRadius: '6px',
+                    border: '1.5px solid',
+                    borderColor: 'success.main',
+                    bgcolor: 'success.main',
+                    color: isDark ? '#171412' : '#FFFFFF',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <CheckIcon sx={{ fontSize: 14, strokeWidth: 2 }} />
+                </Box>
+              }
               sx={{
                 p: 0.25,
                 mt: 0.1,
@@ -649,58 +677,58 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
               setExpanded(!expanded);
             }}
           >
-            <Typography 
-              variant="subtitle1" 
-              sx={{ 
-                fontWeight: 600, 
-                fontSize: isCompact ? { xs: '0.84rem', sm: '0.96rem' } : '0.96rem',
-                lineHeight: 1.35,
-                textDecoration: isCompleted ? 'line-through' : 'none',
-                color: isCompleted ? 'text.secondary' : 'text.primary',
-                wordBreak: 'break-word',
-              }}
-            >
-              {task.title}
-            </Typography>
-
-            {/* Unified metadata pill row */}
-            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, mt: 0.75 }}>
-              <Box
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  px: 1,
-                  py: 0.2,
-                  borderRadius: 9999,
-                  bgcolor: 'background.surfaceVariant',
-                  color: 'text.secondary',
-                  fontSize: '0.7rem',
-                  fontWeight: 500,
-                  lineHeight: 1.4,
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, flexWrap: isCompact ? 'wrap' : 'nowrap' }}>
+              <Typography 
+                variant="subtitle1" 
+                sx={{ 
+                  fontWeight: 600, 
+                  fontSize: isCompact ? { xs: '0.84rem', sm: '0.95rem' } : '0.96rem',
+                  lineHeight: 1.35,
+                  textDecoration: isCompleted ? 'line-through' : 'none',
+                  color: isCompleted ? 'text.secondary' : 'text.primary',
+                  wordBreak: 'break-word',
+                  flex: 1,
+                  minWidth: 0,
                 }}
               >
+                {task.title}
+              </Typography>
+              {!isCompact && headerTimePill}
+            </Box>
+
+            {/* Editorial typographic metadata line */}
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.65, mt: 0.55, fontSize: '0.76rem', color: 'text.secondary', lineHeight: 1.4 }}>
+              {task.categoryColor && (
+                <Box
+                  component="span"
+                  sx={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    bgcolor: task.categoryColor,
+                    flexShrink: 0,
+                    opacity: isCompleted ? 0.45 : 0.9,
+                  }}
+                />
+              )}
+              <Box component="span" sx={{ fontWeight: 500 }}>
                 {getTypeLabel()}{specificDaysString ? ` · ${specificDaysString}` : ''}
               </Box>
 
               {streak > 0 && (
                 <MuiTooltip title={`${streak} ${(task.type === 'weekly' || task.type === 'x-times') ? 'Wochen' : 'Tage'} in Folge!`}>
                   <Box
+                    component="span"
                     sx={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 0.25,
-                      px: 0.9,
-                      py: 0.2,
-                      borderRadius: 9999,
-                      bgcolor: alpha(muiTheme.palette.warning.main, isDark ? 0.18 : 0.14),
-                      color: isDark ? '#FDD663' : '#C25E00',
-                      fontSize: '0.7rem',
+                      color: 'warning.main',
                       fontWeight: 600,
-                      lineHeight: 1.4,
+                      fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    <LocalFireDepartmentIcon sx={{ fontSize: 13 }} />
-                    {streak}
+                    · {streak} {(task.type === 'weekly' || task.type === 'x-times') ? 'Wo.' : 'Tage'}
                   </Box>
                 </MuiTooltip>
               )}
@@ -708,29 +736,17 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
               {consistencyScore !== null && (
                 <MuiTooltip title={`Zuverlässigkeit der letzten ${tooltipDays} Tage`}>
                   <Box
+                    component="span"
                     sx={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      px: 0.9,
-                      py: 0.2,
-                      borderRadius: 9999,
-                      bgcolor: alpha(
-                        consistencyScore >= 80
-                          ? muiTheme.palette.success.main
-                          : (consistencyScore >= 50 ? muiTheme.palette.warning.main : muiTheme.palette.error.main),
-                        isDark ? 0.16 : 0.12
-                      ),
                       color:
                         consistencyScore >= 80
                           ? 'success.main'
                           : (consistencyScore >= 50 ? 'warning.main' : 'error.main'),
-                      fontSize: '0.7rem',
                       fontWeight: 600,
-                      lineHeight: 1.4,
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {consistencyScore}%
+                    · {consistencyScore}%
                   </Box>
                 </MuiTooltip>
               )}
@@ -738,27 +754,22 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
               {task.isShared && (
                 <MuiTooltip title="Geteilte Aufgabe">
                   <Box
+                    component="span"
                     sx={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 0.4,
-                      px: 0.85,
-                      py: 0.2,
-                      borderRadius: 9999,
-                      bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.1),
+                      gap: 0.35,
                       color: 'primary.main',
-                      fontSize: '0.7rem',
                       fontWeight: 500,
-                      lineHeight: 1.4,
                     }}
                   >
-                    <GroupIcon sx={{ fontSize: 13 }} />
+                    · <GroupIcon sx={{ fontSize: 13 }} />
                     {completedByToday && isCompleted ? completedByToday : 'Geteilt'}
                   </Box>
                 </MuiTooltip>
               )}
 
-              {headerTimePill}
+              {isCompact && headerTimePill}
             </Box>
 
             {!hasValidCategory && categories.length > 0 && (
@@ -778,7 +789,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                     fontSize: '0.75rem', 
                     height: 28,
                     bgcolor: 'background.surfaceVariant',
-                    borderRadius: 9999,
+                    borderRadius: '8px',
                     '& .MuiOutlinedInput-notchedOutline': { border: 'none' },
                     '&:hover .MuiOutlinedInput-notchedOutline': { border: 'none' }
                   }}
@@ -792,8 +803,8 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
             )}
 
             {totalSubTasksCount > 0 && (
-              <Box sx={{ mt: 1.25 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+              <Box sx={{ mt: 1.15 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.45 }}>
                   <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', fontWeight: 500 }}>
                     Teilaufgaben
                   </Typography>
@@ -801,7 +812,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                     {completedSubTasksCount}/{totalSubTasksCount} · {progressPercentage}%
                   </Typography>
                 </Box>
-                <LinearProgress variant="determinate" value={progressPercentage} sx={{ height: 5, borderRadius: 9999 }} />
+                <LinearProgress variant="determinate" value={progressPercentage} sx={{ height: 4, borderRadius: 9999 }} />
               </Box>
             )}
           </Box>
@@ -823,13 +834,13 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
           )}
         </Box>
 
-        {!isCompact && (
+        {!isCompact && (task.subTasks.length > 0 || task.type !== 'general') && (
           <Collapse in={expanded} timeout={220}>
             <Box
               sx={{
                 mt: 1.5,
                 p: 1.5,
-                borderRadius: '14px',
+                borderRadius: '12px',
                 bgcolor: 'background.surfaceVariant',
                 display: 'flex',
                 flexDirection: 'column',
@@ -847,9 +858,9 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                         gap: 1,
                         py: 0.35,
                         px: 0.5,
-                        borderRadius: '10px',
+                        borderRadius: '8px',
                         '&:hover': {
-                          bgcolor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)',
+                          bgcolor: isDark ? 'rgba(244,234,221,0.04)' : 'rgba(42,33,26,0.03)',
                         },
                       }}
                     >
@@ -860,8 +871,35 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                           toggleSubTask(task.id, st.id);
                         }}
                         size="small"
-                        icon={<RadioButtonUncheckedIcon sx={{ fontSize: 18, color: 'text.secondary' }} />}
-                        checkedIcon={<CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />}
+                        icon={
+                          <Box
+                            sx={{
+                              width: 17,
+                              height: 17,
+                              borderRadius: '5px',
+                              border: '1.5px solid',
+                              borderColor: 'primary.main',
+                            }}
+                          />
+                        }
+                        checkedIcon={
+                          <Box
+                            sx={{
+                              width: 17,
+                              height: 17,
+                              borderRadius: '5px',
+                              border: '1.5px solid',
+                              borderColor: 'success.main',
+                              bgcolor: 'success.main',
+                              color: isDark ? '#171412' : '#FFFFFF',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <CheckIcon sx={{ fontSize: 12, strokeWidth: 2 }} />
+                          </Box>
+                        }
                         sx={{ p: 0.25 }}
                       />
                       <Typography 
@@ -950,7 +988,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                               bgcolor: isDone
                                 ? 'success.main'
                                 : (!isScheduled ? 'transparent' : 'background.paper'),
-                              color: isDone ? (isDark ? '#131314' : '#FFFFFF') : 'text.disabled',
+                              color: isDone ? (isDark ? '#171412' : '#FFFFFF') : 'text.disabled',
                               border: (!isScheduled && !isDone) ? 'none' : '1.5px solid',
                               borderColor: isDone
                                 ? 'success.main'
@@ -999,8 +1037,36 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                     toggleTaskCompletion(task.id);
                   }}
                   disabled={!allSubTasksCompleted && task.subTasks.length > 0}
-                  icon={<RadioButtonUncheckedIcon sx={{ fontSize: 22, color: 'text.secondary', opacity: 0.7 }} />}
-                  checkedIcon={<CheckCircleIcon sx={{ fontSize: 22, color: 'success.main' }} />}
+                  icon={
+                    <Box
+                      sx={{
+                        width: 21,
+                        height: 21,
+                        borderRadius: '6px',
+                        border: '1.5px solid',
+                        borderColor: (!allSubTasksCompleted && task.subTasks.length > 0) ? 'text.disabled' : 'primary.main',
+                        opacity: (!allSubTasksCompleted && task.subTasks.length > 0) ? 0.45 : 1,
+                      }}
+                    />
+                  }
+                  checkedIcon={
+                    <Box
+                      sx={{
+                        width: 21,
+                        height: 21,
+                        borderRadius: '6px',
+                        border: '1.5px solid',
+                        borderColor: 'success.main',
+                        bgcolor: 'success.main',
+                        color: isDark ? '#171412' : '#FFFFFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <CheckIcon sx={{ fontSize: 15, strokeWidth: 2 }} />
+                    </Box>
+                  }
                   sx={{ p: 0.25, mt: 0.1 }}
                 />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -1029,7 +1095,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                         alignItems: 'center',
                         px: 1,
                         py: 0.2,
-                        borderRadius: 9999,
+                        borderRadius: '8px',
                         bgcolor: 'background.surfaceVariant',
                         color: 'text.secondary',
                         fontSize: '0.72rem',
@@ -1046,9 +1112,9 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                           gap: 0.25,
                           px: 0.9,
                           py: 0.2,
-                          borderRadius: 9999,
+                          borderRadius: '8px',
                           bgcolor: alpha(muiTheme.palette.warning.main, isDark ? 0.18 : 0.14),
-                          color: isDark ? '#FDD663' : '#C25E00',
+                          color: 'warning.main',
                           fontSize: '0.72rem',
                           fontWeight: 600,
                         }}
@@ -1064,7 +1130,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                           alignItems: 'center',
                           px: 0.9,
                           py: 0.2,
-                          borderRadius: 9999,
+                          borderRadius: '8px',
                           bgcolor: alpha(
                             consistencyScore >= 80
                               ? muiTheme.palette.success.main
@@ -1101,7 +1167,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                       {completedSubTasksCount}/{totalSubTasksCount} · {progressPercentage}%
                     </Typography>
                   </Box>
-                  <LinearProgress variant="determinate" value={progressPercentage} sx={{ height: 5, borderRadius: 9999 }} />
+                  <LinearProgress variant="determinate" value={progressPercentage} sx={{ height: 4, borderRadius: 9999 }} />
                 </Box>
               )}
 
@@ -1109,7 +1175,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                 <Box
                   sx={{
                     p: 1.5,
-                    borderRadius: '16px',
+                    borderRadius: '14px',
                     bgcolor: 'background.surfaceVariant',
                     display: 'flex',
                     flexDirection: 'column',
@@ -1127,7 +1193,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                             gap: 1,
                             py: 0.35,
                             px: 0.5,
-                            borderRadius: '10px',
+                            borderRadius: '8px',
                           }}
                         >
                           <Checkbox
@@ -1137,8 +1203,35 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                               toggleSubTask(task.id, st.id);
                             }}
                             size="small"
-                            icon={<RadioButtonUncheckedIcon sx={{ fontSize: 18, color: 'text.secondary' }} />}
-                            checkedIcon={<CheckCircleIcon sx={{ fontSize: 18, color: 'success.main' }} />}
+                            icon={
+                              <Box
+                                sx={{
+                                  width: 17,
+                                  height: 17,
+                                  borderRadius: '5px',
+                                  border: '1.5px solid',
+                                  borderColor: 'primary.main',
+                                }}
+                              />
+                            }
+                            checkedIcon={
+                              <Box
+                                sx={{
+                                  width: 17,
+                                  height: 17,
+                                  borderRadius: '5px',
+                                  border: '1.5px solid',
+                                  borderColor: 'success.main',
+                                  bgcolor: 'success.main',
+                                  color: isDark ? '#171412' : '#FFFFFF',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <CheckIcon sx={{ fontSize: 12, strokeWidth: 2 }} />
+                              </Box>
+                            }
                             sx={{ p: 0.25 }}
                           />
                           <Typography
@@ -1221,7 +1314,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                                   bgcolor: isDone
                                     ? 'success.main'
                                     : (!isScheduled ? 'transparent' : 'background.paper'),
-                                  color: isDone ? (isDark ? '#131314' : '#FFFFFF') : 'text.disabled',
+                                  color: isDone ? (isDark ? '#171412' : '#FFFFFF') : 'text.disabled',
                                   border: (!isScheduled && !isDone) ? 'none' : '1.5px solid',
                                   borderColor: isDone
                                     ? 'success.main'
@@ -1403,6 +1496,7 @@ const TaskGrid = () => {
     const days = [6, 5, 4, 3, 2, 1, 0].map(daysAgo => {
       const d = subDays(baseDate, daysAgo);
       const dateStr = formatLocalYmd(d);
+      const dayLabel = format(d, 'EE', { locale: de }).replace('.', '');
       const dow = d.getDay();
 
       const trackable = tasks.filter(t => {
@@ -1413,11 +1507,11 @@ const TaskGrid = () => {
         return true;
       });
 
-      if (trackable.length === 0) return { dateStr, perfect: false };
+      if (trackable.length === 0) return { dateStr, dayLabel, perfect: false };
       const isPerfect = trackable.every(
         t => (t.completedDates || []).includes(dateStr) || (t.isShared && t.completedByMap && t.completedByMap[dateStr])
       );
-      return { dateStr, perfect: isPerfect };
+      return { dateStr, dayLabel, perfect: isPerfect };
     });
 
     return { perfectDays: days, allPerfect: days.every(d => d.perfect) };
@@ -1631,13 +1725,13 @@ const TaskGrid = () => {
               gap: 1.25,
               px: 2,
               py: 1,
-              borderRadius: 9999,
-              bgcolor: isDark ? alpha('#1E1F20', 0.94) : alpha('#FFFFFF', 0.94),
+              borderRadius: '14px',
+              bgcolor: isDark ? alpha('#211D1A', 0.94) : alpha('#FFFDF9', 0.94),
               backdropFilter: 'blur(16px)',
               WebkitBackdropFilter: 'blur(16px)',
               border: '1px solid',
               borderColor: 'divider',
-              boxShadow: isDark ? '0 8px 28px rgba(0,0,0,0.45)' : '0 8px 24px rgba(0,0,0,0.1)',
+              boxShadow: isDark ? '0 8px 28px rgba(0,0,0,0.45)' : '0 8px 24px rgba(38,31,26,0.1)',
             }}
           >
             <Typography variant="body2" fontWeight={600} color="text.secondary" sx={{ px: 0.75, display: { xs: 'none', sm: 'block' } }}>
@@ -1649,7 +1743,7 @@ const TaskGrid = () => {
               size="small"
               startIcon={<AddIcon fontSize="small" />}
               onClick={() => setIsCreatingNew(true)}
-              sx={{ borderRadius: 9999 }}
+              sx={{ borderRadius: '10px' }}
             >
               Neue Aufgabe
             </Button>
@@ -1658,7 +1752,7 @@ const TaskGrid = () => {
               color="success"
               size="small"
               onClick={() => setIsEditMode(false)}
-              sx={{ borderRadius: 9999 }}
+              sx={{ borderRadius: '10px' }}
             >
               Fertig
             </Button>
@@ -1666,43 +1760,65 @@ const TaskGrid = () => {
         </Box>
       )}
 
-      {/* Google One Style Daily Progress Hero Card */}
+      {/* Editorial Paper Daily Progress Header */}
       {!vacationMode && totalTasks > 0 && (
-        <Card
+        <Box
           sx={{
-            p: { xs: 2.25, sm: 3 },
-            borderRadius: '24px',
+            pb: 2.5,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
             display: 'flex',
             flexDirection: 'column',
-            gap: 2,
+            gap: 1.75,
           }}
         >
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
             <Box>
-              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, fontSize: '0.78rem', display: 'block', mb: 0.25 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  fontWeight: 700,
+                  fontSize: '0.72rem',
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: 'primary.main',
+                  display: 'block',
+                  mb: 0.35,
+                }}
+              >
                 {formattedToday}
               </Typography>
               <MuiTooltip title="Dein Tagesziel umfasst nur wiederkehrende Routinen (z.B. täglich oder an bestimmten Tagen). Allgemeine To-Dos werden hier nicht mitgezählt, damit sie deine tägliche Serie nicht blockieren.">
-                <Typography variant="h5" sx={{ fontWeight: 700, cursor: 'help', display: 'inline-block' }}>
-                  Tagesziel
+                <Typography
+                  variant="h4"
+                  sx={{
+                    fontWeight: 700,
+                    cursor: 'help',
+                    display: 'inline-block',
+                    fontSize: { xs: '1.5rem', sm: '1.75rem' },
+                    lineHeight: 1.15,
+                  }}
+                >
+                  Heute im Blick
                 </Typography>
               </MuiTooltip>
             </Box>
 
-            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
+            <Box sx={{ textAlign: 'right' }}>
               <Typography
                 variant="h4"
                 sx={{
                   fontWeight: 700,
                   color: progressPercent === 100 ? 'success.main' : 'primary.main',
                   fontVariantNumeric: 'tabular-nums',
-                  lineHeight: 1,
+                  lineHeight: 1.05,
+                  fontSize: { xs: '1.5rem', sm: '1.75rem' },
                 }}
               >
-                {progressPercent}%
+                {completedTasks}/{totalTasks}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
-                ({completedTasks}/{totalTasks})
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', display: 'block', mt: 0.25 }}>
+                Routinen erledigt · {progressPercent}%
               </Typography>
             </Box>
           </Box>
@@ -1711,37 +1827,39 @@ const TaskGrid = () => {
             variant="determinate"
             value={progressPercent}
             color={progressPercent === 100 ? 'success' : 'primary'}
-            sx={{ height: 10, borderRadius: 9999 }}
+            sx={{ height: 6, borderRadius: 9999 }}
           />
 
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.25 }}>
             <MuiTooltip title={allPerfect ? 'Perfekte Woche!' : 'Perfekte Tage (Letzte 7 Tage)'}>
-              <Box
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 0.5,
-                  px: 1.5,
-                  py: 0.6,
-                  borderRadius: 9999,
-                  bgcolor: 'background.surfaceVariant',
-                }}
-              >
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, mr: 0.5, fontSize: '0.72rem' }}>
-                  7 Tage
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, fontSize: '0.74rem' }}>
+                  Wochen-Rhythmus
                 </Typography>
-                {perfectDays.map((d) => (
-                  <LocalFireDepartmentIcon
-                    key={d.dateStr}
-                    sx={{
-                      fontSize: '1.05rem',
-                      color: d.perfect ? (allPerfect ? '#F9AB00' : 'warning.main') : (isDark ? 'rgba(255,255,255,0.16)' : 'rgba(31,31,31,0.16)'),
-                      filter: (allPerfect && d.perfect) ? 'drop-shadow(0 0 4px rgba(249, 171, 0, 0.6))' : 'none',
-                      transform: (allPerfect && d.perfect) ? 'scale(1.1)' : 'scale(1)',
-                      transition: 'all 0.25s ease',
-                    }}
-                  />
-                ))}
+                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                  {perfectDays.map((d) => (
+                    <Box
+                      key={d.dateStr}
+                      sx={{
+                        px: 0.8,
+                        py: 0.3,
+                        borderRadius: '7px',
+                        fontSize: '0.69rem',
+                        fontWeight: 700,
+                        lineHeight: 1.25,
+                        bgcolor: d.perfect
+                          ? alpha(muiTheme.palette.primary.main, isDark ? 0.22 : 0.14)
+                          : 'background.surfaceVariant',
+                        color: d.perfect ? 'primary.main' : 'text.secondary',
+                        border: '1px solid',
+                        borderColor: d.perfect ? alpha(muiTheme.palette.primary.main, 0.35) : 'transparent',
+                        transition: 'all 0.2s ease',
+                      }}
+                    >
+                      {d.dayLabel}
+                    </Box>
+                  ))}
+                </Box>
               </Box>
             </MuiTooltip>
 
@@ -1753,18 +1871,19 @@ const TaskGrid = () => {
                   icon={<span style={{ fontSize: '13px', marginLeft: 8 }}>{badgeInfo.icon}</span>}
                   label={`${monthScore}% ${badgeInfo.label}`}
                   sx={{
-                    height: 30,
+                    height: 28,
                     px: 0.5,
-                    fontSize: '0.76rem',
-                    bgcolor: alpha(badgeInfo.color, isDark ? 0.18 : 0.16),
-                    color: isDark ? badgeInfo.color : '#5C4200',
+                    borderRadius: '10px',
+                    fontSize: '0.74rem',
+                    bgcolor: alpha(badgeInfo.color, isDark ? 0.18 : 0.15),
+                    color: isDark ? badgeInfo.color : 'text.primary',
                     border: '1px solid',
                     borderColor: alpha(badgeInfo.color, 0.35),
                     fontWeight: 600,
                     cursor: 'pointer',
                     transition: 'transform 0.15s ease, background-color 0.2s ease',
                     '&:hover': {
-                      bgcolor: alpha(badgeInfo.color, isDark ? 0.28 : 0.25),
+                      bgcolor: alpha(badgeInfo.color, isDark ? 0.28 : 0.24),
                       transform: 'translateY(-1px)',
                     },
                   }}
@@ -1772,10 +1891,10 @@ const TaskGrid = () => {
               </MuiTooltip>
             )}
           </Box>
-        </Card>
+        </Box>
       )}
 
-      {/* Unified Pill Quick-Add Bar */}
+      {/* Editorial Quick-Add Bar */}
       <Box
         component="form"
         onSubmit={handleQuickAdd}
@@ -1783,14 +1902,14 @@ const TaskGrid = () => {
           display: 'flex',
           alignItems: 'center',
           gap: 1,
-          pl: 2.5,
+          pl: 2,
           pr: 0.75,
-          py: 0.65,
-          borderRadius: 9999,
+          py: 0.6,
+          borderRadius: '14px',
           bgcolor: 'background.paper',
           border: '1px solid',
           borderColor: 'divider',
-          boxShadow: isDark ? 'none' : '0 1px 3px rgba(0,0,0,0.04)',
+          boxShadow: isDark ? 'none' : '0 1px 4px rgba(38,31,26,0.04)',
           transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
           '&:focus-within': {
             borderColor: 'primary.main',
@@ -1821,7 +1940,7 @@ const TaskGrid = () => {
               gap: 0.45,
               px: 1,
               py: 0.35,
-              borderRadius: 9999,
+              borderRadius: '8px',
               cursor: 'pointer',
               flexShrink: 0,
               bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.2 : 0.12),
@@ -1859,8 +1978,9 @@ const TaskGrid = () => {
           type="submit"
           aria-label="Aufgabe hinzufügen"
           sx={{
-            width: 38,
-            height: 38,
+            width: 36,
+            height: 36,
+            borderRadius: '10px',
             bgcolor: 'primary.main',
             color: 'primary.contrastText',
             '&:hover': {
@@ -1872,14 +1992,14 @@ const TaskGrid = () => {
         </IconButton>
       </Box>
 
-      {/* Main Task Categories & Grid */}
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3.5 }}>
+      {/* Main Task Categories & Checklist */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         {vacationMode ? (
           <Card
             sx={{
               p: { xs: 4, sm: 6 },
               textAlign: 'center',
-              borderRadius: '24px',
+              borderRadius: '18px',
               bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.14 : 0.08),
               borderColor: alpha(muiTheme.palette.primary.main, 0.25),
             }}
@@ -1916,20 +2036,31 @@ const TaskGrid = () => {
 
                 return (
                   <Box key={group.id}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5, px: 0.5 }}>
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        pb: 0.75,
+                        mb: taskColumns === 2 ? 1.5 : 0,
+                        px: 0.25,
+                        borderBottom: '1px solid',
+                        borderColor: 'divider',
+                      }}
+                    >
                       <Box
                         onClick={() => toggleCategory(group.id)}
                         sx={{
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: 1.25,
+                          gap: 1,
                           cursor: 'pointer',
                           userSelect: 'none',
-                          py: 0.5,
-                          pr: 1.5,
-                          borderRadius: 9999,
+                          py: 0.35,
+                          pr: 1.25,
+                          borderRadius: '8px',
                           '&:hover': {
-                            bgcolor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)',
+                            bgcolor: isDark ? 'rgba(244,234,221,0.04)' : 'rgba(42,33,26,0.03)',
                           },
                         }}
                       >
@@ -1943,30 +2074,36 @@ const TaskGrid = () => {
                         />
                         <Box
                           sx={{
-                            width: 10,
-                            height: 10,
+                            width: 8,
+                            height: 8,
                             borderRadius: '50%',
                             bgcolor: group.color !== 'text.secondary' ? group.color : 'text.secondary',
                             flexShrink: 0,
                           }}
                         />
-                        <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary', letterSpacing: '-0.01em' }}>
+                        <Typography
+                          variant="subtitle1"
+                          sx={{
+                            fontFamily: (t) => t.typography.h5.fontFamily,
+                            fontSize: '1.08rem',
+                            fontWeight: 700,
+                            color: 'text.primary',
+                            letterSpacing: '-0.01em',
+                          }}
+                        >
                           {group.label}
                         </Typography>
-                        <Box
+                        <Typography
+                          variant="caption"
                           sx={{
-                            px: 1,
-                            py: 0.15,
-                            borderRadius: 9999,
-                            bgcolor: 'background.surfaceVariant',
                             color: 'text.secondary',
-                            fontSize: '0.72rem',
+                            fontSize: '0.74rem',
                             fontWeight: 600,
                             fontVariantNumeric: 'tabular-nums',
                           }}
                         >
                           {catTasks.length}
-                        </Box>
+                        </Typography>
                       </Box>
 
                       {group.id !== 'uncategorized' && (
@@ -2009,14 +2146,20 @@ const TaskGrid = () => {
                           strategy={rectSortingStrategy}
                         >
                           <Box
-                            sx={{
-                              display: 'grid',
-                              gridTemplateColumns: taskColumns === 2
-                                ? 'repeat(2, minmax(0, 1fr))'
-                                : { xs: '1fr', sm: 'repeat(auto-fill, minmax(310px, 1fr))' },
-                              gap: taskColumns === 2 ? { xs: 1.25, sm: 1.75 } : 1.75,
-                              alignItems: 'start',
-                            }}
+                            sx={
+                              taskColumns === 2
+                                ? {
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                                    gap: { xs: 1.25, sm: 1.5 },
+                                    alignItems: 'start',
+                                  }
+                                : {
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 0,
+                                  }
+                            }
                           >
                             {catTasks.map(task => {
                               const hasAnyTimedField = Boolean(task.dueTime || (task.subTasks || []).some((st) => st?.dueTime));
@@ -2051,7 +2194,7 @@ const TaskGrid = () => {
           sx={{
             p: 4,
             textAlign: 'center',
-            borderRadius: '24px',
+            borderRadius: '18px',
             bgcolor: 'background.paper',
             display: 'flex',
             flexDirection: 'column',
@@ -2063,7 +2206,7 @@ const TaskGrid = () => {
             sx={{
               width: 48,
               height: 48,
-              borderRadius: '50%',
+              borderRadius: '14px',
               bgcolor: alpha(muiTheme.palette.success.main, isDark ? 0.18 : 0.12),
               color: 'success.main',
               display: 'flex',
@@ -2074,7 +2217,7 @@ const TaskGrid = () => {
           >
             <DoneAllIcon />
           </Box>
-          <Typography variant="h6" fontWeight={700}>
+          <Typography variant="h5" fontWeight={700}>
             Alles erledigt für heute!
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -2084,8 +2227,8 @@ const TaskGrid = () => {
       )}
 
       {!vacationMode && tasks.length === 0 && (
-        <Card sx={{ p: 4, textAlign: 'center', borderRadius: '24px', color: 'text.secondary' }}>
-          <Typography variant="h6" fontWeight={600} color="text.primary" gutterBottom>
+        <Card sx={{ p: 4, textAlign: 'center', borderRadius: '18px', color: 'text.secondary' }}>
+          <Typography variant="h5" fontWeight={700} color="text.primary" gutterBottom>
             Noch keine Aufgaben vorhanden
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -2106,8 +2249,8 @@ const TaskGrid = () => {
               userSelect: 'none',
               px: 1.5,
               py: 0.75,
-              mb: 1.5,
-              borderRadius: 9999,
+              mb: 1,
+              borderRadius: '10px',
               bgcolor: 'background.surfaceVariant',
               color: 'text.secondary',
               transition: 'background-color 0.2s ease',
@@ -2131,15 +2274,22 @@ const TaskGrid = () => {
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={() => {}}>
               <SortableContext items={doneTasks.map(t => t.id)} strategy={rectSortingStrategy}>
                 <Box
-                  sx={{
-                    display: 'grid',
-                    gridTemplateColumns: taskColumns === 2
-                      ? 'repeat(2, minmax(0, 1fr))'
-                      : { xs: '1fr', sm: 'repeat(auto-fill, minmax(310px, 1fr))' },
-                    gap: taskColumns === 2 ? { xs: 1.25, sm: 1.75 } : 1.75,
-                    alignItems: 'start',
-                    opacity: 0.72,
-                  }}
+                  sx={
+                    taskColumns === 2
+                      ? {
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                          gap: { xs: 1.25, sm: 1.5 },
+                          alignItems: 'start',
+                          opacity: 0.72,
+                        }
+                      : {
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 0,
+                          opacity: 0.72,
+                        }
+                  }
                 >
                   {doneTasks.map(task => {
                     const hasAnyTimedField = Boolean(task.dueTime || (task.subTasks || []).some((st) => st?.dueTime));
@@ -2175,9 +2325,12 @@ const TaskGrid = () => {
           sx: {
             mt: 1,
             p: 2,
-            borderRadius: '18px',
+            borderRadius: '16px',
+            bgcolor: 'background.paper',
+            backgroundImage: 'none',
             border: '1px solid',
             borderColor: 'divider',
+            boxShadow: isDark ? '0 16px 36px rgba(0,0,0,0.65)' : '0 12px 28px rgba(38,31,26,0.14)',
             width: 270,
             display: 'flex',
             flexDirection: 'column',
@@ -2185,7 +2338,7 @@ const TaskGrid = () => {
           },
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pt: 0.25 }}>
           <Typography variant="subtitle2" fontWeight={700} sx={{ fontSize: '0.86rem' }}>
             Uhrzeit wählen (optional)
           </Typography>
@@ -2197,7 +2350,7 @@ const TaskGrid = () => {
                 setQuickAddTime('');
                 setQuickTimeAnchor(null);
               }}
-              sx={{ minWidth: 'auto', px: 1, py: 0.2, fontSize: '0.72rem', borderRadius: 9999, color: 'text.secondary' }}
+              sx={{ minWidth: 'auto', px: 1, py: 0.2, fontSize: '0.72rem', borderRadius: '8px', color: 'text.secondary' }}
             >
               Entfernen
             </Button>
@@ -2217,7 +2370,7 @@ const TaskGrid = () => {
                 sx={{
                   px: 1.15,
                   py: 0.35,
-                  borderRadius: 9999,
+                  borderRadius: '8px',
                   cursor: 'pointer',
                   userSelect: 'none',
                   fontSize: '0.74rem',

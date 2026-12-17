@@ -196,11 +196,11 @@ const BookNode = ({ data }) => {
             transform: 'translate(9px, -8px)',
             borderRadius: '16px',
             background: isDark
-              ? 'linear-gradient(135deg, rgba(245, 176, 65, 0.28) 0%, rgba(94, 151, 246, 0.34) 100%)'
-              : 'linear-gradient(135deg, rgba(245, 176, 65, 0.32) 0%, rgba(94, 151, 246, 0.3) 100%)',
+              ? 'linear-gradient(135deg, rgba(226, 177, 100, 0.26) 0%, rgba(217, 130, 91, 0.32) 100%)'
+              : 'linear-gradient(135deg, rgba(181, 123, 32, 0.24) 0%, rgba(196, 99, 59, 0.24) 100%)',
             border: '1.5px solid',
-            borderColor: isDark ? 'rgba(138, 180, 248, 0.5)' : 'rgba(26, 115, 232, 0.38)',
-            boxShadow: isDark ? '0 6px 18px rgba(0,0,0,0.45)' : '0 3px 10px rgba(0,0,0,0.1)',
+            borderColor: alpha(theme.palette.primary.main, isDark ? 0.5 : 0.38),
+            boxShadow: isDark ? '0 6px 18px rgba(0,0,0,0.45)' : '0 3px 10px rgba(38,31,26,0.1)',
             zIndex: 0,
             pointerEvents: 'none',
           }}
@@ -351,11 +351,11 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
                   height: 136,
                   borderRadius: '12px',
                   background: isDark
-                    ? 'linear-gradient(155deg, rgba(245, 176, 65, 0.36) 0%, rgba(94, 151, 246, 0.44) 100%)'
-                    : 'linear-gradient(155deg, rgba(245, 176, 65, 0.44) 0%, rgba(94, 151, 246, 0.4) 100%)',
+                    ? 'linear-gradient(155deg, rgba(226, 177, 100, 0.28) 0%, rgba(217, 130, 91, 0.34) 100%)'
+                    : 'linear-gradient(155deg, rgba(181, 123, 32, 0.24) 0%, rgba(196, 99, 59, 0.24) 100%)',
                   border: '1.5px solid',
-                  borderColor: isDark ? 'rgba(138, 180, 248, 0.5)' : 'rgba(26, 115, 232, 0.38)',
-                  boxShadow: isDark ? '0 6px 18px rgba(0,0,0,0.55)' : '0 4px 12px rgba(0,0,0,0.14)',
+                  borderColor: (t) => alpha(t.palette.primary.main, isDark ? 0.5 : 0.38),
+                  boxShadow: isDark ? '0 6px 18px rgba(0,0,0,0.55)' : '0 4px 12px rgba(38,31,26,0.14)',
                 }}
               />
             )}
@@ -372,15 +372,15 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
                   gap: 0.2,
                   px: 0.55,
                   py: 0.1,
-                  borderRadius: 9999,
-                  bgcolor: 'rgba(19, 19, 20, 0.88)',
+                  borderRadius: '6px',
+                  bgcolor: 'rgba(23, 20, 18, 0.88)',
                   backdropFilter: 'blur(6px)',
-                  color: '#FFFFFF',
+                  color: '#F3ECE4',
                   fontSize: '0.62rem',
                   fontWeight: 700,
                   lineHeight: 1.25,
                   border: '1px solid',
-                  borderColor: backEd.completed ? 'rgba(129, 201, 149, 0.7)' : 'rgba(255,255,255,0.2)',
+                  borderColor: backEd.completed ? 'rgba(127, 169, 139, 0.7)' : 'rgba(244,234,221,0.2)',
                   boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
                 }}
               >
@@ -429,8 +429,8 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
                 left: 6,
                 px: 0.75,
                 py: 0.15,
-                borderRadius: 9999,
-                bgcolor: isDark ? 'rgba(19, 19, 20, 0.84)' : 'rgba(255, 255, 255, 0.92)',
+                borderRadius: '6px',
+                bgcolor: isDark ? 'rgba(23, 20, 18, 0.86)' : 'rgba(255, 253, 249, 0.94)',
                 backdropFilter: 'blur(6px)',
                 color: 'text.primary',
                 fontSize: '0.64rem',
@@ -453,7 +453,7 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
                 width: 20,
                 height: 20,
                 borderRadius: '50%',
-                bgcolor: isDark ? '#131314' : '#FFFFFF',
+                bgcolor: isDark ? '#171412' : '#FFFDF9',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -470,11 +470,12 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
                 right: 6,
                 px: 0.65,
                 py: 0.12,
-                borderRadius: 9999,
-                bgcolor: 'rgba(19, 19, 20, 0.86)',
+                borderRadius: '6px',
+                bgcolor: 'rgba(23, 20, 18, 0.88)',
                 backdropFilter: 'blur(6px)',
-                color: '#8AB4F8',
-                border: '1px solid rgba(138, 180, 248, 0.5)',
+                color: 'primary.main',
+                border: '1px solid',
+                borderColor: (t) => alpha(t.palette.primary.main, 0.5),
                 fontSize: '0.6rem',
                 fontWeight: 700,
                 lineHeight: 1.25,
@@ -492,11 +493,12 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
                 right: 6,
                 px: 0.65,
                 py: 0.12,
-                borderRadius: 9999,
-                bgcolor: 'rgba(19, 19, 20, 0.84)',
+                borderRadius: '6px',
+                bgcolor: 'rgba(23, 20, 18, 0.86)',
                 backdropFilter: 'blur(6px)',
-                color: '#D7AEFB',
-                border: '1px solid rgba(215, 174, 251, 0.45)',
+                color: 'secondary.main',
+                border: '1px solid',
+                borderColor: (t) => alpha(t.palette.secondary.main, 0.5),
                 fontSize: '0.58rem',
                 fontWeight: 700,
                 letterSpacing: '0.03em',
@@ -521,12 +523,12 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 0.25,
-                px: 0.7,
+                px: 0.65,
                 py: 0.15,
-                borderRadius: 9999,
-                bgcolor: 'rgba(19, 19, 20, 0.84)',
+                borderRadius: '6px',
+                bgcolor: 'rgba(23, 20, 18, 0.88)',
                 backdropFilter: 'blur(6px)',
-                color: '#FDD663',
+                color: '#E2B164',
                 fontSize: '0.64rem',
                 fontWeight: 700,
                 lineHeight: 1.3,
@@ -705,7 +707,7 @@ const BookUniverseMap = ({ onStartReading }) => {
     const X_BOK = 720;
     const Y_SPACING = 115;
 
-    const edgeColorSubtle = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(31,31,31,0.22)';
+    const edgeColorSubtle = isDark ? 'rgba(244,234,221,0.22)' : 'rgba(42,33,26,0.22)';
     const edgeColorPrimary = alpha(theme.palette.primary.main, 0.75);
 
     universeNames.forEach(uniName => {
@@ -791,8 +793,8 @@ const BookUniverseMap = ({ onStartReading }) => {
 
   if (books.length === 0) {
     return (
-      <Card sx={{ p: 4, textAlign: 'center', borderRadius: '24px' }}>
-        <Typography variant="h6" fontWeight={600} gutterBottom>
+      <Card sx={{ p: 4, textAlign: 'center', borderRadius: '18px' }}>
+        <Typography variant="h5" fontWeight={600} gutterBottom>
           Noch keine Bücher vorhanden
         </Typography>
         <Typography variant="body2" color="text.secondary">
@@ -811,7 +813,17 @@ const BookUniverseMap = ({ onStartReading }) => {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       {/* Slim Top Controls: Filter Pills + Compact View Switch */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.25 }}>
-        <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', flex: 1, py: 0.25 }}>
+        <Box
+          sx={{
+            display: 'flex',
+            gap: 0.75,
+            overflowX: 'auto',
+            flex: 1,
+            py: 0.25,
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': { display: 'none' },
+          }}
+        >
           {viewMode === 'explorer' && [
             { id: 'all', label: 'Alle' },
             ...universeNames.map(u => ({ id: `uni:${u}`, label: u })),
@@ -824,16 +836,16 @@ const BookUniverseMap = ({ onStartReading }) => {
                 key={pill.id}
                 onClick={() => setSelectedFilter(pill.id)}
                 sx={{
-                  px: 1.5,
-                  py: 0.6,
-                  borderRadius: 9999,
+                  px: 1.35,
+                  py: 0.5,
+                  borderRadius: '10px',
                   cursor: 'pointer',
                   userSelect: 'none',
                   flexShrink: 0,
                   fontSize: '0.78rem',
                   fontWeight: active ? 700 : 500,
                   bgcolor: active
-                    ? alpha(theme.palette.primary.main, isDark ? 0.22 : 0.14)
+                    ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12)
                     : 'background.paper',
                   border: '1px solid',
                   borderColor: active ? 'primary.main' : 'divider',
@@ -863,8 +875,9 @@ const BookUniverseMap = ({ onStartReading }) => {
             sx={{
               width: 34,
               height: 34,
+              borderRadius: '10px',
               bgcolor: (searchOpen || searchQuery.trim())
-                ? alpha(theme.palette.primary.main, isDark ? 0.22 : 0.14)
+                ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12)
                 : 'background.paper',
               border: '1px solid',
               borderColor: (searchOpen || searchQuery.trim()) ? 'primary.main' : 'divider',
@@ -887,8 +900,9 @@ const BookUniverseMap = ({ onStartReading }) => {
                   position: 'relative',
                   width: 34,
                   height: 34,
+                  borderRadius: '10px',
                   bgcolor: (categoryFilter !== 'all' || tagFilter !== 'all')
-                    ? alpha(theme.palette.primary.main, isDark ? 0.22 : 0.14)
+                    ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12)
                     : 'background.paper',
                   border: '1px solid',
                   borderColor: (categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'divider',
@@ -988,7 +1002,7 @@ const BookUniverseMap = ({ onStartReading }) => {
             sx={{
               display: 'inline-flex',
               p: 0.35,
-              borderRadius: 9999,
+              borderRadius: '10px',
               bgcolor: 'background.paper',
               border: '1px solid',
               borderColor: 'divider',
@@ -1009,7 +1023,8 @@ const BookUniverseMap = ({ onStartReading }) => {
                   sx={{
                     width: 30,
                     height: 30,
-                    bgcolor: active ? alpha(theme.palette.primary.main, isDark ? 0.22 : 0.14) : 'transparent',
+                    borderRadius: '8px',
+                    bgcolor: active ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12) : 'transparent',
                     color: active ? 'primary.main' : 'text.secondary',
                   }}
                 >
@@ -1045,14 +1060,24 @@ const BookUniverseMap = ({ onStartReading }) => {
                 </IconButton>
               </InputAdornment>
             ) : null,
-            sx: { borderRadius: '14px', bgcolor: 'background.paper' },
+            sx: { borderRadius: '12px', bgcolor: 'background.paper' },
           }}
         />
       </Collapse>
 
       {/* Compact Language Filter Row (shown once at least one book has a language) */}
       {(availableLanguages.length > 0 || categoryFilter !== 'all' || tagFilter !== 'all') && (
-        <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', py: 0.15, alignItems: 'center' }}>
+        <Box
+          sx={{
+            display: 'flex',
+            gap: 0.75,
+            overflowX: 'auto',
+            py: 0.15,
+            alignItems: 'center',
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': { display: 'none' },
+          }}
+        >
           {availableLanguages.length > 0 && [
             { id: 'all', label: 'Alle Sprachen' },
             ...availableLanguages.map((code) => {
@@ -1072,14 +1097,14 @@ const BookUniverseMap = ({ onStartReading }) => {
                 sx={{
                   px: 1.35,
                   py: 0.45,
-                  borderRadius: 9999,
+                  borderRadius: '10px',
                   cursor: 'pointer',
                   userSelect: 'none',
                   flexShrink: 0,
                   fontSize: '0.74rem',
                   fontWeight: active ? 700 : 500,
                   bgcolor: active
-                    ? alpha(theme.palette.secondary.main, isDark ? 0.22 : 0.14)
+                    ? alpha(theme.palette.secondary.main, isDark ? 0.18 : 0.12)
                     : 'background.paper',
                   border: '1px solid',
                   borderColor: active ? 'secondary.main' : 'divider',
@@ -1100,12 +1125,12 @@ const BookUniverseMap = ({ onStartReading }) => {
                 gap: 0.4,
                 px: 1.2,
                 py: 0.45,
-                borderRadius: 9999,
+                borderRadius: '10px',
                 cursor: 'pointer',
                 flexShrink: 0,
                 fontSize: '0.72rem',
                 fontWeight: 600,
-                bgcolor: alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12),
+                bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
                 color: 'primary.main',
               }}
             >
@@ -1139,7 +1164,7 @@ const BookUniverseMap = ({ onStartReading }) => {
       )}
 
       {!hasFilteredResults ? (
-        <Card sx={{ p: 4, textAlign: 'center', borderRadius: '24px' }}>
+        <Card sx={{ p: 4, textAlign: 'center', borderRadius: '18px' }}>
           <Typography variant="subtitle1" fontWeight={600} gutterBottom>
             Keine Bücher für diesen Filter
           </Typography>
@@ -1155,7 +1180,7 @@ const BookUniverseMap = ({ onStartReading }) => {
               setCategoryFilter('all');
               setTagFilter('all');
             }}
-            sx={{ borderRadius: 9999 }}
+            sx={{ borderRadius: '10px' }}
           >
             Filter zurücksetzen
           </Button>
@@ -1177,21 +1202,25 @@ const BookUniverseMap = ({ onStartReading }) => {
               const isCollapsed = !!collapsedNodes[uniKey];
 
               return (
-                <Card key={uniKey} sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '24px' }}>
+                <Card key={uniKey} sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '18px' }}>
                   <Box
                     onClick={() => toggleNode(uniKey)}
                     sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, cursor: 'pointer', userSelect: 'none' }}
                   >
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.1, minWidth: 0 }}>
                       <PublicIcon sx={{ fontSize: 20, color: 'primary.main', flexShrink: 0 }} />
-                      <Typography variant="h6" fontWeight={700} sx={{ fontSize: '1.05rem', lineHeight: 1.2 }}>
+                      <Typography
+                        variant="h6"
+                        fontWeight={600}
+                        sx={{ fontFamily: (t) => t.typography.h5.fontFamily, fontSize: '1.08rem', lineHeight: 1.2 }}
+                      >
                         {uniName}
                       </Typography>
                       <Box
                         sx={{
                           px: 0.95,
                           py: 0.15,
-                          borderRadius: 9999,
+                          borderRadius: '8px',
                           bgcolor: alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12),
                           color: 'primary.main',
                           fontSize: '0.7rem',
@@ -1238,7 +1267,7 @@ const BookUniverseMap = ({ onStartReading }) => {
 
           {/* Standalone Series */}
           {(selectedFilter === 'all' || selectedFilter === 'series') && standaloneSeriesNames.length > 0 && (
-            <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '24px' }}>
+            <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '18px' }}>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
                 {standaloneSeriesNames.map(serName =>
                   renderSeriesShelf(serName, hierarchy.standaloneSeries[serName], `st-ser-${serName}`)
@@ -1249,8 +1278,8 @@ const BookUniverseMap = ({ onStartReading }) => {
 
           {/* Standalone Books */}
           {(selectedFilter === 'all' || selectedFilter === 'standalone') && hierarchy.standaloneBooks.length > 0 && (
-            <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '24px' }}>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
+            <Card sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: '18px' }}>
+              <Typography variant="subtitle2" fontWeight={600} sx={{ fontFamily: (t) => t.typography.h5.fontFamily, fontSize: '1rem', mb: 1.5 }}>
                 Einzelbücher
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, pt: 0.25 }}>
@@ -1263,13 +1292,13 @@ const BookUniverseMap = ({ onStartReading }) => {
         </Box>
       ) : (
         /* Optional Classic 2D ReactFlow Map */
-        <Card sx={{ p: 0, borderRadius: '24px', overflow: 'hidden', height: '65vh', minHeight: 480, display: 'flex', flexDirection: 'column' }}>
+        <Card sx={{ p: 0, borderRadius: '18px', overflow: 'hidden', height: '65vh', minHeight: 480, display: 'flex', flexDirection: 'column' }}>
           <Box
             sx={{
               flexGrow: 1,
               width: '100%',
               position: 'relative',
-              bgcolor: isDark ? '#151618' : '#F8FAFD',
+              bgcolor: isDark ? '#171412' : '#FAF6F0',
               '& .react-flow__controls': {
                 borderRadius: '14px',
                 overflow: 'hidden',
@@ -1301,7 +1330,7 @@ const BookUniverseMap = ({ onStartReading }) => {
               maxZoom={1.5}
               attributionPosition="bottom-right"
             >
-              <Background gap={22} size={1.2} color={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(31,31,31,0.08)'} />
+              <Background gap={22} size={1.2} color={isDark ? 'rgba(244,234,221,0.09)' : 'rgba(42,33,26,0.09)'} />
               <Controls showInteractive={false} />
             </ReactFlow>
           </Box>

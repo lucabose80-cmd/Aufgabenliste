@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTaskContext } from '../context/TaskContext';
-import { Box, Typography, Button, Card, CardContent, Divider, Stack } from '@mui/material';
+import { Box, Typography, Button, Card, CardContent, Stack } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import { CHANGELOG_ENTRIES } from '../data/changelog';
@@ -42,13 +43,13 @@ const Invitations = ({ onClose, hasUpdate, onClearUpdate }) => {
 
   return (
     <Box sx={{ p: { xs: 2.5, sm: 3 } }}>
-      <Typography variant="h6" gutterBottom fontWeight={700} sx={{ mb: 2 }}>Benachrichtigungen</Typography>
+      <Typography variant="h5" gutterBottom fontWeight={600} sx={{ mb: 2 }}>Benachrichtigungen</Typography>
       <Stack spacing={2}>
         {hasUpdate && latestRelease && (
           <Card
             sx={{
-              borderRadius: '18px',
-              bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(138, 180, 248, 0.14)' : 'rgba(26, 115, 232, 0.08)',
+              borderRadius: '16px',
+              bgcolor: (t) => alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.14 : 0.08),
               borderColor: 'primary.main',
             }}
           >
@@ -72,7 +73,7 @@ const Invitations = ({ onClose, hasUpdate, onClearUpdate }) => {
         )}
 
         {pendingTasks.map(task => (
-          <Card key={task.id} sx={{ borderRadius: '18px', bgcolor: 'background.surfaceVariant', border: 'none' }}>
+          <Card key={task.id} sx={{ borderRadius: '16px', bgcolor: 'background.surfaceVariant', border: '1px solid', borderColor: 'divider' }}>
             <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
               <Typography variant="caption" color="primary.main" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 Aufgabe geteilt
@@ -106,7 +107,7 @@ const Invitations = ({ onClose, hasUpdate, onClearUpdate }) => {
         ))}
 
         {pendingLists.map(list => (
-          <Card key={list.id} sx={{ borderRadius: '18px', bgcolor: 'background.surfaceVariant', border: 'none' }}>
+          <Card key={list.id} sx={{ borderRadius: '16px', bgcolor: 'background.surfaceVariant', border: '1px solid', borderColor: 'divider' }}>
             <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
               <Typography variant="caption" color="secondary.main" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 Einkaufsliste geteilt

@@ -43,7 +43,7 @@ const Sidebar = ({ currentView, setCurrentView, isOpen, toggleSidebar }) => {
           sx={{
             width: 36,
             height: 36,
-            borderRadius: '12px',
+            borderRadius: '10px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -53,7 +53,7 @@ const Sidebar = ({ currentView, setCurrentView, isOpen, toggleSidebar }) => {
         >
           <CheckBoxIcon fontSize="small" />
         </Box>
-        <Typography variant="h6" fontWeight={700} sx={{ letterSpacing: '-0.02em', color: 'text.primary' }}>
+        <Typography variant="h5" fontWeight={700} sx={{ letterSpacing: '-0.02em', color: 'text.primary' }}>
           TaskMaster
         </Typography>
       </Box>
@@ -69,7 +69,7 @@ const Sidebar = ({ currentView, setCurrentView, isOpen, toggleSidebar }) => {
                   if (isMobile) toggleSidebar();
                 }}
                 sx={{
-                  borderRadius: 9999,
+                  borderRadius: '12px',
                   px: 2,
                   py: 1.1,
                   transition: 'background-color 0.2s ease, color 0.2s ease',
@@ -114,7 +114,7 @@ const Sidebar = ({ currentView, setCurrentView, isOpen, toggleSidebar }) => {
               if (isMobile) toggleSidebar();
             }}
             sx={{
-              borderRadius: 9999,
+              borderRadius: '12px',
               bgcolor: 'background.paper',
               color: 'text.primary',
               borderColor: 'divider',

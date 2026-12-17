@@ -10,7 +10,7 @@ import CloseIcon from '@mui/icons-material/Close';
 const CategoriesManager = ({ isEmbedded }) => {
   const { categories, addCategory, updateCategory, deleteCategory } = useTaskContext();
   const [newCatName, setNewCatName] = useState('');
-  const [newCatColor, setNewCatColor] = useState('#6366f1');
+  const [newCatColor, setNewCatColor] = useState('#C4633B');
   
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
@@ -67,7 +67,7 @@ const CategoriesManager = ({ isEmbedded }) => {
 
   return (
     <Container {...containerProps}>
-      {!isEmbedded && <Typography variant="h6" sx={{ mb: 3, fontWeight: 'bold' }}>Kategorien verwalten</Typography>}
+      {!isEmbedded && <Typography variant="h5" sx={{ mb: 3, fontWeight: 600 }}>Kategorien verwalten</Typography>}
       
       <Box component="form" onSubmit={handleAdd} sx={{ display: 'flex', gap: 1.5, mb: 3, alignItems: 'center', flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
         <TextField 
@@ -82,7 +82,7 @@ const CategoriesManager = ({ isEmbedded }) => {
             type="color" 
             value={newCatColor} 
             onChange={e => setNewCatColor(e.target.value)} 
-            style={{ width: '40px', height: '40px', padding: '0', cursor: 'pointer', border: 'none', borderRadius: '12px', background: 'transparent', flexShrink: 0 }}
+            style={{ width: '40px', height: '40px', padding: '0', cursor: 'pointer', border: 'none', borderRadius: '10px', background: 'transparent', flexShrink: 0 }}
           />
           <Button type="submit" variant="contained" startIcon={<AddIcon fontSize="small" />} sx={{ whiteSpace: 'nowrap', flex: { xs: 1, sm: 'none' } }}>
             Hinzufügen
@@ -101,7 +101,9 @@ const CategoriesManager = ({ isEmbedded }) => {
               px: 2,
               py: 1.25,
               bgcolor: 'background.surfaceVariant',
-              borderRadius: '16px',
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: '12px',
             }}
           >
             

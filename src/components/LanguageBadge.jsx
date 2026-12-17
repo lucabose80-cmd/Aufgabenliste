@@ -34,21 +34,21 @@ export const LanguageCoverBadge = ({ languages, size = 'md' }) => {
         gap: 0.25,
         px: small ? 0.5 : 0.7,
         py: small ? 0.05 : 0.15,
-        borderRadius: 9999,
-        bgcolor: 'rgba(19, 19, 20, 0.86)',
+        borderRadius: '6px',
+        bgcolor: 'rgba(23, 20, 18, 0.88)',
         backdropFilter: 'blur(6px)',
-        color: '#F1F3F4',
+        color: '#F3ECE4',
         fontSize: small ? '0.56rem' : '0.62rem',
         fontWeight: 700,
         lineHeight: 1.25,
         letterSpacing: '0.02em',
         border: '1px solid',
         borderColor: bilingual
-          ? 'rgba(138, 180, 248, 0.65)'
-          : 'rgba(255, 255, 255, 0.14)',
+          ? 'rgba(217, 130, 91, 0.65)'
+          : 'rgba(244, 234, 221, 0.18)',
         boxShadow: bilingual
-          ? '0 2px 8px rgba(94, 151, 246, 0.35)'
-          : '0 2px 6px rgba(0, 0, 0, 0.3)',
+          ? '0 2px 8px rgba(217, 130, 91, 0.28)'
+          : '0 2px 6px rgba(0, 0, 0, 0.32)',
         whiteSpace: 'nowrap',
       }}
     >
@@ -77,12 +77,12 @@ export const LanguagePill = ({ languages, compact = false }) => {
           gap: 0.4,
           px: compact ? 0.8 : 1,
           py: 0.2,
-          borderRadius: 9999,
+          borderRadius: '8px',
           background: isDark
-            ? 'linear-gradient(135deg, rgba(245, 176, 65, 0.22) 0%, rgba(94, 151, 246, 0.24) 100%)'
-            : 'linear-gradient(135deg, rgba(245, 176, 65, 0.2) 0%, rgba(94, 151, 246, 0.18) 100%)',
+            ? 'linear-gradient(135deg, rgba(226, 177, 100, 0.22) 0%, rgba(217, 130, 91, 0.24) 100%)'
+            : 'linear-gradient(135deg, rgba(181, 123, 32, 0.16) 0%, rgba(196, 99, 59, 0.16) 100%)',
           border: '1px solid',
-          borderColor: isDark ? 'rgba(138, 180, 248, 0.38)' : 'rgba(26, 115, 232, 0.28)',
+          borderColor: alpha(theme.palette.primary.main, isDark ? 0.42 : 0.32),
           color: 'text.primary',
           fontSize: compact ? '0.65rem' : '0.7rem',
           fontWeight: 700,
@@ -109,11 +109,11 @@ export const LanguagePill = ({ languages, compact = false }) => {
         gap: 0.35,
         px: compact ? 0.8 : 1,
         py: 0.2,
-        borderRadius: 9999,
+        borderRadius: '8px',
         bgcolor: alpha(meta.accent, isDark ? 0.18 : 0.13),
         border: '1px solid',
         borderColor: alpha(meta.accent, isDark ? 0.3 : 0.25),
-        color: isDark ? '#E8EAED' : '#1F1F1F',
+        color: 'text.primary',
         fontSize: compact ? '0.65rem' : '0.7rem',
         fontWeight: 600,
         lineHeight: 1.35,
@@ -164,7 +164,7 @@ export const LanguagePicker = ({ value = [], onChange, onToggleLanguage, compact
                 gap: 0.6,
                 px: compact ? 1.25 : 1.5,
                 py: compact ? 0.5 : 0.65,
-                borderRadius: 9999,
+                borderRadius: '10px',
                 cursor: 'pointer',
                 userSelect: 'none',
                 fontSize: compact ? '0.76rem' : '0.82rem',
@@ -194,7 +194,7 @@ export const LanguagePicker = ({ value = [], onChange, onToggleLanguage, compact
               gap: 0.35,
               px: 1.15,
               py: compact ? 0.5 : 0.65,
-              borderRadius: 9999,
+              borderRadius: '10px',
               cursor: 'pointer',
               userSelect: 'none',
               fontSize: compact ? '0.72rem' : '0.76rem',
