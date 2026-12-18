@@ -20,6 +20,7 @@ import {
 import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
 import { fetchBookGenresAndTags } from '../utils/bookCoverApi';
 import { normalizeDueTime, normalizeReminderOffsets, buildUpcomingReminders } from '../utils/taskReminders';
+import { normalizeDesignStyle } from '../utils/shelfStyles';
 
 const TaskContext = createContext();
 
@@ -131,6 +132,9 @@ export const TaskProvider = ({ children }) => {
     const saved = localStorage.getItem('taskColumns');
     return saved === '2' ? 2 : 1;
   });
+  const [designStyle, setDesignStyle] = useState(() =>
+    normalizeDesignStyle(localStorage.getItem('designStyle'))
+  );
   const [readingGoalBooksPerYear, setReadingGoalBooksPerYear] = useState(() => {
     const saved = parseInt(localStorage.getItem('readingGoalBooksPerYear') || '', 10);
     return saved > 0 ? saved : null;
@@ -282,6 +286,12 @@ export const TaskProvider = ({ children }) => {
       const savedVacationMode = localStorage.getItem('vacationMode');
       if (savedVacationMode) setVacationMode(savedVacationMode === 'true');
 
+      const savedEnableReading = localStorage.getItem('enableReadingFeature');
+      if (savedEnableReading !== null) setEnableReadingFeature(savedEnableReading === 'true');
+
+      const savedDesignStyle = localStorage.getItem('designStyle');
+      if (savedDesignStyle) setDesignStyle(normalizeDesignStyle(savedDesignStyle));
+
       setIsLoading(false);
     }
   }, [user]);
@@ -302,8 +312,10 @@ export const TaskProvider = ({ children }) => {
       localStorage.setItem('pastReviewOrder', JSON.stringify(pastReviewOrder));
       localStorage.setItem('resetHour', resetHour.toString());
       localStorage.setItem('vacationMode', vacationMode ? 'true' : 'false');
+      localStorage.setItem('enableReadingFeature', enableReadingFeature ? 'true' : 'false');
+      localStorage.setItem('designStyle', designStyle);
     }
-  }, [personalTasks, categories, readingSessions, books, calorieLogs, calorieGoal, theme, accentColor, shoppingListId, pinnedNavItems, dashboardOrder, pastReviewOrder, resetHour, vacationMode, user, isLoading]);
+  }, [personalTasks, categories, readingSessions, books, calorieLogs, calorieGoal, theme, accentColor, shoppingListId, pinnedNavItems, dashboardOrder, pastReviewOrder, resetHour, vacationMode, enableReadingFeature, designStyle, user, isLoading]);
 
   const [userDisplayName, setUserDisplayName] = useState('');
 
@@ -415,6 +427,11 @@ export const TaskProvider = ({ children }) => {
         if (data.taskColumns !== undefined) {
           setTaskColumns(data.taskColumns);
           localStorage.setItem('taskColumns', String(data.taskColumns));
+        }
+        if (data.designStyle !== undefined) {
+          const validStyle = normalizeDesignStyle(data.designStyle);
+          setDesignStyle(validStyle);
+          localStorage.setItem('designStyle', validStyle);
         }
         if (data.readingGoalBooksPerYear !== undefined) {
           const val = parseInt(data.readingGoalBooksPerYear, 10);
@@ -1677,6 +1694,15 @@ export const TaskProvider = ({ children }) => {
     }
   };
 
+  const saveDesignStyle = async (style) => {
+    const validStyle = normalizeDesignStyle(style);
+    setDesignStyle(validStyle);
+    localStorage.setItem('designStyle', validStyle);
+    if (user) {
+      commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { designStyle: validStyle }, { merge: true }));
+    }
+  };
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.style.setProperty('--accent-primary', accentColor);
@@ -2079,6 +2105,8 @@ export const TaskProvider = ({ children }) => {
       enableReadingFeature,
       taskColumns,
       saveTaskColumns,
+      designStyle,
+      saveDesignStyle,
       readingGoalBooksPerYear,
       readingGoalMinutesPerDay,
       saveReadingGoals,

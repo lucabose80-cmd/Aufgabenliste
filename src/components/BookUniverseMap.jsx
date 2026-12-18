@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import {
-  Box, Card, Typography, Collapse,
-  IconButton, TextField, Button, Menu, MenuItem, Divider, InputAdornment
+  Box, Card, Typography, Collapse, LinearProgress,
+  IconButton, TextField, Button, Menu, MenuItem, Divider, InputAdornment,
+  useMediaQuery
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import PublicIcon from '@mui/icons-material/Public';
@@ -29,6 +30,7 @@ import {
 } from '../utils/bookLanguages';
 import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
 import { buildVisualEditionsForGroup } from '../utils/bookStats';
+import { chunkItems, getWoodLedgeSx, getShelfRecessSx } from '../utils/shelfStyles';
 
 /**
  * Groups books in a series shelf so two separate editions of the exact same band
@@ -290,11 +292,148 @@ const nodeTypes = {
 };
 
 // --- Cover-First Shelf Tile (dramatic, unmistakable stacked dual covers for bilingual books) ---
-const CoverShelfTile = ({ item, onSelect, isDark }) => {
+const CoverShelfTile = ({ item, onSelect, isDark, compactGrid = false, flushOnShelf = false }) => {
   const book = item.primaryBook;
   const frontEd = item.visualEditions[0] || { coverUrl: book.coverUrl, completed: item.completed, meta: null };
   const backEd = item.visualEditions.length > 1 ? item.visualEditions[1] : null;
   const isStacked = !!backEd;
+
+  if (compactGrid) {
+    return (
+      <Box
+        onClick={() => onSelect(item)}
+        sx={{
+          position: 'relative',
+          width: '100%',
+          aspectRatio: '2 / 3',
+          borderRadius: '6px 6px 2px 2px',
+          overflow: 'hidden',
+          cursor: 'pointer',
+          userSelect: 'none',
+          boxShadow: isStacked
+            ? (isDark ? '3px 0 0 rgba(217,130,91,0.45), 0 4px 12px rgba(0,0,0,0.48)' : '3px 0 0 rgba(196,99,59,0.35), 0 4px 10px rgba(42,33,26,0.2)')
+            : (isDark ? '0 4px 12px rgba(0,0,0,0.48)' : '0 4px 10px rgba(42,33,26,0.2)'),
+          opacity: item.planned ? 0.85 : (item.completed ? 0.92 : 1),
+          transition: 'transform 0.16s ease',
+          '&:hover': { transform: 'translateY(-3px)' },
+        }}
+      >
+        <BookCover
+          coverUrl={frontEd.coverUrl}
+          title={book.name}
+          width="100%"
+          height="100%"
+          borderRadius="6px 6px 2px 2px"
+          showTitleFallback
+          sx={{ height: '100%', border: 'none', boxShadow: 'none' }}
+        />
+
+        {item.seriesNumber && (
+          <Box
+            sx={{
+              position: 'absolute',
+              top: 5,
+              left: 5,
+              px: 0.6,
+              py: 0.1,
+              borderRadius: '5px',
+              bgcolor: 'rgba(20, 16, 13, 0.86)',
+              color: '#F3ECE4',
+              fontSize: '0.68rem',
+              fontWeight: 700,
+              lineHeight: 1.25,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            #{item.seriesNumber}
+          </Box>
+        )}
+
+        {item.completed ? (
+          <Box
+            sx={{
+              position: 'absolute',
+              top: 5,
+              right: 5,
+              width: 20,
+              height: 20,
+              borderRadius: '50%',
+              bgcolor: 'success.main',
+              color: '#FFFDF9',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
+            }}
+          >
+            <CheckCircleIcon sx={{ fontSize: 15 }} />
+          </Box>
+        ) : item.partiallyCompleted ? (
+          <Box
+            sx={{
+              position: 'absolute',
+              top: 5,
+              right: 5,
+              px: 0.55,
+              py: 0.1,
+              borderRadius: '5px',
+              bgcolor: 'rgba(20, 16, 13, 0.88)',
+              color: '#D9825B',
+              fontSize: '0.64rem',
+              fontWeight: 700,
+              lineHeight: 1.25,
+            }}
+          >
+            {item.doneEditions}/{item.totalEditions} ✓
+          </Box>
+        ) : item.planned ? (
+          <Box
+            sx={{
+              position: 'absolute',
+              top: 5,
+              right: 5,
+              px: 0.55,
+              py: 0.1,
+              borderRadius: '5px',
+              bgcolor: 'rgba(20, 16, 13, 0.86)',
+              color: '#E2B164',
+              fontSize: '0.64rem',
+              fontWeight: 700,
+              lineHeight: 1.25,
+            }}
+          >
+            SUB
+          </Box>
+        ) : null}
+
+        <LanguageCoverBadge languages={item.languages} size="sm" />
+
+        {item.rating && (
+          <Box
+            sx={{
+              position: 'absolute',
+              bottom: 5,
+              right: 5,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.2,
+              px: 0.5,
+              py: 0.08,
+              borderRadius: '5px',
+              bgcolor: 'rgba(20, 16, 13, 0.88)',
+              color: '#E2B164',
+              fontSize: '0.64rem',
+              fontWeight: 700,
+              lineHeight: 1.25,
+            }}
+          >
+            <StarIcon sx={{ fontSize: 10 }} />
+            {item.rating}
+          </Box>
+        )}
+      </Box>
+    );
+  }
 
   return (
     <Box
@@ -306,14 +445,14 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
         userSelect: 'none',
         display: 'flex',
         flexDirection: 'column',
-        gap: 0.85,
+        gap: flushOnShelf ? 0 : 0.85,
         transition: 'transform 0.16s ease',
         '&:hover': { transform: 'translateY(-4px)' },
         '&:active': { transform: 'scale(0.97)' },
       }}
     >
       {/* Fixed-height 154px cover stage so single and stacked tiles share the exact same shelf baseline */}
-      <Box sx={{ position: 'relative', width: isStacked ? 122 : 96, height: 154 }}>
+      <Box sx={{ position: 'relative', width: isStacked ? 122 : 96, height: flushOnShelf ? 142 : 154 }}>
         {/* Back Book Cover (clearly staggered 24px right & 12px higher with gentle fan tilt) */}
         {isStacked && (
           <Box
@@ -543,31 +682,37 @@ const CoverShelfTile = ({ item, onSelect, isDark }) => {
         </Box>
       </Box>
 
-      <Typography
-        variant="caption"
-        fontWeight={600}
-        sx={{
-          fontSize: '0.76rem',
-          lineHeight: 1.25,
-          width: isStacked ? 104 : 96,
-          color: item.completed ? 'text.secondary' : 'text.primary',
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-          px: 0.25,
-        }}
-      >
-        {book.name}
-      </Typography>
+      {!flushOnShelf && (
+        <Typography
+          variant="caption"
+          fontWeight={600}
+          sx={{
+            fontSize: '0.76rem',
+            lineHeight: 1.25,
+            width: isStacked ? 104 : 96,
+            color: item.completed ? 'text.secondary' : 'text.primary',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            overflow: 'hidden',
+            px: 0.25,
+          }}
+        >
+          {book.name}
+        </Typography>
+      )}
     </Box>
   );
 };
 
 const BookUniverseMap = ({ onStartReading }) => {
-  const { books } = useTaskContext();
+  const { books, designStyle } = useTaskContext();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
+  const isMdUp = useMediaQuery(theme.breakpoints.up('md'));
+  const isSmUp = useMediaQuery(theme.breakpoints.up('sm'));
+  const shelfCols = isMdUp ? 5 : (isSmUp ? 4 : 3);
+  const currentDesign = designStyle || 'katalog';
 
   const [viewMode, setViewMode] = useState('explorer'); // 'explorer' | '2d'
   const [selectedFilter, setSelectedFilter] = useState('all'); // 'all' | 'uni:<name>' | 'series' | 'standalone'
@@ -766,8 +911,120 @@ const BookUniverseMap = ({ onStartReading }) => {
     return { nodes: newNodes, edges: newEdges };
   }, [viewMode, hierarchy, universeNames, standaloneSeriesNames, isDark, theme.palette.primary.main]);
 
+  const renderWoodItemShelf = (items, keyPrefix) => {
+    if (!items || items.length === 0) return null;
+
+    if (currentDesign === 'buchhandlung') {
+      return (
+        <Box sx={{ overflowX: 'auto', pb: 0.5, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}>
+          <Box sx={{ display: 'inline-flex', flexDirection: 'column', minWidth: '100%' }}>
+            <Box
+              sx={{
+                ...getShelfRecessSx(isDark),
+                display: 'flex',
+                gap: 1.5,
+                px: 1.5,
+                pt: 1.5,
+                pb: 0,
+                alignItems: 'flex-end',
+              }}
+            >
+              {items.map((item) => (
+                <CoverShelfTile key={item.key} item={item} onSelect={openItemModal} isDark={isDark} flushOnShelf />
+              ))}
+            </Box>
+            <Box sx={getWoodLedgeSx(isDark)} />
+            <Box sx={{ display: 'flex', gap: 1.5, px: 1.5, mt: 0.65 }}>
+              {items.map((item) => {
+                const isStacked = item.visualEditions.length > 1;
+                return (
+                  <Typography
+                    key={`cap-${keyPrefix}-${item.key}`}
+                    onClick={() => openItemModal(item)}
+                    variant="caption"
+                    fontWeight={600}
+                    sx={{
+                      width: isStacked ? 122 : 96,
+                      flexShrink: 0,
+                      fontSize: '0.74rem',
+                      lineHeight: 1.25,
+                      color: item.completed ? 'text.secondary' : 'text.primary',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {item.primaryBook.name}
+                  </Typography>
+                );
+              })}
+            </Box>
+          </Box>
+        </Box>
+      );
+    }
+
+    // Default: katalog (3/4/5-col front-cover wooden shelves)
+    const rows = chunkItems(items, shelfCols);
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.75 }}>
+        {rows.map((row, rowIdx) => (
+          <Box key={`${keyPrefix}-row-${rowIdx}-${row[0]?.key || rowIdx}`}>
+            <Box
+              sx={{
+                ...getShelfRecessSx(isDark),
+                display: 'grid',
+                gridTemplateColumns: `repeat(${shelfCols}, minmax(0, 1fr))`,
+                gap: { xs: 1.25, sm: 1.75 },
+                px: { xs: 1.25, sm: 1.5 },
+                pt: 1.5,
+                pb: 0,
+                alignItems: 'end',
+              }}
+            >
+              {row.map((item) => (
+                <CoverShelfTile key={item.key} item={item} onSelect={openItemModal} isDark={isDark} compactGrid />
+              ))}
+            </Box>
+            <Box sx={getWoodLedgeSx(isDark)} />
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${shelfCols}, minmax(0, 1fr))`,
+                gap: { xs: 1.25, sm: 1.75 },
+                px: { xs: 1.25, sm: 1.5 },
+                mt: 0.65,
+              }}
+            >
+              {row.map((item) => (
+                <Typography
+                  key={`kcap-${keyPrefix}-${item.key}`}
+                  onClick={() => openItemModal(item)}
+                  noWrap
+                  sx={{
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    lineHeight: 1.25,
+                    textAlign: 'center',
+                    color: item.completed ? 'text.secondary' : 'text.primary',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {item.primaryBook.name}
+                </Typography>
+              ))}
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    );
+  };
+
   const renderSeriesShelf = (serName, serItems, key) => {
     const doneCount = serItems.filter(it => it.completed).length;
+    const seriesPct = serItems.length ? Math.round((doneCount / serItems.length) * 100) : 0;
     return (
       <Box key={key} sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
@@ -782,11 +1039,19 @@ const BookUniverseMap = ({ onStartReading }) => {
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', gap: 1.5, overflowX: 'auto', pb: 0.5, pt: 0.25 }}>
-          {serItems.map(item => (
-            <CoverShelfTile key={item.key} item={item} onSelect={openItemModal} isDark={isDark} />
-          ))}
-        </Box>
+        {currentDesign === 'buchhandlung' && (
+          <LinearProgress variant="determinate" value={seriesPct} sx={{ height: 3, borderRadius: 9999 }} />
+        )}
+
+        {currentDesign === 'classic' ? (
+          <Box sx={{ display: 'flex', gap: 1.5, overflowX: 'auto', pb: 0.5, pt: 0.25 }}>
+            {serItems.map(item => (
+              <CoverShelfTile key={item.key} item={item} onSelect={openItemModal} isDark={isDark} />
+            ))}
+          </Box>
+        ) : (
+          renderWoodItemShelf(serItems, key)
+        )}
       </Box>
     );
   };
@@ -1252,11 +1517,15 @@ const BookUniverseMap = ({ onStartReading }) => {
                           <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                             Einzelwerke
                           </Typography>
-                          <Box sx={{ display: 'flex', gap: 1.5, overflowX: 'auto', pb: 0.5, pt: 0.25 }}>
-                            {uniData.standaloneBooks.map(item => (
-                              <CoverShelfTile key={item.key} item={item} onSelect={openItemModal} isDark={isDark} />
-                            ))}
-                          </Box>
+                          {currentDesign === 'classic' ? (
+                            <Box sx={{ display: 'flex', gap: 1.5, overflowX: 'auto', pb: 0.5, pt: 0.25 }}>
+                              {uniData.standaloneBooks.map(item => (
+                                <CoverShelfTile key={item.key} item={item} onSelect={openItemModal} isDark={isDark} />
+                              ))}
+                            </Box>
+                          ) : (
+                            renderWoodItemShelf(uniData.standaloneBooks, `uni-${uniName}-solo`)
+                          )}
                         </Box>
                       )}
                     </Box>
@@ -1282,11 +1551,15 @@ const BookUniverseMap = ({ onStartReading }) => {
               <Typography variant="subtitle2" fontWeight={600} sx={{ fontFamily: (t) => t.typography.h5.fontFamily, fontSize: '1rem', mb: 1.5 }}>
                 Einzelbücher
               </Typography>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, pt: 0.25 }}>
-                {hierarchy.standaloneBooks.map(item => (
-                  <CoverShelfTile key={item.key} item={item} onSelect={openItemModal} isDark={isDark} />
-                ))}
-              </Box>
+              {currentDesign === 'classic' ? (
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, pt: 0.25 }}>
+                  {hierarchy.standaloneBooks.map(item => (
+                    <CoverShelfTile key={item.key} item={item} onSelect={openItemModal} isDark={isDark} />
+                  ))}
+                </Box>
+              ) : (
+                renderWoodItemShelf(hierarchy.standaloneBooks, 'standalone-all')
+              )}
             </Card>
           )}
         </Box>

@@ -36,6 +36,7 @@ const Settings = () => {
   const {
     theme, accentColor, pinnedNavItems, saveSettings, resetHour, vacationMode, saveVacationMode,
     resetTaskStatistics, enableReadingFeature, taskColumns, saveTaskColumns,
+    designStyle, saveDesignStyle,
     readingGoalBooksPerYear, readingGoalMinutesPerDay, saveReadingGoals,
     tasks, categories, books, readingSessions
   } = useTaskContext();
@@ -256,6 +257,90 @@ const Settings = () => {
                       top: 8,
                       right: 8,
                       color: swatchHex,
+                      fontSize: 18,
+                    }}
+                  />
+                )}
+              </Box>
+            );
+          })}
+        </Box>
+
+        <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 3.5, mb: 1.5, fontWeight: 600 }}>
+          Design-Stil
+        </Typography>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1.25 }}>
+          {[
+            {
+              id: 'katalog',
+              label: 'Katalog-Regal',
+              desc: 'Kompakte 3er-Cover-Regale & dichte Aufgaben-Blöcke',
+              tag: 'Standard',
+            },
+            {
+              id: 'buchhandlung',
+              label: 'Buchhandlung',
+              desc: 'Holz-Auslagen je Status & Aufgaben-Karten',
+              tag: null,
+            },
+            {
+              id: 'classic',
+              label: 'Klassisch (v2.8)',
+              desc: 'Bisheriges Editorial-Paper-Design',
+              tag: null,
+            },
+          ].map((preset) => {
+            const active = (designStyle || 'katalog') === preset.id;
+            return (
+              <Box
+                key={preset.id}
+                onClick={() => saveDesignStyle(preset.id)}
+                sx={{
+                  position: 'relative',
+                  p: 1.75,
+                  borderRadius: '14px',
+                  border: '1.5px solid',
+                  borderColor: active ? 'primary.main' : 'divider',
+                  bgcolor: active ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08) : 'background.surfaceVariant',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 0.45,
+                  transition: 'all 0.2s ease',
+                  '&:hover': { borderColor: 'primary.main' },
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pr: 3 }}>
+                  <Typography variant="body2" fontWeight={700} color={active ? 'primary.main' : 'text.primary'}>
+                    {preset.label}
+                  </Typography>
+                  {preset.tag && (
+                    <Box
+                      component="span"
+                      sx={{
+                        px: 0.7,
+                        py: 0.1,
+                        borderRadius: '6px',
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        bgcolor: alpha(muiTheme.palette.primary.main, isDark ? 0.24 : 0.14),
+                        color: 'primary.main',
+                      }}
+                    >
+                      {preset.tag}
+                    </Box>
+                  )}
+                </Box>
+                <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.35 }}>
+                  {preset.desc}
+                </Typography>
+                {active && (
+                  <CheckCircleIcon
+                    sx={{
+                      position: 'absolute',
+                      top: 10,
+                      right: 10,
+                      color: 'primary.main',
                       fontSize: 18,
                     }}
                   />

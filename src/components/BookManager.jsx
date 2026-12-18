@@ -3,7 +3,8 @@ import { useTaskContext } from '../context/TaskContext';
 import {
   Box, Card, Typography, TextField, Button, IconButton,
   Autocomplete, Checkbox, Tooltip, Dialog, DialogTitle, DialogContent,
-  DialogActions, Collapse, LinearProgress, CircularProgress, Menu, MenuItem, Divider, InputAdornment
+  DialogActions, Collapse, LinearProgress, CircularProgress, Menu, MenuItem, Divider, InputAdornment,
+  useMediaQuery
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -37,18 +38,26 @@ import {
 } from '../utils/bookLanguages';
 import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
 import { getSessionsForBookEdition } from '../utils/bookStats';
+import { chunkItems, getWoodLedgeSx, getShelfRecessSx } from '../utils/shelfStyles';
 
 const BookManager = ({ onStartReading }) => {
   const {
     books, updateBook, updateBookCover, updateBookLanguages, updateBookEdition, updateBookPlanned, deleteBook,
-    assignBookToUnassignedSessions, readingSessions, renameAuthor, renameSeries, triggerBookCompletionModal
+    assignBookToUnassignedSessions, readingSessions, renameAuthor, renameSeries, triggerBookCompletionModal,
+    designStyle,
   } = useTaskContext();
 
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
+  const isMdUp = useMediaQuery(theme.breakpoints.up('md'));
+  const isSmUp = useMediaQuery(theme.breakpoints.up('sm'));
+  const shelfCols = isMdUp ? 5 : (isSmUp ? 4 : 3);
+  const currentDesign = designStyle || 'katalog';
 
   const [expandedPlanned, setExpandedPlanned] = useState(false);
   const [expandedCompleted, setExpandedCompleted] = useState(false);
+  const [katalogStatusTab, setKatalogStatusTab] = useState('all'); // 'all' | 'active' | 'planned' | 'completed'
+  const [selectedKatalogKey, setSelectedKatalogKey] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState('all'); // 'all' | 'bilingual' | 'de' | 'en' | ...
@@ -403,6 +412,805 @@ const BookManager = ({ onStartReading }) => {
     setManageOldName('');
     setManageNewName('');
   };
+
+  const renderWoodFrontShelfRows = (entriesList, {
+    selectedKey = null,
+    onCoverClick,
+    emptyText = 'Keine Bücher vorhanden.',
+    showQuickPlay = false,
+    showPlannedReadBtn = false,
+  } = {}) => {
+    if (!entriesList || entriesList.length === 0) {
+      return (
+        <Box
+          sx={{
+            p: 3,
+            textAlign: 'center',
+            borderRadius: '14px',
+            bgcolor: 'background.paper',
+            border: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Typography variant="body2" color="text.secondary">
+            {emptyText}
+          </Typography>
+        </Box>
+      );
+    }
+
+    const rows = chunkItems(entriesList, shelfCols);
+
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.25 }}>
+        {rows.map((row, rowIdx) => (
+          <Box key={`shelf-row-${rowIdx}-${row[0]?.key || rowIdx}`}>
+            {/* Standing 2:3 Front Covers sitting flush on wooden ledge */}
+            <Box
+              sx={{
+                ...getShelfRecessSx(isDark),
+                display: 'grid',
+                gridTemplateColumns: `repeat(${shelfCols}, minmax(0, 1fr))`,
+                gap: { xs: 1.25, sm: 1.75 },
+                px: { xs: 1.25, sm: 1.75 },
+                pt: 1.75,
+                pb: 0,
+                alignItems: 'end',
+              }}
+            >
+              {row.map((entry) => {
+                const { book, langCode, coverUrl, rating, totalPages } = entry;
+                const info = getBookProgressInfo(book, langCode, totalPages);
+                const isSelected = selectedKey === entry.key;
+
+                return (
+                  <Box
+                    key={entry.key}
+                    onClick={() => onCoverClick && onCoverClick(entry)}
+                    sx={{
+                      position: 'relative',
+                      width: '100%',
+                      aspectRatio: '2 / 3',
+                      borderRadius: '6px 6px 2px 2px',
+                      overflow: 'hidden',
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                      boxShadow: isSelected
+                        ? `0 0 0 2.5px ${theme.palette.primary.main}, 0 6px 16px rgba(0, 0, 0, 0.42)`
+                        : (isDark ? '0 4px 12px rgba(0, 0, 0, 0.46)' : '0 4px 10px rgba(42, 33, 26, 0.20)'),
+                      opacity: entry.planned ? 0.88 : (entry.completed ? 0.92 : 1),
+                      transition: 'box-shadow 0.16s ease, opacity 0.16s ease',
+                      '&:hover': {
+                        boxShadow: isSelected
+                          ? `0 0 0 2.5px ${theme.palette.primary.main}, 0 6px 16px rgba(0, 0, 0, 0.42)`
+                          : `0 0 0 1.5px ${alpha(theme.palette.primary.main, 0.55)}, 0 6px 14px rgba(0, 0, 0, 0.36)`,
+                      },
+                    }}
+                  >
+                    <BookCover
+                      coverUrl={coverUrl}
+                      title={book.name}
+                      width="100%"
+                      height="100%"
+                      borderRadius="6px 6px 2px 2px"
+                      showTitleFallback
+                      sx={{ height: '100%', border: 'none', boxShadow: 'none' }}
+                    />
+
+                    {book.seriesNumber && (
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          top: 5,
+                          left: 5,
+                          px: 0.6,
+                          py: 0.1,
+                          borderRadius: '5px',
+                          bgcolor: 'rgba(20, 16, 13, 0.86)',
+                          color: '#F3ECE4',
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          lineHeight: 1.25,
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        #{book.seriesNumber}
+                      </Box>
+                    )}
+
+                    {entry.completed ? (
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          top: 5,
+                          right: 5,
+                          width: 20,
+                          height: 20,
+                          borderRadius: '50%',
+                          bgcolor: 'success.main',
+                          color: '#FFFDF9',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
+                        }}
+                      >
+                        <CheckCircleIcon sx={{ fontSize: 15 }} />
+                      </Box>
+                    ) : entry.planned ? (
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          top: 5,
+                          right: 5,
+                          px: 0.6,
+                          py: 0.1,
+                          borderRadius: '5px',
+                          bgcolor: 'rgba(20, 16, 13, 0.86)',
+                          color: '#E2B164',
+                          fontSize: '0.66rem',
+                          fontWeight: 700,
+                          lineHeight: 1.25,
+                        }}
+                      >
+                        SUB
+                      </Box>
+                    ) : null}
+
+                    {langCode && <LanguageCoverBadge languages={[langCode]} size="sm" />}
+
+                    {showQuickPlay && !entry.completed && !entry.planned && onStartReading && (
+                      <Tooltip title="Im Timer weiterlesen">
+                        <IconButton
+                          size="small"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onStartReading(book.id, langCode);
+                          }}
+                          sx={{
+                            position: 'absolute',
+                            bottom: 6,
+                            right: 5,
+                            width: 26,
+                            height: 26,
+                            bgcolor: 'rgba(23, 20, 18, 0.88)',
+                            color: '#D9825B',
+                            border: '1px solid rgba(217, 130, 91, 0.45)',
+                            '&:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
+                          }}
+                        >
+                          <PlayArrowIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+
+                    {!entry.completed && !entry.planned && info.total > 0 && info.pct !== null && (
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          bottom: 0,
+                          left: 0,
+                          right: 0,
+                          height: 4,
+                          bgcolor: 'rgba(0, 0, 0, 0.55)',
+                        }}
+                      >
+                        <Box
+                          sx={{
+                            height: '100%',
+                            width: `${info.pct}%`,
+                            bgcolor: 'primary.main',
+                          }}
+                        />
+                      </Box>
+                    )}
+                  </Box>
+                );
+              })}
+            </Box>
+
+            {/* Wooden Shelf Plank */}
+            <Box sx={getWoodLedgeSx(isDark)} />
+
+            {/* Clean Title & Quick Meta Row directly under shelf plank */}
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${shelfCols}, minmax(0, 1fr))`,
+                gap: { xs: 1.25, sm: 1.75 },
+                px: { xs: 1.25, sm: 1.75 },
+                mt: 0.75,
+              }}
+            >
+              {row.map((entry) => {
+                const { book, langCode, rating, totalPages } = entry;
+                const info = getBookProgressInfo(book, langCode, totalPages);
+                const isSelected = selectedKey === entry.key;
+
+                return (
+                  <Box key={`cap-${entry.key}`} sx={{ minWidth: 0, textAlign: 'center' }}>
+                    <Typography
+                      onClick={() => onCoverClick && onCoverClick(entry)}
+                      noWrap
+                      sx={{
+                        fontSize: '0.73rem',
+                        fontWeight: isSelected ? 700 : 600,
+                        color: isSelected ? 'primary.main' : 'text.primary',
+                        lineHeight: 1.25,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {book.name}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      noWrap
+                      sx={{
+                        display: 'block',
+                        fontSize: '0.68rem',
+                        fontVariantNumeric: 'tabular-nums',
+                        color: entry.completed
+                          ? 'success.main'
+                          : (entry.planned ? (isDark ? '#E2B164' : '#B57B20') : 'text.secondary'),
+                      }}
+                    >
+                      {entry.completed
+                        ? (rating ? `★ ${rating}/10` : 'Fertig')
+                        : entry.planned
+                          ? (totalPages ? `${totalPages} S.` : 'Geplant')
+                          : (info.total > 0 && info.pct !== null ? `${info.pct}% · ${info.pagesRead} S.` : 'Aktiv')}
+                    </Typography>
+                    {showPlannedReadBtn && entry.planned && (
+                      <Button
+                        size="small"
+                        variant="text"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateBookPlanned(book.id, false, langCode);
+                        }}
+                        sx={{
+                          mt: 0.2,
+                          py: 0.15,
+                          px: 0.75,
+                          minWidth: 'auto',
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        Lesen
+                      </Button>
+                    )}
+                  </Box>
+                );
+              })}
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    );
+  };
+
+  const renderKatalogContent = () => {
+    const allCount = trackingEntries.length;
+    const katalogEntries = katalogStatusTab === 'active'
+      ? activeEntries
+      : katalogStatusTab === 'planned'
+        ? plannedEntries
+        : katalogStatusTab === 'completed'
+          ? completedEntries
+          : [...activeEntries, ...plannedEntries, ...completedEntries];
+
+    const selectedEntry = katalogEntries.find((e) => e.key === selectedKatalogKey)
+      || (katalogStatusTab === 'all' && spotlightEntry && katalogEntries.some((e) => e.key === spotlightEntry.key) ? spotlightEntry : null)
+      || katalogEntries[0]
+      || null;
+
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {/* Compact Status Filter Pills */}
+        <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', pb: 0.25, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}>
+          {[
+            { id: 'all', label: `Alle (${allCount})` },
+            { id: 'active', label: `Aktiv (${activeEntries.length})` },
+            { id: 'planned', label: `Geplant (${plannedEntries.length})` },
+            { id: 'completed', label: `Fertig (${completedEntries.length})` },
+          ].map((tab) => {
+            const active = katalogStatusTab === tab.id;
+            return (
+              <Box
+                key={tab.id}
+                onClick={() => setKatalogStatusTab(tab.id)}
+                sx={{
+                  px: 1.4,
+                  py: 0.55,
+                  borderRadius: '10px',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  flexShrink: 0,
+                  fontSize: '0.76rem',
+                  fontWeight: active ? 700 : 500,
+                  bgcolor: active ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12) : 'background.paper',
+                  border: '1px solid',
+                  borderColor: active ? 'primary.main' : 'divider',
+                  color: active ? 'primary.main' : 'text.secondary',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                {tab.label}
+              </Box>
+            );
+          })}
+        </Box>
+
+        {/* Inline Katalog Detail-Leiste for selected book */}
+        {selectedEntry && (() => {
+          const { book, langCode, langMeta, coverUrl, rating, totalPages, isMultiLang } = selectedEntry;
+          const info = getBookProgressInfo(book, langCode, totalPages);
+          return (
+            <Card
+              key={`detail-${selectedEntry.key}`}
+              sx={{
+                p: { xs: 1.5, sm: 2 },
+                borderRadius: '14px',
+                borderColor: alpha(theme.palette.primary.main, 0.35),
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
+                <Tooltip title={langMeta ? `Cover für ${langMeta.label} suchen / ändern` : 'Cover suchen / ändern'}>
+                  <Box
+                    onClick={() => openCoverPicker(book, langCode)}
+                    sx={{ cursor: 'pointer', flexShrink: 0, position: 'relative' }}
+                  >
+                    <BookCover
+                      coverUrl={coverUrl}
+                      title={book.name}
+                      width={52}
+                      height={76}
+                      borderRadius="7px"
+                      showTitleFallback
+                    />
+                    {langCode && <LanguageCoverBadge languages={[langCode]} size="sm" />}
+                  </Box>
+                </Tooltip>
+
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65, flexWrap: 'wrap', mb: 0.35 }}>
+                    {selectedEntry.completed ? (
+                      <Box sx={{ px: 0.75, py: 0.1, borderRadius: '6px', bgcolor: alpha(theme.palette.success.main, 0.16), color: 'success.main', fontSize: '0.68rem', fontWeight: 700 }}>
+                        Fertig
+                      </Box>
+                    ) : selectedEntry.planned ? (
+                      <Box sx={{ px: 0.75, py: 0.1, borderRadius: '6px', bgcolor: alpha(theme.palette.warning.main, 0.16), color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.68rem', fontWeight: 700 }}>
+                        Geplant (SUB)
+                      </Box>
+                    ) : (
+                      <Box sx={{ px: 0.75, py: 0.1, borderRadius: '6px', bgcolor: alpha(theme.palette.primary.main, 0.15), color: 'primary.main', fontSize: '0.68rem', fontWeight: 700 }}>
+                        Aktiv
+                      </Box>
+                    )}
+                    {langCode && <LanguagePill languages={[langCode]} compact />}
+                    {rating && (
+                      <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, px: 0.7, py: 0.1, borderRadius: '6px', bgcolor: alpha(theme.palette.warning.main, 0.15), color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.68rem', fontWeight: 700 }}>
+                        <StarIcon sx={{ fontSize: 11 }} />
+                        {rating}/10
+                      </Box>
+                    )}
+                    {book.series && (
+                      <Box sx={{ px: 0.75, py: 0.1, borderRadius: '6px', bgcolor: 'background.surfaceVariant', border: '1px solid', borderColor: 'divider', fontSize: '0.68rem', color: 'text.secondary' }}>
+                        {book.series}{book.seriesNumber ? ` · Bd. ${book.seriesNumber}` : ''}
+                      </Box>
+                    )}
+                    {book.universe && (
+                      <Box sx={{ px: 0.75, py: 0.1, borderRadius: '6px', bgcolor: alpha(theme.palette.secondary.main, 0.14), color: 'secondary.main', fontSize: '0.68rem', fontWeight: 600 }}>
+                        {book.universe}
+                      </Box>
+                    )}
+                  </Box>
+
+                  <Typography
+                    variant="subtitle1"
+                    onClick={() => openInfoModal(book, langCode)}
+                    sx={{
+                      fontFamily: (t) => t.typography.h5.fontFamily,
+                      fontWeight: 700,
+                      fontSize: '1.05rem',
+                      lineHeight: 1.2,
+                      cursor: 'pointer',
+                      '&:hover': { color: 'primary.main' },
+                    }}
+                  >
+                    {book.name}
+                  </Typography>
+                  {book.author && (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.15 }}>
+                      {book.author}{info.forecast ? ` · ${info.forecast}` : ''}
+                    </Typography>
+                  )}
+
+                  {info.total > 0 && info.pct !== null && (
+                    <Box sx={{ mt: 1 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.35 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
+                          {info.pagesRead} / {info.total} S.
+                        </Typography>
+                        <Typography variant="caption" fontWeight={700} sx={{ fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}>
+                          {info.pct}%
+                        </Typography>
+                      </Box>
+                      <LinearProgress variant="determinate" value={info.pct} sx={{ height: 5, borderRadius: 9999 }} />
+                    </Box>
+                  )}
+                </Box>
+              </Box>
+
+              {/* Preserved full action row */}
+              <Box
+                sx={{
+                  mt: 1.25,
+                  pt: 1,
+                  borderTop: '1px solid',
+                  borderColor: 'divider',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 1,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                  {selectedEntry.planned ? (
+                    <Button
+                      size="small"
+                      variant="contained"
+                      startIcon={<PlayArrowIcon sx={{ fontSize: 15 }} />}
+                      onClick={() => updateBookPlanned(book.id, false, langCode)}
+                      sx={{ borderRadius: '8px', px: 1.25, py: 0.35, fontSize: '0.74rem' }}
+                    >
+                      Lesen
+                    </Button>
+                  ) : (!selectedEntry.completed && onStartReading) ? (
+                    <Button
+                      size="small"
+                      variant="contained"
+                      startIcon={<PlayArrowIcon sx={{ fontSize: 15 }} />}
+                      onClick={() => onStartReading(book.id, langCode)}
+                      sx={{ borderRadius: '8px', px: 1.25, py: 0.35, fontSize: '0.74rem' }}
+                    >
+                      Weiterlesen
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => openInfoModal(book, langCode)}
+                    sx={{ borderRadius: '8px', borderColor: 'divider', px: 1.2, py: 0.35, fontSize: '0.74rem' }}
+                  >
+                    Details
+                  </Button>
+                </Box>
+
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                  <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe abschließen` : 'Buch abschließen'}>
+                    <Checkbox
+                      icon={<CheckCircleOutlinedIcon sx={{ fontSize: 19, color: 'text.secondary', opacity: 0.7 }} />}
+                      checkedIcon={<CheckCircleIcon sx={{ fontSize: 19, color: 'success.main' }} />}
+                      checked={selectedEntry.completed}
+                      onChange={() => handleToggleCompleted(selectedEntry)}
+                      sx={{ p: 0.4 }}
+                    />
+                  </Tooltip>
+                  {unassignedSessionsCount > 0 && (
+                    <Tooltip title={`Allen ${unassignedSessionsCount} Einträgen ohne Buch dieses Buch zuweisen`}>
+                      <IconButton
+                        onClick={() => assignBookToUnassignedSessions(book.id)}
+                        color="success"
+                        size="small"
+                      >
+                        <LibraryAddCheckIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                  <IconButton onClick={() => openEditModal(book, langCode)} size="small" sx={{ color: 'text.secondary' }}>
+                    <EditIcon fontSize="small" />
+                  </IconButton>
+                  <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe entfernen` : 'Buch löschen'}>
+                    <IconButton onClick={() => handleDeleteEntry(selectedEntry)} size="small" sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}>
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Box>
+              </Box>
+            </Card>
+          );
+        })()}
+
+        {/* Compact 3/4/5-Column Front-Cover Wooden Shelves */}
+        {renderWoodFrontShelfRows(katalogEntries, {
+          selectedKey: selectedEntry?.key || null,
+          onCoverClick: (entry) => {
+            if (selectedEntry?.key === entry.key) {
+              openInfoModal(entry.book, entry.langCode);
+            } else {
+              setSelectedKatalogKey(entry.key);
+            }
+          },
+          emptyText: (languageFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all' || searchQuery.trim())
+            ? 'Keine Bücher für diesen Filter.'
+            : 'Noch keine Bücher in dieser Kategorie vorhanden.',
+        })}
+      </Box>
+    );
+  };
+
+  const renderBuchhandlungContent = () => (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+      {/* Active Books: Bookstore Spotlight + Standing Wood Shelves */}
+      {activeEntries.length === 0 ? (
+        <Box
+          sx={{
+            p: 4,
+            textAlign: 'center',
+            borderRadius: '16px',
+            bgcolor: 'background.paper',
+            border: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Typography variant="body2" color="text.secondary">
+            {(languageFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all' || searchQuery.trim())
+              ? 'Keine aktiven Bücher für diesen Filter.'
+              : 'Noch keine aktiven Bücher vorhanden. Füge dein aktuelles Buch hinzu!'}
+          </Typography>
+        </Box>
+      ) : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.25 }}>
+          {spotlightEntry && (() => {
+            const { book, langCode, langMeta, coverUrl, rating, totalPages, isMultiLang } = spotlightEntry;
+            const info = getBookProgressInfo(book, langCode, totalPages);
+            return (
+              <Card
+                key={`bh-spot-${spotlightEntry.key}`}
+                onClick={() => openInfoModal(book, langCode)}
+                sx={{
+                  borderRadius: '18px',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                  transition: 'border-color 0.15s ease',
+                  '&:hover': { borderColor: alpha(theme.palette.primary.main, 0.4) },
+                }}
+              >
+                <Box sx={{ p: { xs: 2, sm: 2.5 } }}>
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 1,
+                      mb: 1.5,
+                      pb: 1.1,
+                      borderBottom: '1px solid',
+                      borderColor: 'divider',
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        letterSpacing: '0.08em',
+                        textTransform: 'uppercase',
+                        color: 'primary.main',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Gerade am Lesen
+                    </Typography>
+
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
+                      {onStartReading && (
+                        <Button
+                          size="small"
+                          variant="contained"
+                          startIcon={<PlayArrowIcon sx={{ fontSize: 15 }} />}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onStartReading(book.id, langCode);
+                          }}
+                          sx={{ borderRadius: '8px', px: 1.1, py: 0.3, fontSize: '0.72rem', minWidth: 'auto', mr: 0.25 }}
+                        >
+                          Weiterlesen
+                        </Button>
+                      )}
+                      <Checkbox
+                        icon={<CheckCircleOutlinedIcon sx={{ fontSize: 19, color: 'text.secondary', opacity: 0.7 }} />}
+                        checkedIcon={<CheckCircleIcon sx={{ fontSize: 19, color: 'success.main' }} />}
+                        checked={spotlightEntry.completed}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => handleToggleCompleted(spotlightEntry)}
+                        sx={{ p: 0.4 }}
+                      />
+                      <IconButton
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(book, langCode);
+                        }}
+                        size="small"
+                        sx={{ color: 'text.secondary' }}
+                      >
+                        <EditIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteEntry(spotlightEntry);
+                        }}
+                        size="small"
+                        sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: { xs: 1.75, sm: 2.25 } }}>
+                    <Box
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openCoverPicker(book, langCode);
+                      }}
+                      sx={{ cursor: 'pointer', flexShrink: 0, position: 'relative' }}
+                    >
+                      <BookCover coverUrl={coverUrl} title={book.name} width={68} height={100} borderRadius="8px" showTitleFallback />
+                      {langCode && <LanguageCoverBadge languages={[langCode]} size="sm" />}
+                    </Box>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="h5" sx={{ fontSize: { xs: '1.15rem', sm: '1.28rem' }, fontWeight: 600, lineHeight: 1.2 }}>
+                        {book.name}
+                      </Typography>
+                      {book.author && (
+                        <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.84rem', mt: 0.3 }}>
+                          {book.author}
+                        </Typography>
+                      )}
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
+                        {langCode && <LanguagePill languages={[langCode]} />}
+                        {rating && (
+                          <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.3, px: 0.85, py: 0.2, borderRadius: '8px', bgcolor: alpha(theme.palette.warning.main, isDark ? 0.18 : 0.12), color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.7rem', fontWeight: 700 }}>
+                            <StarIcon sx={{ fontSize: 12 }} />
+                            {rating}/10
+                          </Box>
+                        )}
+                        {book.series && (
+                          <Box sx={{ px: 0.9, py: 0.2, borderRadius: '8px', bgcolor: 'background.surfaceVariant', border: '1px solid', borderColor: 'divider', fontSize: '0.7rem', color: 'text.secondary' }}>
+                            {book.series}{book.seriesNumber ? ` · Band ${book.seriesNumber}` : ''}
+                          </Box>
+                        )}
+                        {info.forecast && (
+                          <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, px: 0.9, py: 0.2, borderRadius: '8px', bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1), color: 'primary.main', fontSize: '0.7rem', fontWeight: 600 }}>
+                            <ScheduleIcon sx={{ fontSize: 12 }} />
+                            {info.forecast}
+                          </Box>
+                        )}
+                      </Box>
+                      {info.total > 0 && info.pct !== null && (
+                        <Box sx={{ mt: 1.5 }}>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
+                              {isMultiLang && langMeta ? `Fortschritt (${langMeta.short})` : 'Fortschritt'}
+                            </Typography>
+                            <Typography variant="caption" fontWeight={700} sx={{ fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}>
+                              {info.pagesRead} / {info.total} S. · {info.pct}%
+                            </Typography>
+                          </Box>
+                          <LinearProgress variant="determinate" value={info.pct} sx={{ height: 6, borderRadius: 9999 }} />
+                        </Box>
+                      )}
+                    </Box>
+                  </Box>
+                </Box>
+                <Box sx={getWoodLedgeSx(isDark)} />
+              </Card>
+            );
+          })()}
+
+          {shelfActiveEntries.length > 0 && (
+            <Box>
+              <Typography
+                variant="caption"
+                sx={{
+                  display: 'block',
+                  mb: 1,
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.09em',
+                  textTransform: 'uppercase',
+                  color: 'text.secondary',
+                }}
+              >
+                Aktive Auslage · {shelfActiveEntries.length}
+              </Typography>
+              {renderWoodFrontShelfRows(shelfActiveEntries, {
+                onCoverClick: (entry) => openInfoModal(entry.book, entry.langCode),
+                showQuickPlay: true,
+              })}
+            </Box>
+          )}
+        </Box>
+      )}
+
+      {/* Geplant / SUB Display Shelf */}
+      {plannedEntries.length > 0 && (
+        <Box>
+          <Box
+            onClick={() => setExpandedPlanned(!expandedPlanned)}
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 1,
+              cursor: 'pointer',
+              userSelect: 'none',
+              px: 1.5,
+              py: 0.7,
+              mb: 1.5,
+              borderRadius: '10px',
+              bgcolor: 'background.paper',
+              border: '1px solid',
+              borderColor: 'divider',
+              color: 'text.secondary',
+              '&:hover': { color: 'text.primary', borderColor: alpha(theme.palette.primary.main, 0.35) },
+            }}
+          >
+            <ExpandMoreIcon fontSize="small" sx={{ transform: (expandedPlanned || Boolean(searchQuery.trim())) ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
+            <BookmarkBorderIcon sx={{ fontSize: 16, color: 'secondary.main' }} />
+            <Typography variant="body2" fontWeight={600}>
+              Geplant / SUB ({plannedEntries.length})
+            </Typography>
+          </Box>
+          <Collapse in={expandedPlanned || Boolean(searchQuery.trim())} timeout={220}>
+            {renderWoodFrontShelfRows(plannedEntries, {
+              onCoverClick: (entry) => openInfoModal(entry.book, entry.langCode),
+              showPlannedReadBtn: true,
+            })}
+          </Collapse>
+        </Box>
+      )}
+
+      {/* Abgeschlossene Bücher Display Shelf */}
+      {completedEntries.length > 0 && (
+        <Box>
+          <Box
+            onClick={() => setExpandedCompleted(!expandedCompleted)}
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 1,
+              cursor: 'pointer',
+              userSelect: 'none',
+              px: 1.5,
+              py: 0.7,
+              mb: 1.5,
+              borderRadius: '10px',
+              bgcolor: 'background.paper',
+              border: '1px solid',
+              borderColor: 'divider',
+              color: 'text.secondary',
+              '&:hover': { color: 'text.primary', borderColor: alpha(theme.palette.primary.main, 0.35) },
+            }}
+          >
+            <ExpandMoreIcon fontSize="small" sx={{ transform: (expandedCompleted || Boolean(searchQuery.trim())) ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
+            <Typography variant="body2" fontWeight={600}>
+              Abgeschlossene Bücher ({completedEntries.length})
+            </Typography>
+          </Box>
+          <Collapse in={expandedCompleted || Boolean(searchQuery.trim())} timeout={220}>
+            {renderWoodFrontShelfRows(completedEntries, {
+              onCoverClick: (entry) => openInfoModal(entry.book, entry.langCode),
+            })}
+          </Collapse>
+        </Box>
+      )}
+    </Box>
+  );
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -805,8 +1613,16 @@ const BookManager = ({ onStartReading }) => {
             </IconButton>
           </Box>
         )}
+      </Box>
 
-        {/* Active Books: Editorial Spotlight + 2-Column Shelf */}
+      {currentDesign === 'katalog' ? (
+        renderKatalogContent()
+      ) : currentDesign === 'buchhandlung' ? (
+        renderBuchhandlungContent()
+      ) : (
+        <>
+          <Box>
+            {/* Active Books: Editorial Spotlight + 2-Column Shelf */}
         {activeEntries.length === 0 ? (
           <Box
             sx={{
@@ -1682,6 +2498,8 @@ const BookManager = ({ onStartReading }) => {
             </Card>
           </Collapse>
         </Box>
+      )}
+        </>
       )}
 
       {/* Unified Book Info & Reading Progress Dialog */}

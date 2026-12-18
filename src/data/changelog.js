@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.8.0';
+export const APP_VERSION = '2.9.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.9.0',
+    date: '18.12.2026',
+    title: 'Katalog-Regal & umschaltbare Design-Stile',
+    highlights: [
+      'Neuer Standard-Stil „Katalog-Regal“: kompakte 3er- bis 5er-Front-Cover-Holzregale für Bücher & Reihen (100 % kompatibel mit API-Covern) mit kompakter Detail-Leiste direkt darüber.',
+      'Dichte, klar gerahmte Aufgaben-Blöcke nach Kategorien bei vollem Funktionsumfang (Zeiten, Erinnerungen, Unteraufgaben, Streaks, Wochen-Rhythmus & Trophäe).',
+      'Sowohl „Buchhandlung“ (Holz-Auslagen & Aufgaben-Karten) als auch „Klassisch (v2.8)“ bleiben jederzeit unter Einstellungen → Design-Stil mit 1 Klick umschaltbar.',
+    ],
+  },
   {
     version: '2.8.0',
     date: '17.12.2026',

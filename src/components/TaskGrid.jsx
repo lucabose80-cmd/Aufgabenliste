@@ -53,7 +53,7 @@ const formatLocalYmd = (date) => {
   return `${y}-${m}-${d}`;
 };
 
-const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onEdit, onDelete, setGlobalEditMode, isCompact = false }) => {
+const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onEdit, onDelete, setGlobalEditMode, isCompact = false, designStyle = 'katalog', isLastInGroup = false }) => {
   const timerRef = useRef(null);
   const touchStartRef = useRef(null);
   const longPressedRef = useRef(false);
@@ -493,6 +493,9 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
       ? alpha(muiTheme.palette.primary.main, isDark ? 0.16 : 0.08)
       : undefined;
 
+  const isKatalog = !isCompact && designStyle === 'katalog';
+  const isBuchhandlung = !isCompact && designStyle === 'buchhandlung';
+
   return (
     <Card 
       ref={setNodeRef} 
@@ -512,11 +515,13 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
         display: 'flex',
         flexDirection: 'column',
         overflow: 'visible',
-        borderRadius: isCompact ? '14px' : (isDragging ? '14px' : 0),
-        mb: 0,
-        bgcolor: swipeTint || (isCompact || isDragging ? 'background.paper' : 'transparent'),
-        border: isCompact || isDragging ? '1px solid' : 'none',
-        borderBottom: isCompact || isDragging ? undefined : '1px solid',
+        borderRadius: (isCompact || isDragging || isBuchhandlung) ? '14px' : 0,
+        mb: isBuchhandlung ? 1 : 0,
+        bgcolor: swipeTint || (isCompact || isDragging || isBuchhandlung ? 'background.paper' : 'transparent'),
+        border: (isCompact || isDragging || isBuchhandlung) ? '1px solid' : 'none',
+        borderBottom: (isCompact || isDragging || isBuchhandlung)
+          ? undefined
+          : ((isKatalog && isLastInGroup) ? 'none' : '1px solid'),
         borderColor: isDragging
           ? 'primary.main'
           : (swipeOffset > 30
@@ -524,6 +529,8 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
             : (swipeOffset < -30
               ? alpha(muiTheme.palette.primary.main, 0.45)
               : 'divider')),
+        borderLeft: isBuchhandlung && task.categoryColor && !isDragging ? '3.5px solid' : undefined,
+        borderLeftColor: isBuchhandlung && task.categoryColor && !isDragging ? task.categoryColor : undefined,
         boxShadow: isDragging
           ? (isDark ? '0 12px 32px rgba(0,0,0,0.5)' : '0 12px 28px rgba(38,31,26,0.12)')
           : 'none',
@@ -617,7 +624,16 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
         </IconButton>
       )}
 
-      <Box sx={{ flexGrow: 1, px: isCompact ? { xs: 1.35, sm: 1.75 } : 0.75, py: isCompact ? { xs: 1.35, sm: 1.65 } : 1.5, display: 'flex', flexDirection: 'column', pointerEvents: isEditMode ? 'none' : 'auto' }}>
+      <Box
+        sx={{
+          flexGrow: 1,
+          px: isCompact ? { xs: 1.35, sm: 1.75 } : (isBuchhandlung ? 1.5 : (isKatalog ? 1.35 : 0.75)),
+          py: isCompact ? { xs: 1.35, sm: 1.65 } : (isBuchhandlung ? 1.25 : (isKatalog ? 1.05 : 1.5)),
+          display: 'flex',
+          flexDirection: 'column',
+          pointerEvents: isEditMode ? 'none' : 'auto',
+        }}
+      >
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: isCompact ? { xs: 0.75, sm: 1.15 } : 1.35 }}>
           {!isEditMode && (
             <Checkbox
@@ -632,9 +648,11 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                   sx={{
                     width: isCompact ? 19 : 20,
                     height: isCompact ? 19 : 20,
-                    borderRadius: '6px',
+                    borderRadius: isBuchhandlung ? '9999px' : (isKatalog ? '5px' : '6px'),
                     border: '1.5px solid',
-                    borderColor: (!allSubTasksCompleted && task.subTasks.length > 0) ? 'text.disabled' : 'primary.main',
+                    borderColor: (!allSubTasksCompleted && task.subTasks.length > 0)
+                      ? 'text.disabled'
+                      : ((isKatalog || isBuchhandlung) && task.categoryColor ? task.categoryColor : 'primary.main'),
                     opacity: (!allSubTasksCompleted && task.subTasks.length > 0) ? 0.45 : 1,
                     transition: 'border-color 0.15s ease',
                   }}
@@ -645,7 +663,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                   sx={{
                     width: isCompact ? 19 : 20,
                     height: isCompact ? 19 : 20,
-                    borderRadius: '6px',
+                    borderRadius: isBuchhandlung ? '9999px' : (isKatalog ? '5px' : '6px'),
                     border: '1.5px solid',
                     borderColor: 'success.main',
                     bgcolor: 'success.main',
@@ -1371,7 +1389,8 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
 });
 
 const TaskGrid = () => {
-  const { tasks, categories, getTodayDateString, reorderTasks, reorderCategories, resetHour, addTask, deleteTask, vacationMode, taskColumns } = useTaskContext();
+  const { tasks, categories, getTodayDateString, reorderTasks, reorderCategories, resetHour, addTask, deleteTask, vacationMode, taskColumns, designStyle } = useTaskContext();
+  const currentDesign = designStyle || 'katalog';
   const [showCompleted, setShowCompleted] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [taskToEdit, setTaskToEdit] = useState(null);
@@ -2033,20 +2052,61 @@ const TaskGrid = () => {
                 const isFirstCat = groupIndex === 0;
                 const isLastCat = groupIndex === arr.length - 1 || (groupIndex === arr.length - 2 && arr[arr.length - 1].id === 'uncategorized');
                 const isCollapsed = !!collapsedCategories[group.id];
+                const isKatalogGroup = currentDesign === 'katalog';
+                const isBuchhandlungGroup = currentDesign === 'buchhandlung';
+                const resolvedCatHex = (group.color && group.color.startsWith('#')) ? group.color : (isDark ? '#A89D93' : '#74685E');
 
                 return (
-                  <Box key={group.id}>
+                  <Box
+                    key={group.id}
+                    sx={
+                      isKatalogGroup
+                        ? {
+                            borderRadius: '14px',
+                            border: taskColumns === 2 ? 'none' : '1px solid',
+                            borderColor: 'divider',
+                            bgcolor: taskColumns === 2 ? 'transparent' : 'background.paper',
+                            overflow: (isEditMode || taskColumns === 2) ? 'visible' : 'hidden',
+                          }
+                        : undefined
+                    }
+                  >
                     <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        pb: 0.75,
-                        mb: taskColumns === 2 ? 1.5 : 0,
-                        px: 0.25,
-                        borderBottom: '1px solid',
-                        borderColor: 'divider',
-                      }}
+                      sx={
+                        isKatalogGroup
+                          ? {
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              px: 1.5,
+                              py: 0.7,
+                              mb: taskColumns === 2 ? 1.25 : 0,
+                              borderRadius: (isCollapsed || taskColumns === 2) ? '14px' : '14px 14px 0 0',
+                              bgcolor: alpha(resolvedCatHex, isDark ? 0.14 : 0.08),
+                              border: taskColumns === 2 ? '1px solid' : 'none',
+                              borderBottom: (isCollapsed && taskColumns !== 2) ? 'none' : '1px solid',
+                              borderColor: 'divider',
+                            }
+                          : isBuchhandlungGroup
+                            ? {
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                pb: 0.4,
+                                mb: 1,
+                                px: 0.25,
+                              }
+                            : {
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                pb: 0.75,
+                                mb: taskColumns === 2 ? 1.5 : 0,
+                                px: 0.25,
+                                borderBottom: '1px solid',
+                                borderColor: 'divider',
+                              }
+                      }
                     >
                       <Box
                         onClick={() => toggleCategory(group.id)}
@@ -2083,24 +2143,47 @@ const TaskGrid = () => {
                         />
                         <Typography
                           variant="subtitle1"
-                          sx={{
-                            fontFamily: (t) => t.typography.h5.fontFamily,
-                            fontSize: '1.08rem',
-                            fontWeight: 700,
-                            color: 'text.primary',
-                            letterSpacing: '-0.01em',
-                          }}
+                          sx={
+                            isKatalogGroup
+                              ? {
+                                  fontSize: '0.78rem',
+                                  fontWeight: 700,
+                                  textTransform: 'uppercase',
+                                  letterSpacing: '0.07em',
+                                  color: group.color !== 'text.secondary' ? resolvedCatHex : 'text.primary',
+                                }
+                              : {
+                                  fontFamily: (t) => t.typography.h5.fontFamily,
+                                  fontSize: '1.08rem',
+                                  fontWeight: 700,
+                                  color: 'text.primary',
+                                  letterSpacing: '-0.01em',
+                                }
+                          }
                         >
                           {group.label}
                         </Typography>
                         <Typography
                           variant="caption"
-                          sx={{
-                            color: 'text.secondary',
-                            fontSize: '0.74rem',
-                            fontWeight: 600,
-                            fontVariantNumeric: 'tabular-nums',
-                          }}
+                          sx={
+                            (isKatalogGroup || isBuchhandlungGroup)
+                              ? {
+                                  px: 0.75,
+                                  py: 0.1,
+                                  borderRadius: '6px',
+                                  bgcolor: isKatalogGroup ? alpha(resolvedCatHex, isDark ? 0.18 : 0.12) : 'background.surfaceVariant',
+                                  color: isKatalogGroup && group.color !== 'text.secondary' ? resolvedCatHex : 'text.secondary',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  fontVariantNumeric: 'tabular-nums',
+                                }
+                              : {
+                                  color: 'text.secondary',
+                                  fontSize: '0.74rem',
+                                  fontWeight: 600,
+                                  fontVariantNumeric: 'tabular-nums',
+                                }
+                          }
                         >
                           {catTasks.length}
                         </Typography>
@@ -2161,7 +2244,7 @@ const TaskGrid = () => {
                                   }
                             }
                           >
-                            {catTasks.map(task => {
+                            {catTasks.map((task, idx) => {
                               const hasAnyTimedField = Boolean(task.dueTime || (task.subTasks || []).some((st) => st?.dueTime));
                               return (
                                 <SortableTaskItem
@@ -2172,6 +2255,8 @@ const TaskGrid = () => {
                                   isWrongDay={task.isWrongDay}
                                   isEditMode={isEditMode}
                                   isCompact={taskColumns === 2}
+                                  designStyle={currentDesign}
+                                  isLastInGroup={idx === catTasks.length - 1}
                                   setGlobalEditMode={setIsEditMode}
                                   onEdit={handleEditTask}
                                   onDelete={handleDeleteTask}
