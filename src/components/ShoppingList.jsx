@@ -18,10 +18,13 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import CheckIcon from '@mui/icons-material/Check';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import CloudOffIcon from '@mui/icons-material/CloudOff';
 import { startOfWeek, parseISO } from 'date-fns';
+import { normalizeDesignStyle } from '../utils/shelfStyles';
+import { syncNativeShopping } from '../utils/nativeBridge';
 
 import {
   DndContext, closestCenter, KeyboardSensor, PointerSensor,
@@ -35,8 +38,15 @@ import { CSS } from '@dnd-kit/utilities';
 
 const UNITS = ['x', 'kg', 'g', 'L', 'ml', 'Pkg.'];
 
-function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, data: item });
+function SortableItem({ item, toggleItem, deleteItem, adjustQuantity, designStyle = 'katalog', accent, isOverlay = false }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const isKatalog = designStyle === 'katalog';
+  const isBuchhandlung = designStyle === 'buchhandlung';
+
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item?.id || 'overlay', data: item });
+
+  if (!item) return null;
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -45,10 +55,12 @@ function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
   };
 
   const quantityLabel = item.quantity && item.quantity !== '1' && item.unit === 'x'
-    ? `${item.quantity}× `
+    ? `${item.quantity}×`
     : item.quantity && item.unit !== 'x'
-    ? `${item.quantity} ${item.unit} `
+    ? `${item.quantity} ${item.unit}`
     : '';
+
+  const resolvedAccent = accent || theme.palette.primary.main;
 
   return (
     <Box
@@ -57,12 +69,21 @@ function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
       sx={{
         display: 'flex',
         alignItems: 'center',
-        px: 2,
-        py: 1.1,
-        gap: 1.1,
-        transition: 'background-color 0.15s ease',
+        px: isKatalog ? 1.5 : (isBuchhandlung ? 1.65 : 2),
+        py: isKatalog ? 0.95 : (isBuchhandlung ? 1.1 : 1.1),
+        gap: isKatalog ? 1 : 1.1,
+        ...(isBuchhandlung && !isOverlay ? {
+          mb: 1,
+          borderRadius: '14px',
+          bgcolor: 'background.paper',
+          border: '1px solid',
+          borderColor: 'divider',
+          borderLeft: '3.5px solid',
+          borderLeftColor: resolvedAccent,
+        } : {}),
+        transition: 'background-color 0.15s ease, border-color 0.15s ease',
         '&:hover': {
-          bgcolor: (t) => t.palette.mode === 'dark' ? 'rgba(244,234,221,0.03)' : 'rgba(42,33,26,0.02)',
+          bgcolor: isDark ? 'rgba(244,234,221,0.03)' : 'rgba(42,33,26,0.025)',
         },
         '&:hover .delete-btn': { opacity: 1 },
       }}
@@ -77,36 +98,90 @@ function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
       </Box>
 
       {/* Checkbox */}
-      <Checkbox
-        checked={item.completed}
-        onChange={() => toggleItem && toggleItem(item.id, item.completed)}
-        size="small"
-        icon={<RadioButtonUncheckedIcon sx={{ fontSize: 20, color: 'text.secondary', opacity: 0.7 }} />}
-        checkedIcon={<CheckCircleIcon sx={{ fontSize: 20, color: 'success.main' }} />}
-        sx={{ p: 0.25 }}
-      />
+      {isKatalog ? (
+        <Checkbox
+          checked={item.completed}
+          onChange={() => toggleItem && toggleItem(item.id, item.completed)}
+          size="small"
+          icon={
+            <Box
+              sx={{
+                width: 18,
+                height: 18,
+                borderRadius: '5px',
+                border: '1.5px solid',
+                borderColor: resolvedAccent,
+                transition: 'border-color 0.15s ease',
+              }}
+            />
+          }
+          checkedIcon={
+            <Box
+              sx={{
+                width: 18,
+                height: 18,
+                borderRadius: '5px',
+                border: '1.5px solid',
+                borderColor: 'success.main',
+                bgcolor: 'success.main',
+                color: isDark ? '#171412' : '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <CheckIcon sx={{ fontSize: 13 }} />
+            </Box>
+          }
+          sx={{ p: 0.25 }}
+        />
+      ) : (
+        <Checkbox
+          checked={item.completed}
+          onChange={() => toggleItem && toggleItem(item.id, item.completed)}
+          size="small"
+          icon={<RadioButtonUncheckedIcon sx={{ fontSize: 20, color: isBuchhandlung ? resolvedAccent : 'text.secondary', opacity: isBuchhandlung ? 0.85 : 0.7 }} />}
+          checkedIcon={<CheckCircleIcon sx={{ fontSize: 20, color: 'success.main' }} />}
+          sx={{ p: 0.25 }}
+        />
+      )}
 
-      {/* Text */}
+      {/* Text & Crisp Quantity Tag */}
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography
-          variant="body2"
-          sx={{
-            fontSize: '0.92rem',
-            textDecoration: item.completed ? 'line-through' : 'none',
-            color: item.completed ? 'text.secondary' : 'text.primary',
-            fontWeight: item.completed ? 400 : 500,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
           {quantityLabel && (
-            <Typography component="span" variant="caption" sx={{ color: 'primary.main', fontWeight: 700, mr: 0.75, fontSize: '0.8rem' }}>
+            <Box
+              component="span"
+              sx={{
+                px: 0.7,
+                py: 0.1,
+                borderRadius: isKatalog ? '6px' : (isBuchhandlung ? '8px' : '9999px'),
+                bgcolor: alpha(theme.palette.primary.main, isDark ? 0.18 : 0.11),
+                color: 'primary.main',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+                flexShrink: 0,
+              }}
+            >
               {quantityLabel}
-            </Typography>
+            </Box>
           )}
-          {item.text}
-        </Typography>
+          <Typography
+            variant="body2"
+            sx={{
+              fontSize: isKatalog ? '0.9rem' : '0.92rem',
+              textDecoration: item.completed ? 'line-through' : 'none',
+              color: item.completed ? 'text.secondary' : 'text.primary',
+              fontWeight: item.completed ? 400 : 500,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {item.text}
+          </Typography>
+        </Box>
         {item.completed && item.completedBy && (
           <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
             ✓ {item.completedBy}
@@ -120,8 +195,10 @@ function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
-            borderRadius: 9999,
+            borderRadius: isKatalog ? '8px' : (isBuchhandlung ? '10px' : 9999),
             bgcolor: 'background.surfaceVariant',
+            border: isKatalog ? '1px solid' : 'none',
+            borderColor: 'divider',
             px: 0.25,
             py: 0.1,
             flexShrink: 0,
@@ -141,7 +218,7 @@ function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
               color: 'text.secondary',
               width: 24,
               height: 24,
-              borderRadius: '50%',
+              borderRadius: isKatalog ? '6px' : '50%',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -168,7 +245,7 @@ function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
               color: 'primary.main',
               width: 24,
               height: 24,
-              borderRadius: '50%',
+              borderRadius: isKatalog ? '6px' : '50%',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -202,12 +279,101 @@ function SortableItem({ item, toggleItem, deleteItem, adjustQuantity }) {
   );
 }
 
-function CategorySection({ id, title, items, toggleItem, deleteItem, adjustQuantity, accent }) {
+function CategorySection({ id, title, items, toggleItem, deleteItem, adjustQuantity, accent, designStyle = 'katalog' }) {
   const { setNodeRef } = useDroppable({ id });
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const isKatalog = designStyle === 'katalog';
+  const isBuchhandlung = designStyle === 'buchhandlung';
+
+  if (isKatalog) {
+    return (
+      <Box
+        sx={{
+          bgcolor: 'background.paper',
+          borderRadius: '14px',
+          overflow: 'hidden',
+          border: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        {/* Shaded Uppercase Header */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            px: 1.75,
+            py: 1,
+            bgcolor: isDark ? 'rgba(244,234,221,0.035)' : 'rgba(42,33,26,0.035)',
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: accent, flexShrink: 0 }} />
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.primary',
+                fontWeight: 700,
+                fontSize: '0.72rem',
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+              }}
+            >
+              {title}
+            </Typography>
+          </Box>
+          <Box
+            sx={{
+              px: 0.9,
+              py: 0.1,
+              borderRadius: '6px',
+              bgcolor: 'background.paper',
+              border: '1px solid',
+              borderColor: 'divider',
+              color: 'text.secondary',
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {items.length}
+          </Box>
+        </Box>
+
+        <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+          <Box ref={setNodeRef} sx={{ minHeight: 52 }}>
+            {items.map((item, index) => (
+              <React.Fragment key={item.id}>
+                <SortableItem
+                  item={item}
+                  toggleItem={toggleItem}
+                  deleteItem={deleteItem}
+                  adjustQuantity={adjustQuantity}
+                  designStyle={designStyle}
+                  accent={accent}
+                />
+                {index < items.length - 1 && <Divider />}
+              </React.Fragment>
+            ))}
+            {items.length === 0 && (
+              <Box sx={{ px: 2, py: 1.75 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.84rem' }}>
+                  Noch nichts hier
+                </Typography>
+              </Box>
+            )}
+          </Box>
+        </SortableContext>
+      </Box>
+    );
+  }
 
   return (
     <Box>
-      {/* Section label matching TaskGrid category headers */}
+      {/* Section label */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 0.5, mb: 1.25 }}>
         <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: accent, flexShrink: 0 }} />
         <Typography variant="subtitle1" sx={{ color: 'text.primary', fontFamily: (t) => t.typography.h5.fontFamily, fontWeight: 600, fontSize: '1.05rem', letterSpacing: '-0.01em' }}>
@@ -217,7 +383,7 @@ function CategorySection({ id, title, items, toggleItem, deleteItem, adjustQuant
           sx={{
             px: 1,
             py: 0.15,
-            borderRadius: 9999,
+            borderRadius: isBuchhandlung ? '10px' : 9999,
             bgcolor: 'background.surfaceVariant',
             color: 'text.secondary',
             fontSize: '0.72rem',
@@ -230,40 +396,73 @@ function CategorySection({ id, title, items, toggleItem, deleteItem, adjustQuant
       </Box>
 
       {/* Items */}
-      <Box
-        sx={{
-          bgcolor: 'background.paper',
-          borderRadius: '20px',
-          overflow: 'hidden',
-          border: '1px solid',
-          borderColor: 'divider',
-        }}
-      >
+      {isBuchhandlung ? (
         <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
           <Box ref={setNodeRef} sx={{ minHeight: 52 }}>
-            {items.map((item, index) => (
-              <React.Fragment key={item.id}>
-                <SortableItem item={item} toggleItem={toggleItem} deleteItem={deleteItem} adjustQuantity={adjustQuantity} />
-                {index < items.length - 1 && <Divider sx={{ mx: 2 }} />}
-              </React.Fragment>
+            {items.map((item) => (
+              <SortableItem
+                key={item.id}
+                item={item}
+                toggleItem={toggleItem}
+                deleteItem={deleteItem}
+                adjustQuantity={adjustQuantity}
+                designStyle={designStyle}
+                accent={accent}
+              />
             ))}
             {items.length === 0 && (
-              <Box sx={{ px: 2.5, py: 2 }}>
+              <Box sx={{ px: 2.25, py: 2, borderRadius: '14px', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
                 <Typography variant="body2" color="text.secondary">Noch nichts hier</Typography>
               </Box>
             )}
           </Box>
         </SortableContext>
-      </Box>
+      ) : (
+        <Box
+          sx={{
+            bgcolor: 'background.paper',
+            borderRadius: '20px',
+            overflow: 'hidden',
+            border: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
+            <Box ref={setNodeRef} sx={{ minHeight: 52 }}>
+              {items.map((item, index) => (
+                <React.Fragment key={item.id}>
+                  <SortableItem
+                    item={item}
+                    toggleItem={toggleItem}
+                    deleteItem={deleteItem}
+                    adjustQuantity={adjustQuantity}
+                    designStyle={designStyle}
+                    accent={accent}
+                  />
+                  {index < items.length - 1 && <Divider sx={{ mx: 2 }} />}
+                </React.Fragment>
+              ))}
+              {items.length === 0 && (
+                <Box sx={{ px: 2.5, py: 2 }}>
+                  <Typography variant="body2" color="text.secondary">Noch nichts hier</Typography>
+                </Box>
+              )}
+            </Box>
+          </SortableContext>
+        </Box>
+      )}
     </Box>
   );
 }
 
 const ShoppingList = () => {
   const { user } = useAuth();
-  const { allUsersDB = [], userDisplayName } = useTaskContext();
+  const { allUsersDB = [], userDisplayName, designStyle } = useTaskContext();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
+  const currentDesign = normalizeDesignStyle(designStyle);
+  const isKatalog = currentDesign === 'katalog';
+  const isBuchhandlung = currentDesign === 'buchhandlung';
 
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
@@ -536,14 +735,197 @@ const ShoppingList = () => {
     commitFirestoreWrite(batch.commit());
   };
 
-  if (!user) return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, mt: 8, color: 'text.secondary' }}>
-      <ShoppingCartIcon sx={{ fontSize: 48 }} />
-      <Typography>Einloggen um die Einkaufsliste zu nutzen.</Typography>
-    </Box>
-  );
+  useEffect(() => {
+    if (!user || !activeList) {
+      syncNativeShopping('Einkaufsliste', '', []);
+      return;
+    }
+    const openOrdered = [...dailyItems, ...generalItems].map((item) => {
+      const cat = item.category === 'general' ? 'general' : 'daily';
+      const qtyLabel =
+        item.quantity && item.quantity !== '1' && item.unit === 'x'
+          ? `${item.quantity}×`
+          : item.quantity && item.unit !== 'x'
+          ? `${item.quantity} ${item.unit}`
+          : '';
+      return {
+        id: item.id,
+        text: item.text || '',
+        qtyLabel,
+        category: cat,
+        color: cat === 'general' ? '#7FA98B' : '#D9825B',
+      };
+    });
+    syncNativeShopping(activeList.name || 'Einkaufsliste', activeList.id, openOrdered);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, activeList?.id, activeList?.name, items]);
+
+  if (!user) {
+    if (isKatalog) {
+      return (
+        <Box sx={{ maxWidth: 460, mx: 'auto', mt: { xs: 3, sm: 6 }, px: { xs: 0.5, sm: 0 } }}>
+          <Box
+            sx={{
+              bgcolor: 'background.paper',
+              borderRadius: '14px',
+              border: '1px solid',
+              borderColor: 'divider',
+              overflow: 'hidden',
+            }}
+          >
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                px: 2,
+                py: 1,
+                bgcolor: isDark ? 'rgba(244,234,221,0.035)' : 'rgba(42,33,26,0.035)',
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'primary.main' }} />
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 700,
+                    fontSize: '0.72rem',
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: 'text.primary',
+                  }}
+                >
+                  Einkaufsliste · Katalog
+                </Typography>
+              </Box>
+              <Box
+                sx={{
+                  px: 0.9,
+                  py: 0.15,
+                  borderRadius: '6px',
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  color: 'text.secondary',
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                }}
+              >
+                Synchron
+              </Box>
+            </Box>
+            <Box sx={{ px: 3, py: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1.5 }}>
+              <Box
+                sx={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: '12px',
+                  bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
+                  border: '1px solid',
+                  borderColor: alpha(theme.palette.primary.main, 0.28),
+                  color: 'primary.main',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <ShoppingCartIcon sx={{ fontSize: 24 }} />
+              </Box>
+              <Typography
+                variant="h6"
+                sx={{
+                  fontFamily: (t) => t.typography.h5.fontFamily,
+                  fontWeight: 700,
+                  fontSize: '1.12rem',
+                  color: 'text.primary',
+                }}
+              >
+                Einloggen um die Einkaufsliste zu nutzen.
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.84rem', maxWidth: 320 }}>
+                Gemeinsame Listen, Häufig-gekauft-Vorschläge und Widget-Synchronisation stehen nach der Anmeldung bereit.
+              </Typography>
+            </Box>
+          </Box>
+        </Box>
+      );
+    }
+
+    if (isBuchhandlung) {
+      return (
+        <Box sx={{ maxWidth: 460, mx: 'auto', mt: { xs: 3, sm: 6 }, px: { xs: 0.5, sm: 0 } }}>
+          <Box
+            sx={{
+              bgcolor: 'background.paper',
+              borderRadius: '16px',
+              border: '1px solid',
+              borderColor: 'divider',
+              borderLeft: '4px solid',
+              borderLeftColor: 'primary.main',
+              p: { xs: 2.5, sm: 3.25 },
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1.5,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+              <Box
+                sx={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: '12px',
+                  bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
+                  color: 'primary.main',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <ShoppingCartIcon sx={{ fontSize: 21 }} />
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="caption" color="primary.main" sx={{ fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', fontSize: '0.68rem' }}>
+                  Buchhandlung · Auslage
+                </Typography>
+                <Typography variant="h6" sx={{ fontFamily: (t) => t.typography.h5.fontFamily, fontWeight: 700, fontSize: '1.08rem', lineHeight: 1.25 }}>
+                  Einloggen um die Einkaufsliste zu nutzen.
+                </Typography>
+              </Box>
+            </Box>
+            <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.84rem' }}>
+              Melde dich an, um tägliche Einkäufe und gemeinsame Listen auf allen Geräten im Blick zu behalten.
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', pt: 0.25 }}>
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.4, borderRadius: '10px', bgcolor: alpha(theme.palette.primary.main, 0.1), color: 'primary.main', fontSize: '0.74rem', fontWeight: 600 }}>
+                <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'primary.main' }} />
+                Täglicher Einkauf
+              </Box>
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.4, borderRadius: '10px', bgcolor: alpha(theme.palette.secondary.main, 0.12), color: 'secondary.main', fontSize: '0.74rem', fontWeight: 600 }}>
+                <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'secondary.main' }} />
+                Allgemein
+              </Box>
+            </Box>
+          </Box>
+        </Box>
+      );
+    }
+
+    return (
+      <Box sx={{ maxWidth: 440, mx: 'auto', mt: 6, px: 3, py: 5, borderRadius: '20px', bgcolor: 'background.surfaceVariant', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 2, color: 'text.secondary' }}>
+        <ShoppingCartIcon sx={{ fontSize: 46 }} />
+        <Typography fontWeight={600}>Einloggen um die Einkaufsliste zu nutzen.</Typography>
+      </Box>
+    );
+  }
 
   if (isListLoading) return <Box sx={{ display: 'flex', justifyContent: 'center', p: 6 }}><CircularProgress /></Box>;
+
+  const totalOpenCount = dailyItems.length + generalItems.length;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0, pb: 14, maxWidth: 680, mx: 'auto' }}>
@@ -557,7 +939,7 @@ const ShoppingList = () => {
             color: 'warning.main',
             border: '1px solid',
             borderColor: alpha(theme.palette.warning.main, 0.35),
-            borderRadius: '16px',
+            borderRadius: isKatalog || isBuchhandlung ? '14px' : '16px',
             display: 'flex',
             alignItems: 'center',
             gap: 1.25,
@@ -576,13 +958,17 @@ const ShoppingList = () => {
           display: 'flex',
           alignItems: 'center',
           gap: 1,
-          mb: 3,
-          px: 2,
-          py: 1,
-          borderRadius: '20px',
+          mb: 2.5,
+          px: isKatalog ? 1.75 : 2,
+          py: isKatalog ? 0.9 : 1,
+          borderRadius: isKatalog ? '14px' : (isBuchhandlung ? '16px' : '20px'),
           bgcolor: 'background.paper',
           border: '1px solid',
           borderColor: 'divider',
+          ...(isBuchhandlung ? {
+            borderLeft: '4px solid',
+            borderLeftColor: 'primary.main',
+          } : {}),
         }}
       >
         <Select
@@ -592,17 +978,48 @@ const ShoppingList = () => {
           displayEmpty
           variant="standard"
           disableUnderline
-          sx={{ fontWeight: 700, fontSize: '1.05rem', flex: 1, '.MuiSelect-select': { py: 0.25 } }}
+          sx={{
+            fontFamily: isKatalog || isBuchhandlung ? (t) => t.typography.h5.fontFamily : 'inherit',
+            fontWeight: 700,
+            fontSize: isKatalog || isBuchhandlung ? '1.12rem' : '1.05rem',
+            flex: 1,
+            minWidth: 0,
+            '.MuiSelect-select': { py: 0.25 },
+          }}
         >
           {allLists.length === 0 && <MenuItem value="" disabled>Keine Listen</MenuItem>}
           {allLists.map(l => <MenuItem key={l.id} value={l.id}>{l.name || 'Einkaufsliste'}</MenuItem>)}
         </Select>
 
+        {activeList && (isKatalog || isBuchhandlung) && (
+          <Box
+            sx={{
+              px: 1,
+              py: 0.25,
+              borderRadius: isKatalog ? '6px' : '10px',
+              bgcolor: isDark ? 'rgba(244,234,221,0.06)' : 'rgba(42,33,26,0.05)',
+              border: '1px solid',
+              borderColor: 'divider',
+              color: 'text.secondary',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              fontVariantNumeric: 'tabular-nums',
+              flexShrink: 0,
+            }}
+          >
+            {totalOpenCount} offen
+          </Box>
+        )}
+
         <Tooltip title="Neue Liste erstellen">
           <IconButton
             size="small"
             onClick={() => setIsCreateModalOpen(true)}
-            sx={{ bgcolor: 'background.surfaceVariant', '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.14), color: 'primary.main' } }}
+            sx={{
+              borderRadius: isKatalog || isBuchhandlung ? '10px' : '50%',
+              bgcolor: 'background.surfaceVariant',
+              '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.14), color: 'primary.main' },
+            }}
           >
             <AddIcon fontSize="small" />
           </IconButton>
@@ -614,6 +1031,7 @@ const ShoppingList = () => {
               size="small"
               onClick={() => setShowMeta(v => !v)}
               sx={{
+                borderRadius: isKatalog || isBuchhandlung ? '10px' : '50%',
                 bgcolor: showMeta ? alpha(theme.palette.primary.main, 0.14) : 'background.surfaceVariant',
                 color: showMeta ? 'primary.main' : 'text.secondary',
               }}
@@ -626,7 +1044,20 @@ const ShoppingList = () => {
 
       {/* ── Collapsible meta panel ── */}
       <Collapse in={showMeta && !!activeList}>
-        <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '16px', p: 2.5, mb: 3, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        <Box
+          sx={{
+            bgcolor: 'background.paper',
+            border: '1px solid',
+            borderColor: 'divider',
+            ...(isBuchhandlung ? { borderLeft: '4px solid', borderLeftColor: 'secondary.main' } : {}),
+            borderRadius: isKatalog || isBuchhandlung ? '14px' : '16px',
+            p: 2.25,
+            mb: 2.5,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1.5,
+          }}
+        >
           {/* Members */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             {activeList?.members?.map(uid => {
@@ -640,6 +1071,7 @@ const ShoppingList = () => {
                   size="small"
                   variant={uid === user.uid ? 'filled' : 'outlined'}
                   color={uid === user.uid ? 'primary' : 'default'}
+                  sx={isKatalog || isBuchhandlung ? { borderRadius: '8px' } : undefined}
                 />
               );
             })}
@@ -652,7 +1084,9 @@ const ShoppingList = () => {
               <Select value={effectiveInviteUid} onChange={(e) => setSelectedUserToInvite(e.target.value)} size="small" sx={{ flex: 1, fontSize: '0.85rem' }}>
                 {invitableUsers.map(u => <MenuItem key={u.uid} value={u.uid}>{u.displayName || u.email}</MenuItem>)}
               </Select>
-              <Button variant="contained" size="small" onClick={handleInviteUser} sx={{ whiteSpace: 'nowrap' }}>Einladen</Button>
+              <Button variant="contained" size="small" onClick={handleInviteUser} sx={{ whiteSpace: 'nowrap', borderRadius: isKatalog || isBuchhandlung ? '10px' : undefined }}>
+                Einladen
+              </Button>
             </Box>
           )}
 
@@ -663,9 +1097,24 @@ const ShoppingList = () => {
       </Collapse>
 
       {!activeList ? (
-        <Box sx={{ textAlign: 'center', mt: 8, color: 'text.secondary', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <ShoppingCartIcon sx={{ fontSize: 48, opacity: 0.5 }} />
-          <Typography>Keine aktive Liste. Erstelle eine neue!</Typography>
+        <Box
+          sx={{
+            textAlign: 'center',
+            mt: 5,
+            p: 4,
+            borderRadius: isKatalog || isBuchhandlung ? '14px' : '20px',
+            bgcolor: 'background.paper',
+            border: '1px solid',
+            borderColor: 'divider',
+            color: 'text.secondary',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 1.5,
+          }}
+        >
+          <ShoppingCartIcon sx={{ fontSize: 44, opacity: 0.55 }} />
+          <Typography fontWeight={600}>Keine aktive Liste. Erstelle eine neue!</Typography>
         </Box>
       ) : (
         <>
@@ -702,7 +1151,14 @@ const ShoppingList = () => {
                   variant="caption"
                   color="text.secondary"
                   fontWeight={700}
-                  sx={{ display: 'block', mb: 1, px: 0.5, textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.68rem' }}
+                  sx={{
+                    display: 'block',
+                    mb: 1,
+                    px: 0.5,
+                    textTransform: 'uppercase',
+                    letterSpacing: isKatalog ? '0.08em' : '0.04em',
+                    fontSize: '0.68rem',
+                  }}
                 >
                   Häufig gekauft
                 </Typography>
@@ -715,9 +1171,9 @@ const ShoppingList = () => {
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 0.5,
-                        px: 1.4,
-                        py: 0.55,
-                        borderRadius: 9999,
+                        px: isKatalog ? 1.2 : 1.4,
+                        py: isKatalog ? 0.45 : 0.55,
+                        borderRadius: isKatalog ? '8px' : (isBuchhandlung ? '10px' : 9999),
                         bgcolor: 'background.paper',
                         border: '1px solid',
                         borderColor: 'divider',
@@ -749,15 +1205,43 @@ const ShoppingList = () => {
             onDragStart={(e) => setActiveDragId(e.active.id)}
             onDragEnd={handleDragEnd}
           >
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <CategorySection id="daily-container" title="Täglicher Einkauf" items={dailyItems} toggleItem={toggleItem} deleteItem={deleteItem} adjustQuantity={adjustQuantity} accent={theme.palette.primary.main} />
-              <CategorySection id="general-container" title="Allgemein" items={generalItems} toggleItem={toggleItem} deleteItem={deleteItem} adjustQuantity={adjustQuantity} accent={theme.palette.secondary.main} />
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: isKatalog ? 2.25 : 3 }}>
+              <CategorySection
+                id="daily-container"
+                title="Täglicher Einkauf"
+                items={dailyItems}
+                toggleItem={toggleItem}
+                deleteItem={deleteItem}
+                adjustQuantity={adjustQuantity}
+                accent={theme.palette.primary.main}
+                designStyle={currentDesign}
+              />
+              <CategorySection
+                id="general-container"
+                title="Allgemein"
+                items={generalItems}
+                toggleItem={toggleItem}
+                deleteItem={deleteItem}
+                adjustQuantity={adjustQuantity}
+                accent={theme.palette.secondary.main}
+                designStyle={currentDesign}
+              />
             </Box>
 
             <DragOverlay>
               {activeDragId && (
-                <Box sx={{ bgcolor: 'background.paper', boxShadow: 6, borderRadius: '16px', border: '1px solid', borderColor: 'primary.main', px: 1.5, py: 0.75 }}>
-                  <SortableItem item={items.find(i => i.id === activeDragId)} />
+                <Box
+                  sx={{
+                    bgcolor: 'background.paper',
+                    boxShadow: 6,
+                    borderRadius: isKatalog || isBuchhandlung ? '14px' : '16px',
+                    border: '1px solid',
+                    borderColor: 'primary.main',
+                    px: 1.5,
+                    py: 0.75,
+                  }}
+                >
+                  <SortableItem item={items.find(i => i.id === activeDragId)} designStyle={currentDesign} isOverlay />
                 </Box>
               )}
             </DragOverlay>
@@ -776,8 +1260,10 @@ const ShoppingList = () => {
                   userSelect: 'none',
                   px: 1.5,
                   py: 0.75,
-                  borderRadius: 9999,
-                  bgcolor: 'background.surfaceVariant',
+                  borderRadius: isKatalog ? '8px' : (isBuchhandlung ? '10px' : 9999),
+                  bgcolor: isKatalog ? 'background.paper' : 'background.surfaceVariant',
+                  border: isKatalog ? '1px solid' : 'none',
+                  borderColor: 'divider',
                   color: 'text.secondary',
                   '&:hover': { color: 'text.primary' },
                 }}
@@ -793,7 +1279,7 @@ const ShoppingList = () => {
                   color="error"
                   startIcon={<DeleteIcon sx={{ fontSize: 15 }} />}
                   onClick={() => setClearCompletedOpen(true)}
-                  sx={{ borderRadius: 9999, fontSize: '0.76rem', px: 1.25, py: 0.45 }}
+                  sx={{ borderRadius: isKatalog ? '8px' : (isBuchhandlung ? '10px' : 9999), fontSize: '0.76rem', px: 1.25, py: 0.45 }}
                 >
                   Erledigte leeren
                 </Button>
@@ -818,7 +1304,18 @@ const ShoppingList = () => {
             </Dialog>
 
             <Collapse in={showCompleted}>
-              <Box sx={{ mt: 1.5, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '20px', overflow: 'hidden', opacity: 0.75 }}>
+              <Box
+                sx={{
+                  mt: 1.5,
+                  bgcolor: 'background.paper',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  ...(isBuchhandlung ? { borderLeft: '4px solid', borderLeftColor: 'success.main' } : {}),
+                  borderRadius: isKatalog ? '14px' : (isBuchhandlung ? '16px' : '20px'),
+                  overflow: 'hidden',
+                  opacity: 0.78,
+                }}
+              >
                 {completedItems.map((item, i) => (
                   <React.Fragment key={item.id}>
                     <Box sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1, gap: 1.25 }}>
@@ -839,7 +1336,7 @@ const ShoppingList = () => {
                         <DeleteIcon sx={{ fontSize: 17 }} />
                       </IconButton>
                     </Box>
-                    {i < completedItems.length - 1 && <Divider sx={{ mx: 2 }} />}
+                    {i < completedItems.length - 1 && <Divider sx={{ mx: isKatalog ? 0 : 2 }} />}
                   </React.Fragment>
                 ))}
               </Box>
@@ -859,22 +1356,26 @@ const ShoppingList = () => {
             bottom: { xs: 84, sm: 88, md: 28 },
             left: '50%',
             transform: 'translateX(-50%)',
-            width: { xs: 'calc(100% - 32px)', sm: 580 },
+            width: { xs: 'calc(100% - 28px)', sm: 580 },
             maxWidth: 580,
-            borderRadius: 9999,
+            borderRadius: isKatalog ? '14px' : (isBuchhandlung ? '16px' : 9999),
             display: 'grid',
             gridTemplateColumns: 'auto auto auto auto 1fr auto',
             alignItems: 'center',
             gap: 1,
-            pl: 2,
+            pl: isKatalog ? 1.75 : 2,
             pr: 0.75,
             py: 0.65,
             zIndex: 1200,
-            bgcolor: isDark ? alpha('#211D1A', 0.94) : alpha('#FFFDF9', 0.94),
+            bgcolor: isDark ? alpha('#211D1A', 0.96) : alpha('#FFFDF9', 0.96),
             backdropFilter: 'blur(16px)',
             WebkitBackdropFilter: 'blur(16px)',
             border: '1px solid',
             borderColor: 'divider',
+            ...(isBuchhandlung ? {
+              borderLeft: '4px solid',
+              borderLeftColor: newCategory === 'daily' ? 'primary.main' : 'secondary.main',
+            } : {}),
             boxShadow: isDark ? '0 8px 28px rgba(0,0,0,0.45)' : '0 8px 24px rgba(0,0,0,0.1)',
             transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
             '&:focus-within': {
@@ -929,14 +1430,15 @@ const ShoppingList = () => {
           />
 
           {/* 6. Submit */}
-          <IconButton 
-            type="submit" 
-            disabled={!newItemText.trim()} 
-            sx={{ 
-              bgcolor: newItemText.trim() ? 'primary.main' : 'action.disabledBackground', 
-              color: newItemText.trim() ? 'primary.contrastText' : 'action.disabled', 
-              '&:hover': { bgcolor: 'primary.dark' }, 
-              width: 38, 
+          <IconButton
+            type="submit"
+            disabled={!newItemText.trim()}
+            sx={{
+              borderRadius: isKatalog ? '10px' : (isBuchhandlung ? '12px' : '50%'),
+              bgcolor: newItemText.trim() ? 'primary.main' : 'action.disabledBackground',
+              color: newItemText.trim() ? 'primary.contrastText' : 'action.disabled',
+              '&:hover': { bgcolor: 'primary.dark' },
+              width: 38,
               height: 38,
             }}
           >

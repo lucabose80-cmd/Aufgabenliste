@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_reading_stats_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_dark"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="12dp">
+
+    <!-- Left cover thumbnail -->
+    <RelativeLayout
+        android:layout_width="64dp"
+        android:layout_height="92dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/widget_tile_dark">
+
+        <ImageView
+            android:id="@+id/iv_stats_fallback"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_centerInParent="true"
+            android:src="@drawable/ic_stat_book"
+            android:tint="#6E6359" />
+
+        <ImageView
+            android:id="@+id/iv_stats_cover"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="Aktuelles Buchcover"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+    </RelativeLayout>
+
+    <!-- Right editorial reading telemetry -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tv_stats_book_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="serif"
+            android:maxLines="1"
+            android:text="Kein aktives Buch"
+            android:textColor="#F3ECE4"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_stats_book_progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Bereit zum Lesen"
+            android:textColor="#B8ACA0"
+            android:textSize="10.5sp" />
+
+        <ProgressBar
+            android:id="@+id/pb_stats_book"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4.5dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="7dp"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_progress_terracotta"
+            android:visibility="gone" />
+
+        <!-- Daily Goal Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="TAGESZIEL"
+                android:textColor="#B8ACA0"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_stats_daily_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 Min"
+                android:textColor="#F3ECE4"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/pb_stats_daily_terracotta"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4.5dp"
+            android:layout_marginTop="3dp"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/widget_progress_terracotta"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/pb_stats_daily_sage"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4.5dp"
+            android:layout_marginTop="3dp"
+            android:max="100"
+            android:progress="100"
+            android:progressDrawable="@drawable/widget_progress_sage"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_stats_meta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="0 Tage Serie · 0 aktiv"
+            android:textColor="#E2B164"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+</LinearLayout>

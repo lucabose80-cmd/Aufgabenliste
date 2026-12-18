@@ -29,12 +29,17 @@ public class NativeWidgetsPlugin extends Plugin {
         Context ctx = getContext();
         WidgetDataStore.saveBooks(ctx, booksJson, selectedBookId, selectedCoverUrl);
         ReadingTimerWidgetProvider.refreshAll(ctx);
+        ReadingStatsWidgetProvider.refreshAll(ctx);
+        DailyOverviewWidgetProvider.refreshAll(ctx);
         ReadingTimerService.syncNotification(ctx);
 
         String resolvedCoverUrl = WidgetDataStore.getSelectedBookCoverUrl(ctx);
         if (resolvedCoverUrl != null && !resolvedCoverUrl.isEmpty()
                 && CoverCacheManager.getCachedFilePath(ctx, resolvedCoverUrl) == null) {
-            CoverCacheManager.ensureCachedAsync(ctx, resolvedCoverUrl, () -> ReadingTimerWidgetProvider.refreshAll(ctx));
+            CoverCacheManager.ensureCachedAsync(ctx, resolvedCoverUrl, () -> {
+                ReadingTimerWidgetProvider.refreshAll(ctx);
+                ReadingStatsWidgetProvider.refreshAll(ctx);
+            });
         }
         call.resolve();
     }
@@ -68,9 +73,36 @@ public class NativeWidgetsPlugin extends Plugin {
     @PluginMethod
     public void syncTasks(PluginCall call) {
         String tasksJson = call.getString("tasksJson", "[]");
+        Integer doneTodayObj = call.getInt("doneToday");
+        Integer totalTodayObj = call.getInt("totalToday");
+        int doneToday = doneTodayObj != null ? doneTodayObj : 0;
+        int totalToday = totalTodayObj != null ? totalTodayObj : -1;
         Context ctx = getContext();
-        WidgetDataStore.saveTasks(ctx, tasksJson);
+        WidgetDataStore.saveTasks(ctx, tasksJson, doneToday, totalToday);
         TasksCompactWidgetProvider.refreshAll(ctx);
+        DailyOverviewWidgetProvider.refreshAll(ctx);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void syncShopping(PluginCall call) {
+        String listName = call.getString("listName", "Einkaufsliste");
+        String listId = call.getString("listId", "");
+        String itemsJson = call.getString("itemsJson", "[]");
+        Context ctx = getContext();
+        WidgetDataStore.saveShopping(ctx, listName, listId, itemsJson);
+        ShoppingWidgetProvider.refreshAll(ctx);
+        DailyOverviewWidgetProvider.refreshAll(ctx);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void syncReadingStats(PluginCall call) {
+        String statsJson = call.getString("statsJson", "{}");
+        Context ctx = getContext();
+        WidgetDataStore.saveReadingStats(ctx, statsJson);
+        ReadingStatsWidgetProvider.refreshAll(ctx);
+        DailyOverviewWidgetProvider.refreshAll(ctx);
         call.resolve();
     }
 
@@ -89,6 +121,8 @@ public class NativeWidgetsPlugin extends Plugin {
         Context ctx = getContext();
         WidgetDataStore.setTimerState(ctx, running, elapsedSeconds * 1000L, bookId);
         ReadingTimerWidgetProvider.refreshAll(ctx);
+        ReadingStatsWidgetProvider.refreshAll(ctx);
+        DailyOverviewWidgetProvider.refreshAll(ctx);
         ReadingTimerService.syncNotification(ctx);
         call.resolve();
     }
@@ -103,12 +137,33 @@ public class NativeWidgetsPlugin extends Plugin {
         ret.put("pendingFinish", WidgetDataStore.hasPendingFinish(ctx));
         ret.put("pendingFinishSeconds", WidgetDataStore.getPendingFinishSeconds(ctx));
         ret.put("pendingFinishBookId", WidgetDataStore.getPendingFinishBookId(ctx));
+        ret.put("pendingOpenTab", WidgetDataStore.getPendingOpenTab(ctx));
+        ret.put("pendingCompletedTaskIdsJson", WidgetDataStore.getPendingCompletedTaskIdsJson(ctx));
+        ret.put("pendingCheckedShoppingJson", WidgetDataStore.getPendingCheckedShoppingJson(ctx));
         call.resolve(ret);
     }
 
     @PluginMethod
     public void clearPendingFinish(PluginCall call) {
         WidgetDataStore.clearPendingFinish(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearPendingTaskCompletions(PluginCall call) {
+        WidgetDataStore.clearPendingCompletedTaskIds(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearPendingShoppingChecks(PluginCall call) {
+        WidgetDataStore.clearPendingCheckedShopping(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearPendingOpenTab(PluginCall call) {
+        WidgetDataStore.clearPendingOpenTab(getContext());
         call.resolve();
     }
 

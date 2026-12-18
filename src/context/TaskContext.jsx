@@ -3,20 +3,29 @@ import { v4 as uuidv4 } from 'uuid';
 import { format, subHours } from 'date-fns';
 import { useAuth } from './AuthContext';
 import { db, commitFirestoreWrite } from '../firebase';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch, getDocs, query, where, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, getDocs, query, where, arrayUnion, arrayRemove } from 'firebase/firestore';
 import {
   syncNativeBooks,
   syncNativeTasks,
+  syncNativeReadingStats,
   syncNativeReminders,
   getNativePendingState,
   clearNativePendingFinish,
+  clearNativePendingTaskCompletions,
+  clearNativePendingShoppingChecks,
+  clearNativePendingOpenTab,
   cacheNativeCovers,
 } from '../utils/nativeBridge';
 import {
   normalizeLanguages,
   normalizeLanguageEditions,
   computeBookCompletedFromEditions,
+  isBookFullyCompleted,
+  isBookPlanned,
+  getPrimaryActiveLanguage,
+  getBookCoverForLanguage,
 } from '../utils/bookLanguages';
+import { computeBookEditionStats } from '../utils/bookStats';
 import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
 import { fetchBookGenresAndTags } from '../utils/bookCoverApi';
 import { normalizeDueTime, normalizeReminderOffsets, buildUpcomingReminders } from '../utils/taskReminders';
@@ -142,6 +151,9 @@ export const TaskProvider = ({ children }) => {
   const [readingGoalMinutesPerDay, setReadingGoalMinutesPerDay] = useState(() => {
     const saved = parseInt(localStorage.getItem('readingGoalMinutesPerDay') || '', 10);
     return saved > 0 ? saved : null;
+  });
+  const [savedShelfShareId, setSavedShelfShareId] = useState(() => {
+    return localStorage.getItem('savedShelfShareId') || null;
   });
   const [isLoading, setIsLoading] = useState(true);
 
@@ -292,6 +304,9 @@ export const TaskProvider = ({ children }) => {
       const savedDesignStyle = localStorage.getItem('designStyle');
       if (savedDesignStyle) setDesignStyle(normalizeDesignStyle(savedDesignStyle));
 
+      const savedShare = localStorage.getItem('savedShelfShareId');
+      if (savedShare) setSavedShelfShareId(savedShare);
+
       setIsLoading(false);
     }
   }, [user]);
@@ -314,8 +329,9 @@ export const TaskProvider = ({ children }) => {
       localStorage.setItem('vacationMode', vacationMode ? 'true' : 'false');
       localStorage.setItem('enableReadingFeature', enableReadingFeature ? 'true' : 'false');
       localStorage.setItem('designStyle', designStyle);
+      if (savedShelfShareId) localStorage.setItem('savedShelfShareId', savedShelfShareId);
     }
-  }, [personalTasks, categories, readingSessions, books, calorieLogs, calorieGoal, theme, accentColor, shoppingListId, pinnedNavItems, dashboardOrder, pastReviewOrder, resetHour, vacationMode, enableReadingFeature, designStyle, user, isLoading]);
+  }, [personalTasks, categories, readingSessions, books, calorieLogs, calorieGoal, theme, accentColor, shoppingListId, pinnedNavItems, dashboardOrder, pastReviewOrder, resetHour, vacationMode, enableReadingFeature, designStyle, savedShelfShareId, user, isLoading]);
 
   const [userDisplayName, setUserDisplayName] = useState('');
 
@@ -444,6 +460,13 @@ export const TaskProvider = ({ children }) => {
           const clean = val > 0 ? val : null;
           setReadingGoalMinutesPerDay(clean);
           localStorage.setItem('readingGoalMinutesPerDay', clean ? String(clean) : '');
+        }
+        if (data.savedShelfShareId !== undefined) {
+          const cleanId = typeof data.savedShelfShareId === 'string' && data.savedShelfShareId.trim()
+            ? data.savedShelfShareId.trim()
+            : null;
+          setSavedShelfShareId(cleanId);
+          if (cleanId) localStorage.setItem('savedShelfShareId', cleanId);
         }
       }
       setIsLoading(false);
@@ -1153,7 +1176,7 @@ export const TaskProvider = ({ children }) => {
     }
   };
 
-  const addBook = async (name, author, series, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = null, rating = null, notes = '', languages = [], languageEditions = undefined, categories = [], tags = [], planned = false, completed = false) => {
+  const addBook = async (name, author, series, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = null, rating = null, notes = '', languages = [], languageEditions = undefined, categories = [], tags = [], planned = false, completed = false, ownership = {}) => {
     const parsedRating = rating !== null && rating !== '' && rating !== undefined ? parseInt(rating, 10) : null;
     const cleanRating = parsedRating && parsedRating >= 1 && parsedRating <= 10 ? parsedRating : null;
     const cleanNotes = (notes || '').trim();
@@ -1182,6 +1205,9 @@ export const TaskProvider = ({ children }) => {
     const primaryCover = coverUrl || (normalizedLangs.length > 0 ? normalizedEditions[normalizedLangs[0]]?.coverUrl || null : null);
     const normalizedCats = normalizeCategories(categories);
     const normalizedTags = normalizeTags(tags);
+    const ownedPhysical = Boolean(ownership?.ownedPhysical);
+    const physicalFormat = ownedPhysical ? String(ownership?.physicalFormat || '').trim() : '';
+    const cleanDescription = String(ownership?.description || '').trim().slice(0, 1600);
     const newBook = {
       id: uuidv4(),
       name,
@@ -1196,6 +1222,8 @@ export const TaskProvider = ({ children }) => {
       coverUrl: primaryCover,
       rating: cleanRating,
       notes: cleanNotes,
+      description: cleanDescription,
+      descriptionAutoFetched: Boolean(cleanDescription),
       languages: normalizedLangs,
       languageEditions: normalizedEditions,
       categories: normalizedCats,
@@ -1203,13 +1231,19 @@ export const TaskProvider = ({ children }) => {
       tags: normalizedTags,
       tagsAutoFetched: normalizedTags.length > 0,
       frontLanguage: null,
+      ownedPhysical,
+      physicalFormat,
+      lentTo: '',
+      lentAt: null,
+      lentNote: '',
+      loanHistory: [],
       createdAt: new Date().toISOString()
     };
     if (!user) setBooks(prev => [...prev, newBook]);
     if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', newBook.id), newBook));
   };
 
-  const updateBook = async (id, name, author, series, completed, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = undefined, rating = undefined, notes = undefined, languages = undefined, languageEditions = undefined, categories = undefined, tags = undefined, planned = undefined) => {
+  const updateBook = async (id, name, author, series, completed, wordsPerPage, seriesNumber, universe, totalPages, coverUrl = undefined, rating = undefined, notes = undefined, languages = undefined, languageEditions = undefined, categories = undefined, tags = undefined, planned = undefined, ownership = undefined) => {
     const book = books.find(b => b.id === id);
     if (!book) return;
     const resolvedRating = rating !== undefined
@@ -1272,6 +1306,17 @@ export const TaskProvider = ({ children }) => {
     const syncedFrontLang = book.frontLanguage && resolvedLangs.includes(book.frontLanguage) ? book.frontLanguage : null;
     const manualCategoriesTouched = categories !== undefined && (resolvedCategories.length > 0 || normalizeCategories(book).length > 0);
     const manualTagsTouched = tags !== undefined && (resolvedTags.length > 0 || normalizeTags(book).length > 0);
+    const resolvedOwnedPhysical = ownership && ownership.ownedPhysical !== undefined
+      ? (Boolean(ownership.ownedPhysical) || Boolean(book.lentTo))
+      : Boolean(book.ownedPhysical);
+    const resolvedPhysicalFormat = resolvedOwnedPhysical
+      ? (ownership && ownership.physicalFormat !== undefined
+        ? String(ownership.physicalFormat || '').trim()
+        : String(book.physicalFormat || ''))
+      : '';
+    const resolvedDescription = ownership && ownership.description !== undefined
+      ? String(ownership.description || '').trim().slice(0, 1600)
+      : String(book.description || '');
 
     const updatedBook = { 
       ...book, 
@@ -1287,6 +1332,10 @@ export const TaskProvider = ({ children }) => {
       coverUrl: syncedCover,
       rating: cleanRating,
       notes: cleanNotes,
+      description: resolvedDescription,
+      descriptionAutoFetched: (ownership && ownership.description !== undefined)
+        ? true
+        : Boolean(book.descriptionAutoFetched || resolvedDescription),
       languages: resolvedLangs,
       languageEditions: normalizedEditions,
       categories: resolvedCategories,
@@ -1294,6 +1343,12 @@ export const TaskProvider = ({ children }) => {
       tags: resolvedTags,
       tagsAutoFetched: manualTagsTouched ? true : !!book.tagsAutoFetched,
       frontLanguage: syncedFrontLang,
+      ownedPhysical: resolvedOwnedPhysical,
+      physicalFormat: resolvedPhysicalFormat,
+      lentTo: book.lentTo || '',
+      lentAt: book.lentAt || null,
+      lentNote: book.lentNote || '',
+      loanHistory: Array.isArray(book.loanHistory) ? book.loanHistory : [],
     };
     if (!user) setBooks(prev => prev.map(b => b.id === id ? updatedBook : b));
     if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook));
@@ -1583,6 +1638,100 @@ export const TaskProvider = ({ children }) => {
     commitFirestoreWrite(batch.commit());
   };
 
+  const updateBookPhysical = async (id, ownedPhysical, physicalFormat = undefined) => {
+    const book = books.find((b) => b.id === id);
+    if (!book) return;
+    const resolvedOwned = Boolean(ownedPhysical) || Boolean(book.lentTo && book.lentTo.trim());
+    const resolvedFormat = resolvedOwned
+      ? (physicalFormat !== undefined ? String(physicalFormat || '').trim() : String(book.physicalFormat || ''))
+      : '';
+    const updatedBook = {
+      ...book,
+      ownedPhysical: resolvedOwned,
+      physicalFormat: resolvedFormat,
+    };
+    if (!user) setBooks((prev) => prev.map((b) => (b.id === id ? updatedBook : b)));
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
+  };
+
+  const updateBookDescription = async (id, description) => {
+    const book = books.find((b) => b.id === id);
+    if (!book) return;
+    const cleanDescription = String(description || '').trim().slice(0, 1600);
+    const updatedBook = {
+      ...book,
+      description: cleanDescription,
+      descriptionAutoFetched: true,
+    };
+    if (!user) setBooks((prev) => prev.map((b) => (b.id === id ? updatedBook : b)));
+    if (user) {
+      commitFirestoreWrite(
+        setDoc(doc(db, 'users', user.uid, 'books', id), {
+          description: cleanDescription,
+          descriptionAutoFetched: true,
+        }, { merge: true })
+      );
+    }
+  };
+
+  const lendBook = async (id, borrowerName, lentAt = null, lentNote = '') => {
+    const book = books.find((b) => b.id === id);
+    const cleanBorrower = String(borrowerName || '').trim();
+    if (!book || !cleanBorrower) return;
+    const dateStr = (lentAt && String(lentAt).trim()) || format(new Date(), 'yyyy-MM-dd');
+    const updatedBook = {
+      ...book,
+      ownedPhysical: true,
+      lentTo: cleanBorrower,
+      lentAt: dateStr,
+      lentNote: String(lentNote || '').trim(),
+    };
+    if (!user) setBooks((prev) => prev.map((b) => (b.id === id ? updatedBook : b)));
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
+  };
+
+  const returnLentBook = async (id) => {
+    const book = books.find((b) => b.id === id);
+    if (!book) return;
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const prevHistory = Array.isArray(book.loanHistory) ? book.loanHistory : [];
+    const nextHistory = book.lentTo && book.lentTo.trim()
+      ? [
+          ...prevHistory,
+          {
+            to: book.lentTo.trim(),
+            from: book.lentAt || todayStr,
+            returnedAt: todayStr,
+            note: book.lentNote || '',
+          },
+        ].slice(-20)
+      : prevHistory;
+    const updatedBook = {
+      ...book,
+      lentTo: '',
+      lentAt: null,
+      lentNote: '',
+      loanHistory: nextHistory,
+    };
+    if (!user) setBooks((prev) => prev.map((b) => (b.id === id ? updatedBook : b)));
+    if (user) commitFirestoreWrite(setDoc(doc(db, 'users', user.uid, 'books', id), updatedBook, { merge: true }));
+  };
+
+  const saveShelfShareId = async (shareId) => {
+    const cleanId = shareId ? String(shareId).trim() : null;
+    setSavedShelfShareId(cleanId);
+    if (cleanId) {
+      localStorage.setItem('savedShelfShareId', cleanId);
+    } else {
+      localStorage.removeItem('savedShelfShareId');
+    }
+    if (user && cleanId) {
+      commitFirestoreWrite(
+        setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { savedShelfShareId: cleanId }, { merge: true })
+      );
+    }
+  };
+
   const renameAuthor = async (oldName, newName) => {
     const booksToUpdate = books.filter(b => b.author === oldName);
     if (!user) {
@@ -1757,36 +1906,53 @@ export const TaskProvider = ({ children }) => {
 
   const [pendingWidgetFinish, setPendingWidgetFinish] = useState(null);
   const [widgetSelectedBookId, setWidgetSelectedBookId] = useState('');
+  const [pendingOpenTab, setPendingOpenTab] = useState(null);
+  const [pendingWidgetTaskIds, setPendingWidgetTaskIds] = useState([]);
+  const [pendingWidgetShoppingChecks, setPendingWidgetShoppingChecks] = useState([]);
 
   const clearPendingWidgetFinish = async () => {
     setPendingWidgetFinish(null);
     await clearNativePendingFinish();
   };
 
-  // Sync open tasks for today to Compact Tasks Android Widget
+  const clearPendingOpenTab = async () => {
+    setPendingOpenTab(null);
+    await clearNativePendingOpenTab();
+  };
+
+  // Sync open tasks & today's progress to Compact Tasks + Daily Overview Android Widgets
   useEffect(() => {
     const today = getTodayDateString();
     const todayDayOfWeek = subHours(new Date(), resetHour || 3).getDay();
-    const openTodayTasks = tasks
-      .filter((t) => {
-        const isDone = t.type === 'general'
-          ? (t.completedDates || []).length > 0
-          : (t.completedDates || []).includes(today);
-        if (isDone) return false;
-        if (t.type === 'specific-days' && Array.isArray(t.specificDays) && !t.specificDays.includes(todayDayOfWeek)) {
-          return false;
+    let doneToday = 0;
+    let totalToday = 0;
+    const openTodayTasks = [];
+
+    tasks.forEach((t) => {
+      if (t.type === 'specific-days' && Array.isArray(t.specificDays) && !t.specificDays.includes(todayDayOfWeek)) {
+        return;
+      }
+      const isDone = t.type === 'general'
+        ? (t.completedDates || []).length > 0
+        : (t.completedDates || []).includes(today);
+      if (isDone) {
+        if (t.type !== 'general') {
+          doneToday += 1;
+          totalToday += 1;
         }
-        return true;
-      })
-      .map((t) => {
-        const cat = categories.find((c) => c.id === t.categoryId);
-        return {
-          id: t.id,
-          title: t.dueTime ? `${t.dueTime} · ${t.title}` : t.title,
-          categoryColor: cat?.color || '#D9825B',
-        };
+        return;
+      }
+      totalToday += 1;
+      const cat = categories.find((c) => c.id === t.categoryId);
+      openTodayTasks.push({
+        id: t.id,
+        title: t.title || '',
+        dueTime: t.dueTime || '',
+        categoryColor: cat?.color || '#D9825B',
       });
-    syncNativeTasks(openTodayTasks);
+    });
+
+    syncNativeTasks(openTodayTasks, { doneToday, totalToday });
   }, [personalTasks, sharedTasks, categories, resetHour]);
 
   // Sync upcoming pre-deadline reminder alarms to native Android AlarmManager (offline-ready)
@@ -1841,6 +2007,68 @@ export const TaskProvider = ({ children }) => {
     syncNativeBooks(books, widgetSelectedBookId, readingSessions);
   }, [books, readingSessions, widgetSelectedBookId]);
 
+  // Sync daily reading goal, streak & active book stats to Lese-Fortschritt & Tages-Überblick Widgets
+  useEffect(() => {
+    const todayStr = getTodayDateString();
+    const todaySec = readingSessions
+      .filter((s) => s.date && String(s.date).slice(0, 10) === todayStr)
+      .reduce((acc, s) => acc + (s.timeSpent || 0), 0);
+    const todayMinutes = Math.round(todaySec / 60);
+
+    const daySet = new Set(
+      readingSessions
+        .map((s) => (s.date ? String(s.date).slice(0, 10) : ''))
+        .filter(Boolean)
+    );
+    let streakDays = 0;
+    const baseDate = new Date();
+    let checkDate = daySet.has(todayStr) ? baseDate : new Date(baseDate.getTime() - 86400000);
+    while (daySet.has(format(checkDate, 'yyyy-MM-dd')) && streakDays < 3650) {
+      streakDays += 1;
+      checkDate = new Date(checkDate.getTime() - 86400000);
+    }
+
+    const activeBooks = books.filter((b) => !isBookFullyCompleted(b) && !isBookPlanned(b));
+    const lentCount = books.filter((b) => typeof b.lentTo === 'string' && b.lentTo.trim()).length;
+
+    let focusBook = widgetSelectedBookId
+      ? activeBooks.find((b) => b.id === widgetSelectedBookId)
+      : null;
+    if (!focusBook && activeBooks.length > 0) {
+      const sortedSessions = [...readingSessions].sort(
+        (a, b) => new Date(b?.createdAt || b?.date || 0) - new Date(a?.createdAt || a?.date || 0)
+      );
+      for (const s of sortedSessions) {
+        if (!s?.bookId) continue;
+        const found = activeBooks.find((b) => b.id === s.bookId);
+        if (found) {
+          focusBook = found;
+          break;
+        }
+      }
+      if (!focusBook) focusBook = activeBooks[0];
+    }
+
+    const focusLang = focusBook ? getPrimaryActiveLanguage(focusBook) : null;
+    const focusStats = focusBook ? computeBookEditionStats(focusBook, readingSessions, focusLang) : null;
+    const focusCoverUrl = focusBook ? (getBookCoverForLanguage(focusBook, focusLang) || '') : '';
+
+    syncNativeReadingStats({
+      todayMinutes,
+      goalMinutes: readingGoalMinutesPerDay || 0,
+      streakDays,
+      activeCount: activeBooks.length,
+      lentCount,
+      bookId: focusBook?.id || '',
+      bookName: focusBook?.name || '',
+      bookAuthor: focusBook?.author || '',
+      coverUrl: focusCoverUrl,
+      pagesRead: focusStats?.pagesRead || 0,
+      totalPages: focusStats?.totalPages || 0,
+      pct: focusStats?.pct ?? null,
+    });
+  }, [books, readingSessions, readingGoalMinutesPerDay, widgetSelectedBookId]);
+
   // Pre-cache all book & edition cover images onto Android internal storage for 100% offline display
   useEffect(() => {
     if (books.length === 0) return;
@@ -1873,7 +2101,7 @@ export const TaskProvider = ({ children }) => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (genreEnrichRunningRef.current) return;
 
-    const storageKey = 'autoGenreTagsEnrichV2';
+    const storageKey = 'autoGenreTagsDescEnrichV3';
     let attemptedSet;
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
@@ -1886,7 +2114,8 @@ export const TaskProvider = ({ children }) => {
       if (!b.name || attemptedSet.has(b.id)) return false;
       const needsCats = normalizeCategories(b).length === 0 && !b.categoriesAutoFetched;
       const needsTags = normalizeTags(b).length === 0 && !b.tagsAutoFetched;
-      return needsCats || needsTags;
+      const needsDescription = !(b.description && b.description.trim()) && !b.descriptionAutoFetched;
+      return needsCats || needsTags || needsDescription;
     });
     if (pending.length === 0) return;
 
@@ -1908,7 +2137,7 @@ export const TaskProvider = ({ children }) => {
 
           try {
             const primaryLang = normalizeLanguages(book)[0] || null;
-            const { categories: inferredCats, tags: inferredTags } = await fetchBookGenresAndTags(
+            const { categories: inferredCats, tags: inferredTags, description: inferredDesc } = await fetchBookGenresAndTags(
               book.name,
               book.author || '',
               primaryLang
@@ -1917,6 +2146,7 @@ export const TaskProvider = ({ children }) => {
 
             const needsCats = normalizeCategories(book).length === 0 && !book.categoriesAutoFetched;
             const needsTags = normalizeTags(book).length === 0 && !book.tagsAutoFetched;
+            const needsDescription = !(book.description && book.description.trim()) && !book.descriptionAutoFetched;
             const patch = {};
             if (needsCats && inferredCats.length > 0) {
               patch.categories = inferredCats;
@@ -1925,6 +2155,10 @@ export const TaskProvider = ({ children }) => {
             if (needsTags && inferredTags.length > 0) {
               patch.tags = inferredTags;
               patch.tagsAutoFetched = true;
+            }
+            if (needsDescription && inferredDesc) {
+              patch.description = inferredDesc;
+              patch.descriptionAutoFetched = true;
             }
 
             if (Object.keys(patch).length > 0) {
@@ -1940,6 +2174,10 @@ export const TaskProvider = ({ children }) => {
                     if (patch.tags && normalizeTags(b).length === 0) {
                       safePatch.tags = patch.tags;
                       safePatch.tagsAutoFetched = true;
+                    }
+                    if (patch.description && !(b.description && b.description.trim())) {
+                      safePatch.description = patch.description;
+                      safePatch.descriptionAutoFetched = true;
                     }
                     return Object.keys(safePatch).length > 0 ? { ...b, ...safePatch } : b;
                   })
@@ -1977,6 +2215,42 @@ export const TaskProvider = ({ children }) => {
       if (state.selectedBookId) {
         setWidgetSelectedBookId((prev) => (prev === state.selectedBookId ? prev : state.selectedBookId));
       }
+      if (state.pendingOpenTab) {
+        setPendingOpenTab(state.pendingOpenTab);
+      }
+      if (state.pendingCompletedTaskIdsJson) {
+        try {
+          const parsed = JSON.parse(state.pendingCompletedTaskIdsJson);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setPendingWidgetTaskIds((prev) => Array.from(new Set([...prev, ...parsed.filter(Boolean)])));
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (state.pendingCheckedShoppingJson) {
+        try {
+          const parsed = JSON.parse(state.pendingCheckedShoppingJson);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setPendingWidgetShoppingChecks((prev) => {
+              const seen = new Set(prev.map((x) => `${x.listId}:${x.itemId}`));
+              const next = [...prev];
+              parsed.forEach((entry) => {
+                if (entry?.listId && entry?.itemId) {
+                  const key = `${entry.listId}:${entry.itemId}`;
+                  if (!seen.has(key)) {
+                    seen.add(key);
+                    next.push({ listId: entry.listId, itemId: entry.itemId });
+                  }
+                }
+              });
+              return next;
+            });
+          }
+        } catch {
+          // ignore
+        }
+      }
       if (state.pendingFinish) {
         setTimerRunning(false);
         setTimerSeconds(state.pendingFinishSeconds || 0);
@@ -2007,6 +2281,46 @@ export const TaskProvider = ({ children }) => {
       window.removeEventListener('focus', pullNativeState);
     };
   }, [setTimerRunning, setTimerSeconds]);
+
+  // Apply optimistic task completions queued from Android Tasks Widget
+  useEffect(() => {
+    if (isLoading || pendingWidgetTaskIds.length === 0 || tasksRef.current.length === 0) return;
+    const idsToProcess = [...pendingWidgetTaskIds];
+    setPendingWidgetTaskIds([]);
+    clearNativePendingTaskCompletions();
+    const today = getTodayDateString();
+
+    idsToProcess.forEach((taskId) => {
+      const task = tasksRef.current.find((t) => t.id === taskId);
+      if (!task) return;
+      const alreadyDone = task.type === 'general'
+        ? (task.completedDates || []).length > 0
+        : (task.completedDates || []).includes(today);
+      if (!alreadyDone) {
+        toggleTaskCompletion(taskId);
+      }
+    });
+  }, [isLoading, pendingWidgetTaskIds, personalTasks, sharedTasks]);
+
+  // Apply optimistic shopping checks queued from Android Shopping Widget
+  useEffect(() => {
+    if (!user || pendingWidgetShoppingChecks.length === 0) return;
+    const checksToProcess = [...pendingWidgetShoppingChecks];
+    setPendingWidgetShoppingChecks([]);
+    clearNativePendingShoppingChecks();
+    const myName = userDisplayName || user.displayName || user.email || 'Widget';
+
+    checksToProcess.forEach(({ listId, itemId }) => {
+      if (!listId || !itemId) return;
+      commitFirestoreWrite(
+        updateDoc(doc(db, 'shared_lists', listId, 'items', itemId), {
+          completed: true,
+          completedAt: new Date().toISOString(),
+          completedBy: myName,
+        })
+      );
+    });
+  }, [user, pendingWidgetShoppingChecks, userDisplayName]);
 
   const saveReadingGoals = async (booksPerYear, minutesPerDay) => {
     const parsedBooks = parseInt(booksPerYear, 10);
@@ -2045,6 +2359,12 @@ export const TaskProvider = ({ children }) => {
       updateBookCategories,
       updateBookTags,
       updateBookFrontLanguage,
+      updateBookPhysical,
+      updateBookDescription,
+      lendBook,
+      returnLentBook,
+      savedShelfShareId,
+      saveShelfShareId,
       deleteBook,
       renameAuthor,
       deleteAuthor,
@@ -2088,6 +2408,8 @@ export const TaskProvider = ({ children }) => {
       setTimerSeconds,
       pendingWidgetFinish,
       clearPendingWidgetFinish,
+      pendingOpenTab,
+      clearPendingOpenTab,
       widgetSelectedBookId,
       setWidgetSelectedBookId,
       allUsersDB,

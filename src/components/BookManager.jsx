@@ -25,9 +25,12 @@ import TuneIcon from '@mui/icons-material/Tune';
 import SearchIcon from '@mui/icons-material/Search';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
+import HandshakeIcon from '@mui/icons-material/Handshake';
+import LinkIcon from '@mui/icons-material/Link';
 import BookCover from './BookCover';
 import BookInfoDialog from './BookInfoDialog';
 import BookEditDialog from './BookEditDialog';
+import BookLendingShareDialog from './BookLendingShareDialog';
 import { LanguageCoverBadge, LanguagePill } from './LanguageBadge';
 import { searchBookCovers, fetchBestBookCover } from '../utils/bookCoverApi';
 import {
@@ -56,20 +59,22 @@ const BookManager = ({ onStartReading }) => {
 
   const [expandedPlanned, setExpandedPlanned] = useState(false);
   const [expandedCompleted, setExpandedCompleted] = useState(false);
-  const [katalogStatusTab, setKatalogStatusTab] = useState('all'); // 'all' | 'active' | 'planned' | 'completed'
+  const [katalogStatusTab, setKatalogStatusTab] = useState('all'); // 'all' | 'active' | 'planned' | 'completed' | 'lent'
   const [selectedKatalogKey, setSelectedKatalogKey] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState('all'); // 'all' | 'bilingual' | 'de' | 'en' | ...
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | '<category>'
   const [tagFilter, setTagFilter] = useState('all'); // 'all' | '<tag>'
+  const [ownershipFilter, setOwnershipFilter] = useState('all'); // 'all' | 'physical' | 'available' | 'lent'
   const [sortBy, setSortBy] = useState('default'); // 'default' | 'category' | 'rating' | 'title'
   const [sortMenuAnchor, setSortMenuAnchor] = useState(null);
   const [deleteConfirmEntry, setDeleteConfirmEntry] = useState(null);
 
-  // Unified Book Info & Redesigned Add/Edit Dialog state
+  // Unified Book Info, Edit, and Lending/Share Dialog states
   const [infoModalState, setInfoModalState] = useState({ bookIds: [], initialLangCode: null });
   const [editModalState, setEditModalState] = useState({ open: false, book: null, focusLangCode: null });
+  const [lendingDialogState, setLendingDialogState] = useState({ open: false, initialTab: 0, preselectedBookIds: null });
 
   // Batch fetch missing covers state
   const [isFetchingAllCovers, setIsFetchingAllCovers] = useState(false);
@@ -114,6 +119,12 @@ const BookManager = ({ onStartReading }) => {
     const q = searchQuery.trim().toLowerCase();
     const rows = [];
     books.forEach((book) => {
+      const isLent = Boolean(typeof book.lentTo === 'string' && book.lentTo.trim());
+      const isPhysical = Boolean(book.ownedPhysical || isLent);
+      if (ownershipFilter === 'physical' && !isPhysical) return;
+      if (ownershipFilter === 'available' && (!isPhysical || isLent)) return;
+      if (ownershipFilter === 'lent' && !isLent) return;
+
       const bookCats = normalizeCategories(book);
       if (categoryFilter !== 'all' && !bookCats.includes(categoryFilter)) return;
       const bookTags = normalizeTags(book);
@@ -125,6 +136,7 @@ const BookManager = ({ onStartReading }) => {
           book.author,
           book.series,
           book.universe,
+          book.lentTo,
           ...bookCats,
           ...bookTags,
         ].filter(Boolean).join(' ').toLowerCase();
@@ -201,11 +213,13 @@ const BookManager = ({ onStartReading }) => {
       if (titleCmp !== 0) return titleCmp;
       return (a.langCode || '').localeCompare(b.langCode || '');
     });
-  }, [books, languageFilter, categoryFilter, tagFilter, sortBy, searchQuery]);
+  }, [books, languageFilter, categoryFilter, tagFilter, ownershipFilter, sortBy, searchQuery]);
 
   const activeEntries = useMemo(() => trackingEntries.filter(e => !e.completed && !e.planned), [trackingEntries]);
   const plannedEntries = useMemo(() => trackingEntries.filter(e => !e.completed && e.planned), [trackingEntries]);
   const completedEntries = useMemo(() => trackingEntries.filter(e => e.completed), [trackingEntries]);
+  const lentEntries = useMemo(() => trackingEntries.filter(e => Boolean(e.book.lentTo && e.book.lentTo.trim())), [trackingEntries]);
+  const lentBooksCount = useMemo(() => books.filter(b => Boolean(typeof b.lentTo === 'string' && b.lentTo.trim())).length, [books]);
   const booksWithoutCover = useMemo(() => books.filter(b => !b.coverUrl), [books]);
 
   const { spotlightEntry, shelfActiveEntries } = useMemo(() => {
@@ -559,6 +573,27 @@ const BookManager = ({ onStartReading }) => {
 
                     {langCode && <LanguageCoverBadge languages={[langCode]} size="sm" />}
 
+                    {book.lentTo && book.lentTo.trim() && (
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          bottom: !entry.completed && !entry.planned && info.total > 0 && info.pct !== null ? 8 : 5,
+                          left: 5,
+                          px: 0.6,
+                          py: 0.1,
+                          borderRadius: '5px',
+                          bgcolor: 'rgba(20, 16, 13, 0.90)',
+                          border: '1px solid rgba(226, 177, 100, 0.55)',
+                          color: '#E2B164',
+                          fontSize: '0.6rem',
+                          fontWeight: 700,
+                          lineHeight: 1.25,
+                        }}
+                      >
+                        Verliehen
+                      </Box>
+                    )}
+
                     {showQuickPlay && !entry.completed && !entry.planned && onStartReading && (
                       <Tooltip title="Im Timer weiterlesen">
                         <IconButton
@@ -698,7 +733,9 @@ const BookManager = ({ onStartReading }) => {
         ? plannedEntries
         : katalogStatusTab === 'completed'
           ? completedEntries
-          : [...activeEntries, ...plannedEntries, ...completedEntries];
+          : katalogStatusTab === 'lent'
+            ? lentEntries
+            : [...activeEntries, ...plannedEntries, ...completedEntries];
 
     const selectedEntry = katalogEntries.find((e) => e.key === selectedKatalogKey)
       || (katalogStatusTab === 'all' && spotlightEntry && katalogEntries.some((e) => e.key === spotlightEntry.key) ? spotlightEntry : null)
@@ -714,6 +751,7 @@ const BookManager = ({ onStartReading }) => {
             { id: 'active', label: `Aktiv (${activeEntries.length})` },
             { id: 'planned', label: `Geplant (${plannedEntries.length})` },
             { id: 'completed', label: `Fertig (${completedEntries.length})` },
+            ...((lentEntries.length > 0 || katalogStatusTab === 'lent') ? [{ id: 'lent', label: `Verliehen (${lentEntries.length})` }] : []),
           ].map((tab) => {
             const active = katalogStatusTab === tab.id;
             return (
@@ -746,6 +784,7 @@ const BookManager = ({ onStartReading }) => {
         {selectedEntry && (() => {
           const { book, langCode, langMeta, coverUrl, rating, totalPages, isMultiLang } = selectedEntry;
           const info = getBookProgressInfo(book, langCode, totalPages);
+          const isLent = Boolean(book.lentTo && book.lentTo.trim());
           return (
             <Card
               key={`detail-${selectedEntry.key}`}
@@ -788,6 +827,27 @@ const BookManager = ({ onStartReading }) => {
                         Aktiv
                       </Box>
                     )}
+                    {isLent ? (
+                      <Box
+                        onClick={() => setLendingDialogState({ open: true, initialTab: 0, preselectedBookIds: [book.id] })}
+                        sx={{
+                          px: 0.75,
+                          py: 0.1,
+                          borderRadius: '6px',
+                          bgcolor: alpha(theme.palette.warning.main, 0.18),
+                          color: isDark ? '#E2B164' : '#B57B20',
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Verliehen an {book.lentTo}
+                      </Box>
+                    ) : book.ownedPhysical ? (
+                      <Box sx={{ px: 0.75, py: 0.1, borderRadius: '6px', bgcolor: alpha(theme.palette.success.main, 0.12), color: 'success.main', fontSize: '0.68rem', fontWeight: 700 }}>
+                        Physisch{book.physicalFormat ? ` · ${book.physicalFormat}` : ''}
+                      </Box>
+                    ) : null}
                     {langCode && <LanguagePill languages={[langCode]} compact />}
                     {rating && (
                       <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, px: 0.7, py: 0.1, borderRadius: '6px', bgcolor: alpha(theme.palette.warning.main, 0.15), color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.68rem', fontWeight: 700 }}>
@@ -890,6 +950,24 @@ const BookManager = ({ onStartReading }) => {
                 </Box>
 
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                  <Tooltip title={isLent ? `Verliehen an ${book.lentTo} verwalten` : 'Verleihen'}>
+                    <IconButton
+                      onClick={() => setLendingDialogState({ open: true, initialTab: 0, preselectedBookIds: [book.id] })}
+                      size="small"
+                      sx={{ color: isLent ? (isDark ? '#E2B164' : '#B57B20') : 'text.secondary' }}
+                    >
+                      <HandshakeIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Buch per Link empfehlen">
+                    <IconButton
+                      onClick={() => setLendingDialogState({ open: true, initialTab: 1, preselectedBookIds: [book.id] })}
+                      size="small"
+                      sx={{ color: 'text.secondary' }}
+                    >
+                      <LinkIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
                   <Tooltip title={isMultiLang && langMeta ? `${langMeta.label}-Ausgabe abschließen` : 'Buch abschließen'}>
                     <Checkbox
                       icon={<CheckCircleOutlinedIcon sx={{ fontSize: 19, color: 'text.secondary', opacity: 0.7 }} />}
@@ -934,7 +1012,7 @@ const BookManager = ({ onStartReading }) => {
               setSelectedKatalogKey(entry.key);
             }
           },
-          emptyText: (languageFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all' || searchQuery.trim())
+          emptyText: (languageFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all' || ownershipFilter !== 'all' || searchQuery.trim())
             ? 'Keine Bücher für diesen Filter.'
             : 'Noch keine Bücher in dieser Kategorie vorhanden.',
         })}
@@ -957,7 +1035,7 @@ const BookManager = ({ onStartReading }) => {
           }}
         >
           <Typography variant="body2" color="text.secondary">
-            {(languageFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all' || searchQuery.trim())
+            {(languageFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all' || ownershipFilter !== 'all' || searchQuery.trim())
               ? 'Keine aktiven Bücher für diesen Filter.'
               : 'Noch keine aktiven Bücher vorhanden. Füge dein aktuelles Buch hinzu!'}
           </Typography>
@@ -1074,6 +1152,21 @@ const BookManager = ({ onStartReading }) => {
                       )}
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
                         {langCode && <LanguagePill languages={[langCode]} />}
+                        {book.lentTo && book.lentTo.trim() ? (
+                          <Box
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setLendingDialogState({ open: true, initialTab: 0, preselectedBookIds: [book.id] });
+                            }}
+                            sx={{ px: 0.85, py: 0.2, borderRadius: '8px', bgcolor: alpha(theme.palette.warning.main, isDark ? 0.2 : 0.14), color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Verliehen an {book.lentTo}
+                          </Box>
+                        ) : book.ownedPhysical ? (
+                          <Box sx={{ px: 0.85, py: 0.2, borderRadius: '8px', bgcolor: alpha(theme.palette.success.main, isDark ? 0.18 : 0.12), color: 'success.main', fontSize: '0.7rem', fontWeight: 700 }}>
+                            Physisch{book.physicalFormat ? ` · ${book.physicalFormat}` : ''}
+                          </Box>
+                        ) : null}
                         {rating && (
                           <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.3, px: 0.85, py: 0.2, borderRadius: '8px', bgcolor: alpha(theme.palette.warning.main, isDark ? 0.18 : 0.12), color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.7rem', fontWeight: 700 }}>
                             <StarIcon sx={{ fontSize: 12 }} />
@@ -1295,18 +1388,18 @@ const BookManager = ({ onStartReading }) => {
                 <SearchIcon sx={{ fontSize: 18 }} />
               </IconButton>
             </Tooltip>
-            <Tooltip title="Sortieren & nach Kategorie / Tag filtern">
+            <Tooltip title="Sortieren & nach Besitz / Kategorie / Tag filtern">
               <IconButton
                 size="small"
                 onClick={(e) => setSortMenuAnchor(e.currentTarget)}
                 sx={{
                   borderRadius: '10px',
                   border: '1px solid',
-                  borderColor: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'divider',
-                  bgcolor: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all')
+                  borderColor: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all' || ownershipFilter !== 'all') ? 'primary.main' : 'divider',
+                  bgcolor: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all' || ownershipFilter !== 'all')
                     ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1)
                     : 'transparent',
-                  color: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'text.secondary',
+                  color: (sortBy !== 'default' || categoryFilter !== 'all' || tagFilter !== 'all' || ownershipFilter !== 'all') ? 'primary.main' : 'text.secondary',
                 }}
               >
                 <TuneIcon sx={{ fontSize: 18 }} />
@@ -1316,7 +1409,7 @@ const BookManager = ({ onStartReading }) => {
               anchorEl={sortMenuAnchor}
               open={Boolean(sortMenuAnchor)}
               onClose={() => setSortMenuAnchor(null)}
-              PaperProps={{ sx: { borderRadius: '16px', minWidth: 205, maxHeight: 420 } }}
+              PaperProps={{ sx: { borderRadius: '16px', minWidth: 210, maxHeight: 440 } }}
             >
               <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ px: 2, py: 0.65, display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.66rem' }}>
                 Sortierung
@@ -1332,6 +1425,28 @@ const BookManager = ({ onStartReading }) => {
                   selected={sortBy === opt.id}
                   onClick={() => {
                     setSortBy(opt.id);
+                    setSortMenuAnchor(null);
+                  }}
+                  sx={{ fontSize: '0.84rem' }}
+                >
+                  {opt.label}
+                </MenuItem>
+              ))}
+              <Divider sx={{ my: 0.75 }} />
+              <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ px: 2, py: 0.5, display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.66rem' }}>
+                Besitz &amp; Verleih
+              </Typography>
+              {[
+                { id: 'all', label: 'Alle Bücher' },
+                { id: 'physical', label: 'Physisch im Regal' },
+                { id: 'available', label: 'Physisch verfügbar' },
+                { id: 'lent', label: 'Gerade verliehen' },
+              ].map((opt) => (
+                <MenuItem
+                  key={`own-${opt.id}`}
+                  selected={ownershipFilter === opt.id}
+                  onClick={() => {
+                    setOwnershipFilter(opt.id);
                     setSortMenuAnchor(null);
                   }}
                   sx={{ fontSize: '0.84rem' }}
@@ -1413,6 +1528,20 @@ const BookManager = ({ onStartReading }) => {
               ]}
             </Menu>
             <Button
+              startIcon={<HandshakeIcon fontSize="small" />}
+              variant="outlined"
+              onClick={() => setLendingDialogState({ open: true, initialTab: 0, preselectedBookIds: null })}
+              size="small"
+              sx={{
+                borderRadius: '10px',
+                borderColor: lentBooksCount > 0 ? alpha(theme.palette.warning.main, 0.55) : 'divider',
+                color: lentBooksCount > 0 ? (isDark ? '#E2B164' : '#B57B20') : 'text.secondary',
+                px: 1.5,
+              }}
+            >
+              Verleihen{lentBooksCount > 0 ? ` (${lentBooksCount})` : ''}
+            </Button>
+            <Button
               startIcon={<SettingsIcon fontSize="small" />}
               variant="outlined"
               onClick={() => setIsManageModalOpen(true)}
@@ -1461,7 +1590,7 @@ const BookManager = ({ onStartReading }) => {
           </Box>
         </Collapse>
 
-        {(availableLanguages.length > 0 || categoryFilter !== 'all' || tagFilter !== 'all' || sortBy !== 'default') && (
+        {(availableLanguages.length > 0 || categoryFilter !== 'all' || tagFilter !== 'all' || ownershipFilter !== 'all' || sortBy !== 'default') && (
           <Box
             sx={{
               display: 'flex',
@@ -1509,6 +1638,37 @@ const BookManager = ({ onStartReading }) => {
                 </Box>
               );
             })}
+            {ownershipFilter !== 'all' && (
+              <Box
+                onClick={() => setOwnershipFilter('all')}
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 0.4,
+                  px: 1.2,
+                  py: 0.45,
+                  borderRadius: '10px',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  flexShrink: 0,
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  bgcolor: alpha(theme.palette.warning.main, isDark ? 0.18 : 0.12),
+                  border: '1px solid',
+                  borderColor: alpha(theme.palette.warning.main, 0.4),
+                  color: isDark ? '#E2B164' : '#B57B20',
+                }}
+              >
+                <span>
+                  {ownershipFilter === 'physical'
+                    ? 'Physisch im Regal'
+                    : ownershipFilter === 'available'
+                      ? 'Physisch verfügbar'
+                      : 'Gerade verliehen'}
+                </span>
+                <CloseIcon sx={{ fontSize: 12 }} />
+              </Box>
+            )}
             {categoryFilter !== 'all' && (
               <Box
                 onClick={() => setCategoryFilter('all')}
@@ -2509,6 +2669,10 @@ const BookManager = ({ onStartReading }) => {
         bookIds={infoModalState.bookIds}
         initialLangCode={infoModalState.initialLangCode}
         onStartReading={onStartReading}
+        onShareBook={(bookId) => {
+          setInfoModalState({ bookIds: [], initialLangCode: null });
+          setLendingDialogState({ open: true, initialTab: 1, preselectedBookIds: [bookId] });
+        }}
         onEditBook={(book, langCode) => {
           setInfoModalState({ bookIds: [], initialLangCode: null });
           openEditModal(book, langCode);
@@ -2521,6 +2685,14 @@ const BookManager = ({ onStartReading }) => {
         onClose={() => setEditModalState({ open: false, book: null, focusLangCode: null })}
         book={editModalState.book}
         focusLangCode={editModalState.focusLangCode}
+      />
+
+      {/* Lending & Share Shelf Dialog */}
+      <BookLendingShareDialog
+        open={lendingDialogState.open}
+        onClose={() => setLendingDialogState({ open: false, initialTab: 0, preselectedBookIds: null })}
+        initialTab={lendingDialogState.initialTab}
+        preselectedBookIds={lendingDialogState.preselectedBookIds}
       />
 
       {/* Manage Authors / Series Dialog */}

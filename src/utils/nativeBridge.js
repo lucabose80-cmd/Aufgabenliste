@@ -6,6 +6,7 @@ import {
   getPrimaryActiveLanguage,
   getBookCoverForLanguage,
 } from './bookLanguages';
+import { computeBookEditionStats } from './bookStats';
 
 const NativeWidgets = registerPlugin('NativeWidgets');
 const OTA_MANIFEST_URL = 'https://aufgabenliste-beta.vercel.app/ota-manifest.json';
@@ -60,25 +61,43 @@ const pickLatestWidgetBook = (books = [], selectedBookId = '', readingSessions =
   return list[0];
 };
 
+const serializeWidgetBook = (b, readingSessions = []) => {
+  const activeLang = getPrimaryActiveLanguage(b);
+  const coverUrl = getBookCoverForLanguage(b, activeLang) || '';
+  const stats = computeBookEditionStats(b, readingSessions, activeLang);
+  return {
+    id: b.id,
+    name: b.name || 'Buch',
+    author: b.author || '',
+    coverUrl,
+    pagesRead: stats?.pagesRead || 0,
+    totalPages: stats?.totalPages || 0,
+    pct: stats?.pct ?? null,
+  };
+};
+
 export const syncNativeBooks = async (books, selectedBookId = '', readingSessions = []) => {
   if (!isNativeAndroid()) return;
   try {
-    const targetBook = pickLatestWidgetBook(books, selectedBookId, readingSessions);
-    const activeLang = targetBook ? getPrimaryActiveLanguage(targetBook) : null;
-    const coverUrl = targetBook ? (getBookCoverForLanguage(targetBook, activeLang) || '') : '';
-    const widgetPayload = targetBook
-      ? [{
-          id: targetBook.id,
-          name: targetBook.name || 'Buch',
-          author: targetBook.author || '',
-          coverUrl,
-        }]
-      : [];
+    const list = Array.isArray(books) ? books : [];
+    const targetBook = pickLatestWidgetBook(list, selectedBookId, readingSessions);
+    const activeBooks = list.filter((b) => !isBookFullyCompleted(b) && !isBookPlanned(b));
+
+    const orderedBooks = [];
+    if (targetBook) orderedBooks.push(targetBook);
+    activeBooks.forEach((b) => {
+      if (!targetBook || b.id !== targetBook.id) {
+        orderedBooks.push(b);
+      }
+    });
+
+    const widgetPayload = orderedBooks.slice(0, 12).map((b) => serializeWidgetBook(b, readingSessions));
+    const targetCoverUrl = widgetPayload[0]?.coverUrl || '';
 
     await NativeWidgets.syncBooks({
       booksJson: JSON.stringify(widgetPayload),
       selectedBookId: targetBook?.id || '',
-      selectedCoverUrl: coverUrl,
+      selectedCoverUrl: targetCoverUrl,
     });
   } catch (e) {
     console.warn('syncNativeBooks failed:', e);
@@ -123,19 +142,53 @@ export const resolveCachedCoverSrc = async (coverUrl) => {
   return null;
 };
 
-export const syncNativeTasks = async (tasks) => {
+export const syncNativeTasks = async (tasks, stats = {}) => {
   if (!isNativeAndroid()) return;
   try {
     const compact = (tasks || []).slice(0, 12).map((t) => ({
       id: t.id,
       title: t.title || '',
-      color: t.categoryColor || '#A8C7FA',
+      dueTime: t.dueTime || '',
+      color: t.categoryColor || '#D9825B',
     }));
     await NativeWidgets.syncTasks({
       tasksJson: JSON.stringify(compact),
+      doneToday: Number.isFinite(stats?.doneToday) ? stats.doneToday : 0,
+      totalToday: Number.isFinite(stats?.totalToday) ? stats.totalToday : compact.length,
     });
   } catch (e) {
     console.warn('syncNativeTasks failed:', e);
+  }
+};
+
+export const syncNativeShopping = async (listName = 'Einkaufsliste', listId = '', items = []) => {
+  if (!isNativeAndroid()) return;
+  try {
+    const compact = (Array.isArray(items) ? items : []).slice(0, 15).map((item) => ({
+      id: item.id,
+      text: item.text || '',
+      qtyLabel: item.qtyLabel || '',
+      category: item.category || 'daily',
+      color: item.color || (item.category === 'general' ? '#7FA98B' : '#D9825B'),
+    }));
+    await NativeWidgets.syncShopping({
+      listName: listName || 'Einkaufsliste',
+      listId: listId || '',
+      itemsJson: JSON.stringify(compact),
+    });
+  } catch (e) {
+    console.warn('syncNativeShopping failed:', e);
+  }
+};
+
+export const syncNativeReadingStats = async (stats = {}) => {
+  if (!isNativeAndroid()) return;
+  try {
+    await NativeWidgets.syncReadingStats({
+      statsJson: JSON.stringify(stats || {}),
+    });
+  } catch (e) {
+    console.warn('syncNativeReadingStats failed:', e);
   }
 };
 
@@ -179,6 +232,33 @@ export const clearNativePendingFinish = async () => {
     await NativeWidgets.clearPendingFinish();
   } catch (e) {
     console.warn('clearNativePendingFinish failed:', e);
+  }
+};
+
+export const clearNativePendingTaskCompletions = async () => {
+  if (!isNativeAndroid()) return;
+  try {
+    await NativeWidgets.clearPendingTaskCompletions();
+  } catch (e) {
+    console.warn('clearNativePendingTaskCompletions failed:', e);
+  }
+};
+
+export const clearNativePendingShoppingChecks = async () => {
+  if (!isNativeAndroid()) return;
+  try {
+    await NativeWidgets.clearPendingShoppingChecks();
+  } catch (e) {
+    console.warn('clearNativePendingShoppingChecks failed:', e);
+  }
+};
+
+export const clearNativePendingOpenTab = async () => {
+  if (!isNativeAndroid()) return;
+  try {
+    await NativeWidgets.clearPendingOpenTab();
+  } catch (e) {
+    console.warn('clearNativePendingOpenTab failed:', e);
   }
 };
 

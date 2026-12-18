@@ -3,7 +3,7 @@
   "appName": "Aufgabenliste",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#131314"
+    "backgroundColor": "#171412"
   },
   "plugins": {
     "CapacitorUpdater": {

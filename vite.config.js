@@ -50,8 +50,8 @@ export default defineConfig({
         name: 'Aufgabenliste & Tracker',
         short_name: 'Aufgabenliste',
         description: 'Ein Habit-Tracker und To-Do Listen App',
-        theme_color: '#131314',
-        background_color: '#131314',
+        theme_color: '#171412',
+        background_color: '#171412',
         display: 'standalone',
         start_url: '/',
         id: '/',
@@ -60,19 +60,19 @@ export default defineConfig({
             src: 'pwa-192x192.png',
             sizes: '192x192',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
           },
           {
             src: 'pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
           },
           {
             src: 'maskable-icon-512x512.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'maskable'
           }
         ]
       }

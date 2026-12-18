@@ -74,9 +74,9 @@ jobs:
           name: Aufgabenliste Android APK (Latest)
           body: |
             Fest signierte Android-APK (`v1.0.${{ github.run_number }}`, versionCode ${{ github.run_number }}) — zukünftige Updates können direkt drüberinstalliert werden, ohne Login-Verlust:
-            - **Lese-Timer Homescreen-Widget** (Buch wechseln, Start/Pause, Beenden & Speichern)
+            - **5 Homescreen-Widgets im Editorial-Paper-Design**: Lese-Timer (mit Buch-Switcher `‹`/`›`), Kompakte Aufgaben (mit Fortschritt & 1-Tap Abhaken), Einkaufsliste (direkt abhaken), Lese-Fortschritt (Buch + Tagesziel + Streak) & Tages-Überblick (Direkt-Links in alle Bereiche)
+            - **Physischer Bücherbesitz, Verleih-Tracking & Regal-Freigabe-Link** (Zero-Login Lese-Ansicht ohne Offenlegung von Namen)
             - **Lockscreen & Statusleisten Live-Timer** (ohne Musik zu unterbrechen)
-            - **Kompaktes Aufgaben-Widget** (offene Aufgaben auf einen Blick)
             - **100 % Offline-Start + automatische OTA-Updates** über Vercel
           files: Aufgabenliste.apk
           prerelease: false

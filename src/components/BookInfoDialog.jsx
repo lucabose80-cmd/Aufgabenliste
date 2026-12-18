@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Box, Dialog, DialogContent, Typography, TextField, Button, IconButton,
-  Collapse, LinearProgress, Autocomplete, Tooltip
+  Collapse, LinearProgress, Autocomplete, Tooltip, CircularProgress
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
@@ -17,13 +17,22 @@ import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
+import HandshakeIcon from '@mui/icons-material/Handshake';
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
+import LinkIcon from '@mui/icons-material/Link';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
+import { format } from 'date-fns';
 import { useTaskContext } from '../context/TaskContext';
 import BookCover from './BookCover';
 import EditionCoverPickerDialog from './EditionCoverPickerDialog';
 import { LanguagePicker } from './LanguageBadge';
+import { fetchBookDescription } from '../utils/bookCoverApi';
 import { normalizeLanguages } from '../utils/bookLanguages';
 import { PRESET_BOOK_CATEGORIES, normalizeCategories, PRESET_BOOK_TAGS, normalizeTags } from '../utils/bookCategories';
 import { buildVisualEditionsForGroup, computeBookEditionStats } from '../utils/bookStats';
+
+const PHYSICAL_FORMATS = ['Taschenbuch', 'Hardcover', 'Sonderausgabe'];
 
 const BookInfoDialogBody = ({
   selectedBookGroup,
@@ -32,6 +41,7 @@ const BookInfoDialogBody = ({
   onClose,
   onEditBook,
   onStartReading,
+  onShareBook = null,
 }) => {
   const {
     books,
@@ -44,6 +54,10 @@ const BookInfoDialogBody = ({
     updateBookCategories,
     updateBookTags,
     updateBookFrontLanguage,
+    updateBookPhysical,
+    updateBookDescription,
+    lendBook,
+    returnLentBook,
     updateReadingSession,
     deleteReadingSession,
     triggerBookCompletionModal,
@@ -73,6 +87,14 @@ const BookInfoDialogBody = ({
   const [historyEdit, setHistoryEdit] = useState(null);
   const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState(null);
   const [coverPickerState, setCoverPickerState] = useState(null);
+  const [lendFormOpen, setLendFormOpen] = useState(false);
+  const [lendBorrower, setLendBorrower] = useState('');
+  const [lendDate, setLendDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  const [lendNoteInput, setLendNoteInput] = useState('');
+  const [loanHistoryOpen, setLoanHistoryOpen] = useState(false);
+  const [blurbExpanded, setBlurbExpanded] = useState(false);
+  const [fetchingBlurb, setFetchingBlurb] = useState(false);
+  const [blurbNotice, setBlurbNotice] = useState('');
 
   const activeVisualEdition = useMemo(
     () => modalVisualEditions.find((e) => e.key === activeVisualKey) || modalVisualEditions[0] || null,
@@ -251,7 +273,7 @@ const BookInfoDialogBody = ({
               {showMapFrontToggle && (
                 <IconButton
                   size="small"
-                  title="Vorderes Cover in der Map tauschen"
+                  title="Vorderes Cover im Regal tauschen"
                   onClick={() => {
                     const currentFront = modalVisualEditions[0];
                     const nextFront = modalVisualEditions.find((e) => e.key !== currentFront.key);
@@ -278,8 +300,8 @@ const BookInfoDialogBody = ({
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 0.25 }}>
                   <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
                     {isCurrentlyFront
-                      ? '✓ Wird auf der Map vorne angezeigt'
-                      : 'Liegt auf der Map aktuell hinten'}
+                      ? '✓ Wird im Regal vorne angezeigt'
+                      : 'Liegt im Regal aktuell hinten'}
                   </Typography>
                   {!isCurrentlyFront && activeVisualEdition.langCode && (
                     <Button
@@ -841,6 +863,344 @@ const BookInfoDialogBody = ({
           </Box>
         )}
 
+        {/* Klappentext */}
+        {(() => {
+          const blurb = String(selectedBook.description || '').trim();
+          const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+          if (!blurb && !isOnline) return null;
+
+          const needsClamp = blurb.length > 280;
+          const displayText = needsClamp && !blurbExpanded
+            ? `${blurb.slice(0, 280).trimEnd()}…`
+            : blurb;
+
+          const handleLoadBlurb = async () => {
+            if (!isOnline || fetchingBlurb) return;
+            setFetchingBlurb(true);
+            setBlurbNotice('');
+            try {
+              const primaryLang = activeVisualEdition?.langCode || normalizeLanguages(selectedBook)[0] || null;
+              const desc = await fetchBookDescription(selectedBook.name, selectedBook.author || '', primaryLang);
+              if (desc) {
+                await updateBookDescription(selectedBook.id, desc);
+              } else {
+                setBlurbNotice('Kein Klappentext gefunden');
+              }
+            } catch {
+              setBlurbNotice('Laden fehlgeschlagen');
+            } finally {
+              setFetchingBlurb(false);
+            }
+          };
+
+          return (
+            <Box
+              sx={{
+                mt: 2,
+                p: 1.5,
+                borderRadius: '16px',
+                bgcolor: 'background.surfaceVariant',
+                border: '1px solid',
+                borderColor: 'divider',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 0.75,
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65 }}>
+                  <MenuBookIcon sx={{ fontSize: 15, color: 'primary.main' }} />
+                  <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Klappentext
+                  </Typography>
+                </Box>
+                {!blurb && isOnline && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={fetchingBlurb}
+                    startIcon={fetchingBlurb ? <CircularProgress size={12} /> : <MenuBookIcon sx={{ fontSize: 14 }} />}
+                    onClick={handleLoadBlurb}
+                    sx={{ borderRadius: '9px', px: 1.15, py: 0.25, fontSize: '0.72rem', minHeight: 0 }}
+                  >
+                    {fetchingBlurb ? 'Lädt...' : 'Klappentext laden'}
+                  </Button>
+                )}
+              </Box>
+
+              {blurb ? (
+                <Box>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontSize: '0.84rem',
+                      lineHeight: 1.55,
+                      color: 'text.primary',
+                      whiteSpace: 'pre-line',
+                    }}
+                  >
+                    {displayText}
+                  </Typography>
+                  {needsClamp && (
+                    <Button
+                      size="small"
+                      onClick={() => setBlurbExpanded((v) => !v)}
+                      sx={{ mt: 0.4, px: 0, minHeight: 0, py: 0.2, fontSize: '0.74rem', fontWeight: 700 }}
+                    >
+                      {blurbExpanded ? 'Weniger anzeigen' : 'Mehr lesen'}
+                    </Button>
+                  )}
+                </Box>
+              ) : (
+                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.76rem' }}>
+                  {blurbNotice || 'Noch kein Klappentext gespeichert — für den Verleih-Link automatisch oder per Klick ladbar.'}
+                </Typography>
+              )}
+            </Box>
+          );
+        })()}
+
+        {/* Besitz & Verleih */}
+        <Box
+          sx={{
+            mt: 2,
+            p: 1.5,
+            borderRadius: '16px',
+            bgcolor: 'background.surfaceVariant',
+            border: '1px solid',
+            borderColor: selectedBook.lentTo ? alpha(theme.palette.warning.main, 0.45) : 'divider',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1.1,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65 }}>
+              <Inventory2Icon sx={{ fontSize: 15, color: 'secondary.main' }} />
+              <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Besitz &amp; Verleih
+              </Typography>
+            </Box>
+            <Box
+              onClick={() => {
+                if (selectedBook.lentTo) return;
+                updateBookPhysical(selectedBook.id, !selectedBook.ownedPhysical);
+              }}
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.45,
+                px: 1.1,
+                py: 0.3,
+                borderRadius: '9px',
+                cursor: selectedBook.lentTo ? 'default' : 'pointer',
+                userSelect: 'none',
+                fontSize: '0.72rem',
+                fontWeight: selectedBook.ownedPhysical || selectedBook.lentTo ? 700 : 500,
+                bgcolor: (selectedBook.ownedPhysical || selectedBook.lentTo)
+                  ? alpha(theme.palette.success.main, isDark ? 0.22 : 0.14)
+                  : 'background.paper',
+                border: '1px solid',
+                borderColor: (selectedBook.ownedPhysical || selectedBook.lentTo) ? 'success.main' : 'divider',
+                color: (selectedBook.ownedPhysical || selectedBook.lentTo) ? 'success.main' : 'text.secondary',
+              }}
+            >
+              <span>{(selectedBook.ownedPhysical || selectedBook.lentTo) ? '✓ Physisch im Regal' : '+ Physisch im Regal'}</span>
+            </Box>
+          </Box>
+
+          {(selectedBook.ownedPhysical || selectedBook.lentTo) && (
+            <Box sx={{ display: 'flex', gap: 0.6, flexWrap: 'wrap' }}>
+              {PHYSICAL_FORMATS.map((fmt) => {
+                const active = selectedBook.physicalFormat === fmt;
+                return (
+                  <Box
+                    key={fmt}
+                    onClick={() => updateBookPhysical(selectedBook.id, true, active ? '' : fmt)}
+                    sx={{
+                      px: 0.95,
+                      py: 0.25,
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                      fontSize: '0.68rem',
+                      fontWeight: active ? 700 : 500,
+                      bgcolor: active ? alpha(theme.palette.primary.main, isDark ? 0.2 : 0.12) : 'background.paper',
+                      border: '1px solid',
+                      borderColor: active ? 'primary.main' : 'divider',
+                      color: active ? 'primary.main' : 'text.secondary',
+                    }}
+                  >
+                    {fmt}
+                  </Box>
+                );
+              })}
+            </Box>
+          )}
+
+          {selectedBook.lentTo ? (
+            <Box
+              sx={{
+                p: 1.15,
+                borderRadius: '12px',
+                bgcolor: alpha(theme.palette.warning.main, isDark ? 0.16 : 0.1),
+                border: '1px solid',
+                borderColor: alpha(theme.palette.warning.main, 0.38),
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1,
+                flexWrap: 'wrap',
+              }}
+            >
+              <Box sx={{ minWidth: 0, flex: 1 }}>
+                <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: isDark ? '#E2B164' : '#B57B20', fontSize: '0.76rem' }}>
+                  Verliehen an {selectedBook.lentTo}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+                  {selectedBook.lentAt ? `seit ${new Date(selectedBook.lentAt).toLocaleDateString('de-DE')}` : 'Ausgeliehen'}
+                  {selectedBook.lentNote ? ` · ${selectedBook.lentNote}` : ''}
+                </Typography>
+              </Box>
+              <Button
+                size="small"
+                variant="contained"
+                color="success"
+                startIcon={<AssignmentTurnedInIcon sx={{ fontSize: 14 }} />}
+                onClick={() => returnLentBook(selectedBook.id)}
+                sx={{ borderRadius: '8px', px: 1.2, py: 0.35, fontSize: '0.72rem' }}
+              >
+                Zurückerhalten
+              </Button>
+            </Box>
+          ) : (
+            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+              <Button
+                size="small"
+                variant={lendFormOpen ? 'contained' : 'outlined'}
+                startIcon={<HandshakeIcon sx={{ fontSize: 15 }} />}
+                onClick={() => setLendFormOpen((v) => !v)}
+                sx={{ borderRadius: '9px', borderColor: 'divider', fontSize: '0.73rem', flex: 1 }}
+              >
+                Buch verleihen
+              </Button>
+              {onShareBook && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<LinkIcon sx={{ fontSize: 15 }} />}
+                  onClick={() => {
+                    onClose();
+                    onShareBook(selectedBook.id);
+                  }}
+                  sx={{ borderRadius: '9px', borderColor: 'divider', fontSize: '0.73rem', flex: 1 }}
+                >
+                  Empfehlen / Link
+                </Button>
+              )}
+            </Box>
+          )}
+
+          {selectedBook.lentTo && onShareBook && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<LinkIcon sx={{ fontSize: 14 }} />}
+              onClick={() => {
+                onClose();
+                onShareBook(selectedBook.id);
+              }}
+              sx={{ alignSelf: 'flex-start', borderRadius: '9px', borderColor: 'divider', fontSize: '0.72rem' }}
+            >
+              Empfehlen / Link teilen
+            </Button>
+          )}
+
+          <Collapse in={lendFormOpen && !selectedBook.lentTo} unmountOnExit>
+            <Box
+              sx={{
+                mt: 0.5,
+                p: 1.15,
+                borderRadius: '12px',
+                bgcolor: 'background.paper',
+                border: '1px solid',
+                borderColor: 'divider',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1,
+              }}
+            >
+              <TextField
+                label="An wen verleihen?"
+                value={lendBorrower}
+                onChange={(e) => setLendBorrower(e.target.value)}
+                size="small"
+                fullWidth
+                placeholder="Name..."
+              />
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 0.85 }}>
+                <TextField
+                  label="Seit"
+                  type="date"
+                  value={lendDate}
+                  onChange={(e) => setLendDate(e.target.value)}
+                  size="small"
+                  InputLabelProps={{ shrink: true }}
+                />
+                <TextField
+                  label="Notiz (optional)"
+                  value={lendNoteInput}
+                  onChange={(e) => setLendNoteInput(e.target.value)}
+                  size="small"
+                />
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.75 }}>
+                <Button size="small" onClick={() => setLendFormOpen(false)}>
+                  Abbrechen
+                </Button>
+                <Button
+                  size="small"
+                  variant="contained"
+                  disabled={!lendBorrower.trim()}
+                  onClick={() => {
+                    lendBook(selectedBook.id, lendBorrower.trim(), lendDate, lendNoteInput.trim());
+                    setLendBorrower('');
+                    setLendNoteInput('');
+                    setLendFormOpen(false);
+                  }}
+                  sx={{ borderRadius: '8px' }}
+                >
+                  Speichern
+                </Button>
+              </Box>
+            </Box>
+          </Collapse>
+
+          {Array.isArray(selectedBook.loanHistory) && selectedBook.loanHistory.length > 0 && (
+            <Box>
+              <Box
+                onClick={() => setLoanHistoryOpen((v) => !v)}
+                sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', userSelect: 'none', pt: 0.25 }}
+              >
+                <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ fontSize: '0.68rem' }}>
+                  Bisher verliehen ({selectedBook.loanHistory.length})
+                </Typography>
+                <ExpandMoreIcon sx={{ fontSize: 16, color: 'text.secondary', transform: loanHistoryOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+              </Box>
+              <Collapse in={loanHistoryOpen} unmountOnExit>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.45, mt: 0.5 }}>
+                  {[...selectedBook.loanHistory].reverse().slice(0, 6).map((h, i) => (
+                    <Typography key={`${h.to}-${i}`} variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
+                      • {h.to} ({h.from ? new Date(h.from).toLocaleDateString('de-DE') : '?'} – {h.returnedAt ? new Date(h.returnedAt).toLocaleDateString('de-DE') : '?'})
+                      {h.note ? ` · ${h.note}` : ''}
+                    </Typography>
+                  ))}
+                </Box>
+              </Collapse>
+            </Box>
+          )}
+        </Box>
+
         {/* Quick Language Toggle */}
         <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 0.85 }}>
           <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -996,6 +1356,7 @@ const BookInfoDialog = ({
   showMapFrontToggle = false,
   onEditBook,
   onStartReading,
+  onShareBook = null,
 }) => {
   const { books } = useTaskContext();
   const selectedBookGroup = useMemo(
@@ -1019,6 +1380,7 @@ const BookInfoDialog = ({
           onClose={onClose}
           onEditBook={onEditBook}
           onStartReading={onStartReading}
+          onShareBook={onShareBook}
         />
       )}
     </Dialog>

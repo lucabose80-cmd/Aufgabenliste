@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, Suspense, lazy } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import { format } from 'date-fns';
 import {
@@ -24,8 +24,10 @@ import {
 } from '../utils/bookLanguages';
 import TimerIcon from '@mui/icons-material/Timer';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
-import PublicIcon from '@mui/icons-material/Public';
+import CollectionsBookmarkIcon from '@mui/icons-material/CollectionsBookmark';
 import BarChartIcon from '@mui/icons-material/BarChart';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
 import PauseIcon from '@mui/icons-material/Pause';
@@ -45,7 +47,7 @@ const BookUniverseMap = lazy(() => import('./BookUniverseMap'));
 const SUB_TABS = [
   { id: 0, label: 'Timer', icon: TimerIcon },
   { id: 1, label: 'Bücher', icon: MenuBookIcon },
-  { id: 2, label: 'Map', icon: PublicIcon },
+  { id: 2, label: 'Regal', icon: CollectionsBookmarkIcon },
   { id: 3, label: 'Statistik', icon: BarChartIcon },
 ];
 
@@ -215,12 +217,19 @@ const ReadingSpeed = () => {
     return Math.round((savedSec + (timerRunning ? timerSeconds : 0)) / 60);
   }, [readingSessions, readingGoalMinutesPerDay, getTodayDateString, timerRunning, timerSeconds]);
 
+  const [noBookMode, setNoBookMode] = useState(false);
+  const carouselRef = useRef(null);
+  const carouselScrollTimerRef = useRef(null);
+  const programmaticScrollTimerRef = useRef(null);
+  const isProgrammaticScrollRef = useRef(false);
+
   const handleQuickStartReading = (bookId, langCode = null) => {
     if (!bookId) return;
+    setNoBookMode(false);
     const resolvedLang = langCode || resolveDefaultBookLang(bookId);
     setSelectedBookId(bookId);
     setWidgetSelectedBookId(bookId);
-    syncNativeBooks(books, bookId);
+    syncNativeBooks(books, bookId, readingSessions);
     setSessionLanguage(resolvedLang || '');
     const lastPage = getBookLastPage(bookId, resolvedLang);
     setEndedOnPage(lastPage > 0 ? lastPage.toString() : '');
@@ -292,19 +301,110 @@ const ReadingSpeed = () => {
     if (!rawKey) {
       setSelectedBookId('');
       setWidgetSelectedBookId('');
-      syncNativeBooks(books, '');
+      syncNativeBooks(books, '', readingSessions);
       setSessionLanguage('');
       setEndedOnPage('');
       return;
     }
+    setNoBookMode(false);
     const [bookId, explicitLang] = rawKey.includes('::') ? rawKey.split('::') : [rawKey, null];
     const resolvedLang = explicitLang || resolveDefaultBookLang(bookId);
     setSelectedBookId(bookId);
     setWidgetSelectedBookId(bookId);
-    syncNativeBooks(books, bookId);
+    syncNativeBooks(books, bookId, readingSessions);
     setSessionLanguage(resolvedLang);
     const lastPage = getBookLastPage(bookId, resolvedLang);
     setEndedOnPage(lastPage > 0 ? lastPage.toString() : '');
+  };
+
+  const carouselSlides = useMemo(() => {
+    return timerBookOptions.map((opt) => {
+      const book = books.find((b) => b.id === opt.bookId);
+      const lastPage = getBookLastPage(opt.bookId, opt.langCode);
+      const matchedEd = opt.langCode && book
+        ? getBookEditions(book).find((e) => e.code === opt.langCode)
+        : null;
+      const total = Number(matchedEd?.totalPages || book?.totalPages) || 0;
+      const pct = total > 0 ? Math.min(100, Math.round((lastPage / total) * 100)) : null;
+      const coverUrl = book ? getBookCoverForLanguage(book, opt.langCode) : null;
+      return {
+        ...opt,
+        book,
+        coverUrl,
+        lastPage,
+        total,
+        pct,
+      };
+    }).filter((s) => Boolean(s.book));
+  }, [timerBookOptions, books, readingSessions]);
+
+  const activeSlideIndex = useMemo(() => {
+    if (noBookMode || carouselSlides.length === 0) return -1;
+    const idx = carouselSlides.findIndex((s) => s.key === selectedTimerKey);
+    return idx >= 0 ? idx : 0;
+  }, [carouselSlides, selectedTimerKey, noBookMode]);
+
+  const scrollToSlideIndex = (idx, behavior = 'smooth') => {
+    const track = carouselRef.current;
+    if (!track || idx < 0 || idx >= carouselSlides.length) return;
+    const child = track.children?.[idx];
+    if (!child) return;
+    const targetLeft = Math.max(0, child.offsetLeft - (track.clientWidth - child.clientWidth) / 2);
+    isProgrammaticScrollRef.current = true;
+    if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
+    track.scrollTo({ left: targetLeft, behavior });
+    programmaticScrollTimerRef.current = setTimeout(() => {
+      isProgrammaticScrollRef.current = false;
+    }, behavior === 'smooth' ? 420 : 80);
+  };
+
+  useEffect(() => {
+    if (!selectedBookId && !noBookMode && carouselSlides.length > 0) {
+      const preferred = widgetSelectedBookId
+        ? carouselSlides.find((s) => s.bookId === widgetSelectedBookId)
+        : null;
+      handleBookSelect((preferred || carouselSlides[0]).key);
+    }
+  }, [selectedBookId, noBookMode, widgetSelectedBookId, carouselSlides.length]);
+
+  useEffect(() => {
+    if (activeTab !== 0 || activeSlideIndex < 0) return;
+    const timer = setTimeout(() => {
+      scrollToSlideIndex(activeSlideIndex, 'auto');
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [activeTab]);
+
+  useEffect(() => {
+    return () => {
+      if (carouselScrollTimerRef.current) clearTimeout(carouselScrollTimerRef.current);
+      if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
+    };
+  }, []);
+
+  const handleCarouselScroll = () => {
+    if (isProgrammaticScrollRef.current || timerRunning || noBookMode) return;
+    if (carouselScrollTimerRef.current) clearTimeout(carouselScrollTimerRef.current);
+    carouselScrollTimerRef.current = setTimeout(() => {
+      const track = carouselRef.current;
+      if (!track || !track.children || track.children.length === 0) return;
+      const centerX = track.scrollLeft + track.clientWidth / 2;
+      let nearestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < track.children.length; i += 1) {
+        const el = track.children[i];
+        const elCenter = el.offsetLeft + el.clientWidth / 2;
+        const dist = Math.abs(elCenter - centerX);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearestIdx = i;
+        }
+      }
+      const slide = carouselSlides[nearestIdx];
+      if (slide && slide.key !== selectedTimerKey) {
+        handleBookSelect(slide.key);
+      }
+    }, 90);
   };
 
   const handleAmountChange = (val) => {
@@ -416,13 +516,12 @@ const ReadingSpeed = () => {
 
     if (!isManualEntry) {
       setTimerSeconds(0);
-      syncNativeTimer(false, 0);
+      syncNativeTimer(false, 0, selectedBookId || null);
     }
     setSaveDialogOpen(false);
     setIsManualEntry(false);
     setAmount('');
     setEndedOnPage('');
-    setSelectedBookId('');
     setSessionLanguage('');
     setSessionDate(format(new Date(), 'yyyy-MM-dd'));
   };
@@ -596,35 +695,10 @@ const ReadingSpeed = () => {
                 py: { xs: 1.5, sm: 2.25 },
               }}
             >
-              {/* Book Selector + Live Progress Strip */}
+              {/* Swipeable Active Book Cover Carousel */}
               {books.length > 0 && (
-                <Box sx={{ width: '100%', maxWidth: 400, mb: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.25 }}>
-                  <Select
-                    value={selectedTimerKey}
-                    onChange={(e) => handleBookSelect(e.target.value)}
-                    size="small"
-                    displayEmpty
-                    disabled={timerRunning}
-                    fullWidth
-                    sx={{
-                      bgcolor: 'background.paper',
-                      borderRadius: '10px',
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      px: 0.75,
-                      fontWeight: 500,
-                      '& .MuiOutlinedInput-notchedOutline': { border: 'none' },
-                    }}
-                  >
-                    <MenuItem value="">Aktuelles Buch wählen...</MenuItem>
-                    {timerBookOptions.map(opt => (
-                      <MenuItem key={opt.key} value={opt.key}>
-                        {opt.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-
-                  {selectedBook && selectedBookProgress && (
+                <Box sx={{ width: '100%', maxWidth: 460, mb: 2.75, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+                  {carouselSlides.length === 0 ? (
                     <Box
                       sx={{
                         width: '100%',
@@ -633,67 +707,257 @@ const ReadingSpeed = () => {
                         bgcolor: 'background.paper',
                         border: '1px solid',
                         borderColor: 'divider',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1.6,
+                        textAlign: 'center',
                       }}
                     >
-                      <BookCover
-                        coverUrl={getBookCoverForLanguage(selectedBook, effectiveSelectedLang)}
-                        title={selectedBook.name}
-                        width={48}
-                        height={70}
-                        borderRadius="7px"
-                      />
-                      <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                          <Typography
-                            variant="subtitle2"
-                            fontWeight={600}
-                            sx={{
-                              fontFamily: (t) => t.typography.h5.fontFamily,
-                              fontSize: '0.96rem',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              flex: 1,
-                              minWidth: 0,
-                            }}
-                          >
-                            {selectedBook.name}
-                          </Typography>
-                          <LanguagePill languages={effectiveSelectedLang ? [effectiveSelectedLang] : selectedBook} compact />
-                        </Box>
-                        {selectedBook.author && (
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', mb: 0.65 }}
-                          >
-                            {selectedBook.author}
-                          </Typography>
-                        )}
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: selectedBookProgress.pct !== null ? 0.5 : 0 }}>
-                          <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ fontSize: '0.72rem' }}>
-                            {selectedBookProgress.lastPage > 0
-                              ? `Zuletzt S. ${selectedBookProgress.lastPage}`
-                              : 'Noch keine Seiten'}
-                          </Typography>
-                          {selectedBookProgress.total > 0 && (
-                            <Typography variant="caption" color="primary.main" fontWeight={700} sx={{ fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}>
-                              {selectedBookProgress.lastPage}/{selectedBookProgress.total} · {selectedBookProgress.pct}%
-                            </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Aktuell kein aktives Buch — Timer startet frei oder unter „Bücher“ ein aktives Buch anlegen.
+                      </Typography>
+                    </Box>
+                  ) : noBookMode ? (
+                    <Box
+                      sx={{
+                        width: '100%',
+                        px: 1.75,
+                        py: 1.25,
+                        borderRadius: '14px',
+                        bgcolor: 'background.paper',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1,
+                      }}
+                    >
+                      <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                        Freie Session ohne Buch
+                      </Typography>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={timerRunning}
+                        onClick={() => {
+                          setNoBookMode(false);
+                          if (carouselSlides[0]) handleBookSelect(carouselSlides[0].key);
+                        }}
+                        sx={{ borderRadius: '9px', borderColor: 'divider', fontSize: '0.74rem' }}
+                      >
+                        Buch wählen
+                      </Button>
+                    </Box>
+                  ) : (
+                    <>
+                      <Box
+                        ref={carouselRef}
+                        onScroll={handleCarouselScroll}
+                        sx={{
+                          width: '100%',
+                          display: 'flex',
+                          gap: 1.25,
+                          overflowX: timerRunning ? 'hidden' : 'auto',
+                          scrollSnapType: 'x mandatory',
+                          scrollbarWidth: 'none',
+                          '&::-webkit-scrollbar': { display: 'none' },
+                          px: carouselSlides.length > 1 ? 1 : 0,
+                          py: 0.25,
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        {carouselSlides.map((slide, idx) => {
+                          const isActive = idx === activeSlideIndex;
+                          const isLent = Boolean(slide.book.lentTo && slide.book.lentTo.trim());
+                          return (
+                            <Box
+                              key={slide.key}
+                              onClick={() => {
+                                if (timerRunning || isActive) return;
+                                handleBookSelect(slide.key);
+                                scrollToSlideIndex(idx);
+                              }}
+                              sx={{
+                                flex: carouselSlides.length > 1 ? '0 0 88%' : '0 0 100%',
+                                scrollSnapAlign: 'center',
+                                p: 1.45,
+                                borderRadius: '14px',
+                                bgcolor: 'background.paper',
+                                border: '1.5px solid',
+                                borderColor: isActive ? 'primary.main' : 'divider',
+                                opacity: timerRunning && !isActive ? 0.35 : (isActive ? 1 : 0.78),
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 1.5,
+                                cursor: timerRunning ? 'default' : 'pointer',
+                                userSelect: 'none',
+                                transition: 'border-color 0.2s ease, opacity 0.2s ease',
+                                boxSizing: 'border-box',
+                              }}
+                            >
+                              <BookCover
+                                coverUrl={slide.coverUrl}
+                                title={slide.book.name}
+                                width={54}
+                                height={80}
+                                borderRadius="7px"
+                                sx={{ flexShrink: 0 }}
+                              />
+                              <Box sx={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65 }}>
+                                  <Typography
+                                    variant="subtitle2"
+                                    fontWeight={600}
+                                    sx={{
+                                      fontFamily: (t) => t.typography.h5.fontFamily,
+                                      fontSize: '0.96rem',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                      flex: 1,
+                                      minWidth: 0,
+                                    }}
+                                  >
+                                    {slide.book.name}
+                                  </Typography>
+                                  <LanguagePill languages={slide.langCode ? [slide.langCode] : slide.book} compact />
+                                </Box>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65, mt: 0.15, mb: 0.55 }}>
+                                  {slide.book.author && (
+                                    <Typography
+                                      variant="caption"
+                                      color="text.secondary"
+                                      sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}
+                                    >
+                                      {slide.book.author}
+                                    </Typography>
+                                  )}
+                                  {isLent && (
+                                    <Box
+                                      sx={{
+                                        px: 0.65,
+                                        py: 0.05,
+                                        borderRadius: '5px',
+                                        bgcolor: alpha(theme.palette.warning.main, isDark ? 0.2 : 0.14),
+                                        color: isDark ? '#E2B164' : '#B57B20',
+                                        fontSize: '0.64rem',
+                                        fontWeight: 700,
+                                        flexShrink: 0,
+                                      }}
+                                    >
+                                      Verliehen
+                                    </Box>
+                                  )}
+                                </Box>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: slide.pct !== null ? 0.45 : 0 }}>
+                                  <Typography variant="caption" color="text.secondary" fontWeight={500} sx={{ fontSize: '0.72rem' }}>
+                                    {slide.lastPage > 0 ? `Zuletzt S. ${slide.lastPage}` : 'Noch keine Seiten'}
+                                  </Typography>
+                                  {slide.total > 0 && (
+                                    <Typography variant="caption" color="primary.main" fontWeight={700} sx={{ fontSize: '0.72rem', fontVariantNumeric: 'tabular-nums' }}>
+                                      {slide.lastPage}/{slide.total} · {slide.pct}%
+                                    </Typography>
+                                  )}
+                                </Box>
+                                {slide.pct !== null && (
+                                  <LinearProgress
+                                    variant="determinate"
+                                    value={slide.pct}
+                                    sx={{ height: 5, borderRadius: 9999 }}
+                                  />
+                                )}
+                              </Box>
+                            </Box>
+                          );
+                        })}
+                      </Box>
+
+                      {/* Carousel Dots / Arrows + Ohne Buch */}
+                      <Box sx={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 0.5 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          {carouselSlides.length > 1 && (
+                            <>
+                              <IconButton
+                                size="small"
+                                aria-label="Vorheriges Buch"
+                                disabled={timerRunning || activeSlideIndex <= 0}
+                                onClick={() => {
+                                  const prevIdx = Math.max(0, activeSlideIndex - 1);
+                                  handleBookSelect(carouselSlides[prevIdx].key);
+                                  scrollToSlideIndex(prevIdx);
+                                }}
+                                sx={{ width: 28, height: 28, borderRadius: '8px', border: '1px solid', borderColor: 'divider' }}
+                              >
+                                <ChevronLeftIcon sx={{ fontSize: 16 }} />
+                              </IconButton>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.45, mx: 0.5 }}>
+                                {carouselSlides.slice(0, 8).map((s, idx) => {
+                                  const dotActive = idx === activeSlideIndex;
+                                  return (
+                                    <Box
+                                      key={`dot-${s.key}`}
+                                      onClick={() => {
+                                        if (timerRunning) return;
+                                        handleBookSelect(s.key);
+                                        scrollToSlideIndex(idx);
+                                      }}
+                                      sx={{
+                                        width: dotActive ? 18 : 6,
+                                        height: 6,
+                                        borderRadius: 9999,
+                                        bgcolor: dotActive ? 'primary.main' : 'text.disabled',
+                                        opacity: dotActive ? 1 : 0.45,
+                                        cursor: timerRunning ? 'default' : 'pointer',
+                                        transition: 'width 0.18s ease, background-color 0.18s ease',
+                                      }}
+                                    />
+                                  );
+                                })}
+                              </Box>
+                              <IconButton
+                                size="small"
+                                aria-label="Nächstes Buch"
+                                disabled={timerRunning || activeSlideIndex >= carouselSlides.length - 1}
+                                onClick={() => {
+                                  const nextIdx = Math.min(carouselSlides.length - 1, activeSlideIndex + 1);
+                                  handleBookSelect(carouselSlides[nextIdx].key);
+                                  scrollToSlideIndex(nextIdx);
+                                }}
+                                sx={{ width: 28, height: 28, borderRadius: '8px', border: '1px solid', borderColor: 'divider' }}
+                              >
+                                <ChevronRightIcon sx={{ fontSize: 16 }} />
+                              </IconButton>
+                              <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5, fontSize: '0.7rem', fontVariantNumeric: 'tabular-nums' }}>
+                                {activeSlideIndex + 1}/{carouselSlides.length}
+                              </Typography>
+                            </>
                           )}
                         </Box>
-                        {selectedBookProgress.pct !== null && (
-                          <LinearProgress
-                            variant="determinate"
-                            value={selectedBookProgress.pct}
-                            sx={{ height: 5, borderRadius: 9999 }}
-                          />
-                        )}
+
+                        <Box
+                          onClick={() => {
+                            if (timerRunning) return;
+                            setNoBookMode(true);
+                            handleBookSelect('');
+                          }}
+                          sx={{
+                            px: 1.1,
+                            py: 0.35,
+                            borderRadius: '8px',
+                            cursor: timerRunning ? 'default' : 'pointer',
+                            userSelect: 'none',
+                            fontSize: '0.72rem',
+                            fontWeight: 600,
+                            color: 'text.secondary',
+                            bgcolor: 'background.surfaceVariant',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            opacity: timerRunning ? 0.45 : 1,
+                            '&:hover': timerRunning ? {} : { color: 'text.primary', borderColor: 'primary.main' },
+                          }}
+                        >
+                          Ohne Buch
+                        </Box>
                       </Box>
-                    </Box>
+                    </>
                   )}
                 </Box>
               )}

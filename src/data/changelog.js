@@ -1,6 +1,18 @@
-export const APP_VERSION = '2.9.0';
+export const APP_VERSION = '2.10.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.10.0',
+    date: '18.12.2026',
+    title: 'Einkaufsliste im Editorial-Design, Buch-Swipen, Regal & Verleih + Dark-Espresso-Logo & 5 Widgets',
+    highlights: [
+      'Neues Dark-Espresso-App-Logo (#171412) mit Terrakotta- & Salbeigrün-Haken für Android-APK, Splash-Screen sowie Web-/PWA-Download-Icons.',
+      'Einkaufsliste vollständig auf Editorial Paper (Katalog-Regal, Buchhandlung & Klassisch umschaltbar) umgestellt — inklusive direktem Homescreen-Widget-Sync.',
+      'Aktive Bücher auf der Lese-Timer-Seite lassen sich jetzt direkt per horizontalem Cover-Karussell swipen statt über ein Dropdown-Menü; der Tab „Map“ heißt jetzt klar „Regal“.',
+      'Neues Besitz- & Verleih-System inkl. Klappentext: Markiere physische Bücher, halte Verleihungen fest und teile einen öffentlichen Regal-Link samt Buch-Klappentext (ohne Anzeige von Ausleihernamen), damit Freunde Bücher direkt anfragen können.',
+      'Alle Android-Widgets im Editorial-Paper-Design überarbeitet und um Einkaufsliste (1-Tap Abhaken), Lese-Fortschritt und Tages-Überblick erweitert — inkl. Direkt-Sprung in Aufgaben, Lesen oder Einkauf.',
+    ],
+  },
   {
     version: '2.9.0',
     date: '18.12.2026',

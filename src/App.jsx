@@ -33,6 +33,7 @@ const PastReview = lazy(() => import('./components/PastReview'));
 const ReadingSpeed = lazy(() => import('./components/ReadingSpeed'));
 const Settings = lazy(() => import('./components/Settings'));
 const ShoppingList = lazy(() => import('./components/ShoppingList'));
+const SharedShelfView = lazy(() => import('./components/SharedShelfView'));
 
 const CURRENT_APP_VERSION = APP_VERSION;
 
@@ -49,7 +50,10 @@ function MainApp() {
   });
   
   const { user } = useAuth();
-  const { snackbarInfo, closeSnackbar, pendingTasks, pendingLists, enableReadingFeature, pendingWidgetFinish } = useTaskContext();
+  const {
+    snackbarInfo, closeSnackbar, pendingTasks, pendingLists,
+    enableReadingFeature, pendingWidgetFinish, pendingOpenTab, clearPendingOpenTab, isLoading,
+  } = useTaskContext();
   const [otaUpdateInfo, setOtaUpdateInfo] = useState(null);
   const [otaApplying, setOtaApplying] = useState(false);
   const [apkUpdateInfo, setApkUpdateInfo] = useState(null);
@@ -62,6 +66,15 @@ function MainApp() {
       setCurrentView('reading-speed');
     }
   }, [pendingWidgetFinish]);
+
+  useEffect(() => {
+    if (!pendingOpenTab || isLoading) return;
+    const allowed = ['home', 'shopping', 'settings', ...(enableReadingFeature !== false ? ['reading-speed'] : [])];
+    if (allowed.includes(pendingOpenTab)) {
+      setCurrentView(pendingOpenTab);
+    }
+    clearPendingOpenTab();
+  }, [pendingOpenTab, isLoading, enableReadingFeature]);
 
   useEffect(() => {
     let active = true;
@@ -247,10 +260,10 @@ function MainApp() {
   };
 
   useEffect(() => {
-    if (enableReadingFeature === false && currentView === 'reading-speed') {
+    if (!isLoading && enableReadingFeature === false && currentView === 'reading-speed') {
       setCurrentView('home');
     }
-  }, [enableReadingFeature, currentView]);
+  }, [isLoading, enableReadingFeature, currentView]);
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
@@ -700,6 +713,11 @@ function MainApp() {
 function ThemeWrapper() {
   const { theme, accentColor } = useTaskContext();
   const muiTheme = React.useMemo(() => createAppTheme(theme, accentColor), [theme, accentColor]);
+  const [shareSearch, setShareSearch] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    return (params.get('shelf') || params.get('s')) ? window.location.search : '';
+  });
 
   useEffect(() => {
     const bgColor = theme === 'dark' ? '#171412' : '#FAF6F0';
@@ -713,11 +731,34 @@ function ThemeWrapper() {
     }
     meta.setAttribute('content', bgColor);
   }, [theme]);
-  
+
+  const handleExitShare = () => {
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('shelf');
+      url.searchParams.delete('s');
+      const cleaned = url.pathname + (url.search ? url.search : '') + url.hash;
+      window.history.replaceState({}, '', cleaned || '/');
+    }
+    setShareSearch('');
+  };
+
   return (
     <ThemeProvider theme={muiTheme}>
       <CssBaseline />
-      <MainApp />
+      {shareSearch ? (
+        <Suspense
+          fallback={
+            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100dvh' }}>
+              <CircularProgress size={28} />
+            </Box>
+          }
+        >
+          <SharedShelfView shareSearch={shareSearch} onClose={handleExitShare} />
+        </Suspense>
+      ) : (
+        <MainApp />
+      )}
     </ThemeProvider>
   );
 }

@@ -16,11 +16,13 @@ import MapIcon from '@mui/icons-material/Map';
 import StarIcon from '@mui/icons-material/Star';
 import TuneIcon from '@mui/icons-material/Tune';
 import SearchIcon from '@mui/icons-material/Search';
+import HandshakeIcon from '@mui/icons-material/Handshake';
 import { ReactFlow, Handle, Position, Background, Controls } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import BookCover from './BookCover';
 import BookInfoDialog from './BookInfoDialog';
 import BookEditDialog from './BookEditDialog';
+import BookLendingShareDialog from './BookLendingShareDialog';
 import { LanguageCoverBadge, LanguagePill } from './LanguageBadge';
 import {
   normalizeLanguages,
@@ -57,6 +59,8 @@ const buildShelfItems = (bookList, allowEditionStacking = false) => {
     // Show the front edition's rating on the front cover (or fallback if single-book legacy)
     const frontRating = visualEditions[0]?.rating ?? (visualEditions.length === 1 ? (primaryBook.rating || null) : null);
     const num = primaryBook.seriesNumber ? parseInt(primaryBook.seriesNumber, 10) : null;
+    const isLent = groupBooks.some((b) => typeof b.lentTo === 'string' && b.lentTo.trim());
+    const ownedPhysical = groupBooks.some((b) => Boolean(b.ownedPhysical || (typeof b.lentTo === 'string' && b.lentTo.trim())));
 
     return {
       key: groupBooks.length > 1 ? `stack-${groupBooks.map((b) => b.id).join('-')}` : primaryBook.id,
@@ -74,6 +78,8 @@ const buildShelfItems = (bookList, allowEditionStacking = false) => {
       partiallyCompleted: doneEditions > 0 && doneEditions < totalEditions,
       rating: frontRating,
       seriesNumber: num,
+      isLent,
+      ownedPhysical,
     };
   };
 
@@ -408,6 +414,27 @@ const CoverShelfTile = ({ item, onSelect, isDark, compactGrid = false, flushOnSh
 
         <LanguageCoverBadge languages={item.languages} size="sm" />
 
+        {item.isLent && (
+          <Box
+            sx={{
+              position: 'absolute',
+              bottom: 5,
+              left: 5,
+              px: 0.55,
+              py: 0.1,
+              borderRadius: '5px',
+              bgcolor: 'rgba(20, 16, 13, 0.9)',
+              border: '1px solid rgba(226, 177, 100, 0.55)',
+              color: '#E2B164',
+              fontSize: '0.58rem',
+              fontWeight: 700,
+              lineHeight: 1.25,
+            }}
+          >
+            Verliehen
+          </Box>
+        )}
+
         {item.rating && (
           <Box
             sx={{
@@ -652,6 +679,28 @@ const CoverShelfTile = ({ item, onSelect, isDark, compactGrid = false, flushOnSh
           {/* Language badge in bottom-left corner */}
           <LanguageCoverBadge languages={item.languages} />
 
+          {item.isLent && (
+            <Box
+              sx={{
+                position: 'absolute',
+                bottom: 6,
+                left: 6,
+                px: 0.6,
+                py: 0.1,
+                borderRadius: '6px',
+                bgcolor: 'rgba(20, 16, 13, 0.9)',
+                border: '1px solid rgba(226, 177, 100, 0.55)',
+                color: '#E2B164',
+                fontSize: '0.58rem',
+                fontWeight: 700,
+                lineHeight: 1.25,
+                boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
+              }}
+            >
+              Verliehen
+            </Box>
+          )}
+
           {/* Subtle gold rating badge in bottom-right corner */}
           {item.rating && (
             <Box
@@ -721,10 +770,12 @@ const BookUniverseMap = ({ onStartReading }) => {
   const [languageFilter, setLanguageFilter] = useState('all'); // 'all' | 'bilingual' | 'de' | 'en' | ...
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | '<categoryName>'
   const [tagFilter, setTagFilter] = useState('all'); // 'all' | '<tagName>'
+  const [ownershipFilter, setOwnershipFilter] = useState('all'); // 'all' | 'physical' | 'lent'
   const [categoryMenuAnchor, setCategoryMenuAnchor] = useState(null);
   const [collapsedNodes, setCollapsedNodes] = useState({});
   const [infoBookIds, setInfoBookIds] = useState([]);
   const [editModalState, setEditModalState] = useState({ open: false, book: null, focusLangCode: null });
+  const [lendingDialogState, setLendingDialogState] = useState({ open: false, initialTab: 0, preselectedBookIds: null });
 
   const openItemModal = (item) => {
     setInfoBookIds(item ? item.editions.map((b) => b.id) : []);
@@ -790,8 +841,10 @@ const BookUniverseMap = ({ onStartReading }) => {
       }
     });
 
-    // Apply searchQuery, languageFilter, categoryFilter, and tagFilter cleanly
+    // Apply searchQuery, languageFilter, categoryFilter, tagFilter, and ownershipFilter cleanly
     const matchesFilters = (item) => {
+      if (ownershipFilter === 'physical' && !item.ownedPhysical) return false;
+      if (ownershipFilter === 'lent' && !item.isLent) return false;
       if (languageFilter === 'bilingual' && !item.bilingual) return false;
       if (languageFilter !== 'all' && languageFilter !== 'bilingual' && !item.languages.includes(languageFilter)) return false;
       if (categoryFilter !== 'all' && !item.categories.includes(categoryFilter)) return false;
@@ -803,6 +856,7 @@ const BookUniverseMap = ({ onStartReading }) => {
           b.author,
           b.series,
           b.universe,
+          ...item.editions.map((ed) => ed.lentTo).filter(Boolean),
           ...item.categories,
           ...item.tags,
         ].filter(Boolean).join(' ').toLowerCase();
@@ -835,7 +889,7 @@ const BookUniverseMap = ({ onStartReading }) => {
     });
 
     return filtered;
-  }, [books, languageFilter, categoryFilter, tagFilter, searchQuery]);
+  }, [books, languageFilter, categoryFilter, tagFilter, ownershipFilter, searchQuery]);
 
   const universeNames = useMemo(() => Object.keys(hierarchy.universes).sort((a, b) => a.localeCompare(b)), [hierarchy]);
   const standaloneSeriesNames = useMemo(() => Object.keys(hierarchy.standaloneSeries).sort((a, b) => a.localeCompare(b)), [hierarchy]);
@@ -1124,11 +1178,11 @@ const BookUniverseMap = ({ onStartReading }) => {
           })}
         </Box>
 
-        {/* Compact Right Controls: Search + Subtle Genre & Tag Filter + Shelf/2D Switch */}
+        {/* Compact Right Controls: Search + Filter + Verleihen & Teilen + Shelf/2D Switch */}
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
           <IconButton
             size="small"
-            title="Map durchsuchen"
+            title="Regal durchsuchen"
             onClick={() => {
               if (searchOpen) {
                 setSearchOpen(false);
@@ -1151,117 +1205,166 @@ const BookUniverseMap = ({ onStartReading }) => {
           >
             <SearchIcon sx={{ fontSize: 16 }} />
           </IconButton>
-          {(availableCategories.length > 0 || availableTags.length > 0) && (
-            <>
-              <IconButton
-                size="small"
-                title={
-                  categoryFilter !== 'all' || tagFilter !== 'all'
-                    ? `Filter: ${[categoryFilter !== 'all' ? categoryFilter : null, tagFilter !== 'all' ? `#${tagFilter}` : null].filter(Boolean).join(' · ')}`
-                    : 'Nach Kategorie oder Tag filtern'
-                }
-                onClick={(e) => setCategoryMenuAnchor(e.currentTarget)}
-                sx={{
-                  position: 'relative',
-                  width: 34,
-                  height: 34,
-                  borderRadius: '10px',
-                  bgcolor: (categoryFilter !== 'all' || tagFilter !== 'all')
-                    ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12)
-                    : 'background.paper',
-                  border: '1px solid',
-                  borderColor: (categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'divider',
-                  color: (categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'text.secondary',
+
+          <IconButton
+            size="small"
+            title={
+              ownershipFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all'
+                ? `Filter: ${[
+                    ownershipFilter === 'physical' ? 'Physisch' : ownershipFilter === 'lent' ? 'Verliehen' : null,
+                    categoryFilter !== 'all' ? categoryFilter : null,
+                    tagFilter !== 'all' ? `#${tagFilter}` : null,
+                  ].filter(Boolean).join(' · ')}`
+                : 'Nach Besitz, Kategorie oder Tag filtern'
+            }
+            onClick={(e) => setCategoryMenuAnchor(e.currentTarget)}
+            sx={{
+              position: 'relative',
+              width: 34,
+              height: 34,
+              borderRadius: '10px',
+              bgcolor: (ownershipFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all')
+                ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.12)
+                : 'background.paper',
+              border: '1px solid',
+              borderColor: (ownershipFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'divider',
+              color: (ownershipFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all') ? 'primary.main' : 'text.secondary',
+            }}
+          >
+            <TuneIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+          <Menu
+            anchorEl={categoryMenuAnchor}
+            open={Boolean(categoryMenuAnchor)}
+            onClose={() => setCategoryMenuAnchor(null)}
+            PaperProps={{ sx: { borderRadius: '16px', minWidth: 205, maxHeight: 420 } }}
+          >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              fontWeight={700}
+              sx={{ px: 2, py: 0.55, display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.66rem' }}
+            >
+              Besitz &amp; Verleih
+            </Typography>
+            {[
+              { id: 'all', label: 'Alle Bücher' },
+              { id: 'physical', label: 'Physisch im Regal' },
+              { id: 'lent', label: 'Gerade verliehen' },
+            ].map((opt) => (
+              <MenuItem
+                key={`regal-own-${opt.id}`}
+                selected={ownershipFilter === opt.id}
+                onClick={() => {
+                  setOwnershipFilter(opt.id);
+                  setSelectedFilter('all');
+                  setCategoryMenuAnchor(null);
                 }}
+                sx={{ fontSize: '0.84rem' }}
               >
-                <TuneIcon sx={{ fontSize: 16 }} />
-              </IconButton>
-              <Menu
-                anchorEl={categoryMenuAnchor}
-                open={Boolean(categoryMenuAnchor)}
-                onClose={() => setCategoryMenuAnchor(null)}
-                PaperProps={{ sx: { borderRadius: '16px', minWidth: 195, maxHeight: 400 } }}
+                {opt.label}
+              </MenuItem>
+            ))}
+            {availableCategories.length > 0 && [
+              <Divider key="map-cat-div" sx={{ my: 0.75 }} />,
+              <Typography
+                key="map-cat-head"
+                variant="caption"
+                color="text.secondary"
+                fontWeight={700}
+                sx={{ px: 2, py: 0.55, display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.66rem' }}
               >
-                {availableCategories.length > 0 && [
-                  <Typography
-                    key="map-cat-head"
-                    variant="caption"
-                    color="text.secondary"
-                    fontWeight={700}
-                    sx={{ px: 2, py: 0.55, display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.66rem' }}
-                  >
-                    Kategorie
-                  </Typography>,
-                  <MenuItem
-                    key="map-cat-all"
-                    selected={categoryFilter === 'all'}
-                    onClick={() => {
-                      setCategoryFilter('all');
-                      setSelectedFilter('all');
-                      setCategoryMenuAnchor(null);
-                    }}
-                    sx={{ fontSize: '0.84rem' }}
-                  >
-                    Alle Kategorien
-                  </MenuItem>,
-                  ...availableCategories.map((cat) => (
-                    <MenuItem
-                      key={`map-cat-${cat}`}
-                      selected={categoryFilter === cat}
-                      onClick={() => {
-                        setCategoryFilter(cat);
-                        setSelectedFilter('all');
-                        setCategoryMenuAnchor(null);
-                      }}
-                      sx={{ fontSize: '0.84rem' }}
-                    >
-                      {cat}
-                    </MenuItem>
-                  )),
-                ]}
-                {availableCategories.length > 0 && availableTags.length > 0 && (
-                  <Divider sx={{ my: 0.75 }} />
-                )}
-                {availableTags.length > 0 && [
-                  <Typography
-                    key="map-tag-head"
-                    variant="caption"
-                    color="text.secondary"
-                    fontWeight={700}
-                    sx={{ px: 2, py: 0.55, display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.66rem' }}
-                  >
-                    Tags
-                  </Typography>,
-                  <MenuItem
-                    key="map-tag-all"
-                    selected={tagFilter === 'all'}
-                    onClick={() => {
-                      setTagFilter('all');
-                      setSelectedFilter('all');
-                      setCategoryMenuAnchor(null);
-                    }}
-                    sx={{ fontSize: '0.84rem' }}
-                  >
-                    Alle Tags
-                  </MenuItem>,
-                  ...availableTags.map((t) => (
-                    <MenuItem
-                      key={`map-tag-${t}`}
-                      selected={tagFilter === t}
-                      onClick={() => {
-                        setTagFilter(t);
-                        setSelectedFilter('all');
-                        setCategoryMenuAnchor(null);
-                      }}
-                      sx={{ fontSize: '0.84rem' }}
-                    >
-                      #{t}
-                    </MenuItem>
-                  )),
-                ]}
-              </Menu>
-            </>
-          )}
+                Kategorie
+              </Typography>,
+              <MenuItem
+                key="map-cat-all"
+                selected={categoryFilter === 'all'}
+                onClick={() => {
+                  setCategoryFilter('all');
+                  setSelectedFilter('all');
+                  setCategoryMenuAnchor(null);
+                }}
+                sx={{ fontSize: '0.84rem' }}
+              >
+                Alle Kategorien
+              </MenuItem>,
+              ...availableCategories.map((cat) => (
+                <MenuItem
+                  key={`map-cat-${cat}`}
+                  selected={categoryFilter === cat}
+                  onClick={() => {
+                    setCategoryFilter(cat);
+                    setSelectedFilter('all');
+                    setCategoryMenuAnchor(null);
+                  }}
+                  sx={{ fontSize: '0.84rem' }}
+                >
+                  {cat}
+                </MenuItem>
+              )),
+            ]}
+            {availableTags.length > 0 && [
+              <Divider key="map-tag-div" sx={{ my: 0.75 }} />,
+              <Typography
+                key="map-tag-head"
+                variant="caption"
+                color="text.secondary"
+                fontWeight={700}
+                sx={{ px: 2, py: 0.55, display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.66rem' }}
+              >
+                Tags
+              </Typography>,
+              <MenuItem
+                key="map-tag-all"
+                selected={tagFilter === 'all'}
+                onClick={() => {
+                  setTagFilter('all');
+                  setSelectedFilter('all');
+                  setCategoryMenuAnchor(null);
+                }}
+                sx={{ fontSize: '0.84rem' }}
+              >
+                Alle Tags
+              </MenuItem>,
+              ...availableTags.map((t) => (
+                <MenuItem
+                  key={`map-tag-${t}`}
+                  selected={tagFilter === t}
+                  onClick={() => {
+                    setTagFilter(t);
+                    setSelectedFilter('all');
+                    setCategoryMenuAnchor(null);
+                  }}
+                  sx={{ fontSize: '0.84rem' }}
+                >
+                  #{t}
+                </MenuItem>
+              )),
+            ]}
+          </Menu>
+
+          <IconButton
+            size="small"
+            title="Verleihen & Regal-Link teilen"
+            onClick={() => setLendingDialogState({ open: true, initialTab: 0, preselectedBookIds: null })}
+            sx={{
+              width: 34,
+              height: 34,
+              borderRadius: '10px',
+              bgcolor: books.some((b) => typeof b.lentTo === 'string' && b.lentTo.trim())
+                ? alpha(theme.palette.warning.main, isDark ? 0.18 : 0.12)
+                : 'background.paper',
+              border: '1px solid',
+              borderColor: books.some((b) => typeof b.lentTo === 'string' && b.lentTo.trim())
+                ? alpha(theme.palette.warning.main, 0.5)
+                : 'divider',
+              color: books.some((b) => typeof b.lentTo === 'string' && b.lentTo.trim())
+                ? (isDark ? '#E2B164' : '#B57B20')
+                : 'text.secondary',
+            }}
+          >
+            <HandshakeIcon sx={{ fontSize: 16 }} />
+          </IconButton>
 
           <Box
             sx={{
@@ -1276,7 +1379,7 @@ const BookUniverseMap = ({ onStartReading }) => {
           >
             {[
               { id: 'explorer', icon: AccountTreeIcon, title: 'Regal-Ansicht' },
-              { id: '2d', icon: MapIcon, title: '2D-Map' },
+              { id: '2d', icon: MapIcon, title: '2D-Übersicht' },
             ].map(({ id, icon: IconComp, title }) => {
               const active = viewMode === id;
               return (
@@ -1308,7 +1411,7 @@ const BookUniverseMap = ({ onStartReading }) => {
             setSearchQuery(e.target.value);
             setSelectedFilter('all');
           }}
-          placeholder="Map durchsuchen (Titel, Autor, Reihe, Universum, Genre, Tag)..."
+          placeholder="Regal durchsuchen (Titel, Autor, Reihe, Universum, Genre, Tag)..."
           size="small"
           fullWidth
           autoFocus={searchOpen}
@@ -1330,8 +1433,8 @@ const BookUniverseMap = ({ onStartReading }) => {
         />
       </Collapse>
 
-      {/* Compact Language Filter Row (shown once at least one book has a language) */}
-      {(availableLanguages.length > 0 || categoryFilter !== 'all' || tagFilter !== 'all') && (
+      {/* Compact Language Filter Row */}
+      {(availableLanguages.length > 0 || ownershipFilter !== 'all' || categoryFilter !== 'all' || tagFilter !== 'all') && (
         <Box
           sx={{
             display: 'flex',
@@ -1381,6 +1484,28 @@ const BookUniverseMap = ({ onStartReading }) => {
               </Box>
             );
           })}
+          {ownershipFilter !== 'all' && (
+            <Box
+              onClick={() => setOwnershipFilter('all')}
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.4,
+                px: 1.2,
+                py: 0.45,
+                borderRadius: '10px',
+                cursor: 'pointer',
+                flexShrink: 0,
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                bgcolor: alpha(theme.palette.warning.main, isDark ? 0.18 : 0.12),
+                color: isDark ? '#E2B164' : '#B57B20',
+              }}
+            >
+              <span>{ownershipFilter === 'physical' ? 'Physisch im Regal' : 'Gerade verliehen'}</span>
+              <CloseIcon sx={{ fontSize: 12 }} />
+            </Box>
+          )}
           {categoryFilter !== 'all' && (
             <Box
               onClick={() => setCategoryFilter('all')}
@@ -1617,6 +1742,10 @@ const BookUniverseMap = ({ onStartReading }) => {
         bookIds={infoBookIds}
         showMapFrontToggle
         onStartReading={onStartReading}
+        onShareBook={(bookId) => {
+          setInfoBookIds([]);
+          setLendingDialogState({ open: true, initialTab: 1, preselectedBookIds: [bookId] });
+        }}
         onEditBook={(book, langCode) => {
           setInfoBookIds([]);
           setEditModalState({ open: true, book, focusLangCode: langCode });
@@ -1629,6 +1758,14 @@ const BookUniverseMap = ({ onStartReading }) => {
         onClose={() => setEditModalState({ open: false, book: null, focusLangCode: null })}
         book={editModalState.book}
         focusLangCode={editModalState.focusLangCode}
+      />
+
+      {/* Lending & Share Shelf Dialog */}
+      <BookLendingShareDialog
+        open={lendingDialogState.open}
+        onClose={() => setLendingDialogState({ open: false, initialTab: 0, preselectedBookIds: null })}
+        initialTab={lendingDialogState.initialTab}
+        preselectedBookIds={lendingDialogState.preselectedBookIds}
       />
     </Box>
   );

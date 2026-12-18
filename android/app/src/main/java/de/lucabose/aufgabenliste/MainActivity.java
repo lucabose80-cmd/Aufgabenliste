@@ -1,5 +1,6 @@
 package de.lucabose.aufgabenliste;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
@@ -18,7 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeWidgetsPlugin.class);
         super.onCreate(savedInstanceState);
 
-        int darkBg = Color.parseColor("#131314");
+        int darkBg = Color.parseColor("#171412");
         Window window = getWindow();
         if (window != null) {
             window.setStatusBarColor(darkBg);
@@ -42,6 +43,31 @@ public class MainActivity extends BridgeActivity {
                 return WindowInsetsCompat.CONSUMED;
             });
             ViewCompat.requestApplyInsets(rootView);
+        }
+
+        handleLaunchIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleLaunchIntent(intent);
+        wakeWebView();
+    }
+
+    private void handleLaunchIntent(Intent intent) {
+        if (intent == null) return;
+        String openTab = intent.getStringExtra("open_tab");
+        if (openTab == null || openTab.trim().isEmpty()) {
+            String action = intent.getAction();
+            if (action != null && action.startsWith("de.lucabose.aufgabenliste.OPEN_TAB_")) {
+                openTab = action.substring("de.lucabose.aufgabenliste.OPEN_TAB_".length());
+            }
+        }
+        if (openTab != null && !openTab.trim().isEmpty()) {
+            WidgetDataStore.setPendingOpenTab(this, openTab.trim());
+            intent.removeExtra("open_tab");
         }
     }
 

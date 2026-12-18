@@ -18,11 +18,12 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
+import Inventory2Icon from '@mui/icons-material/Inventory2';
 import { useTaskContext } from '../context/TaskContext';
 import BookCover from './BookCover';
 import EditionCoverPickerDialog from './EditionCoverPickerDialog';
 import { LanguagePicker } from './LanguageBadge';
-import { searchBookCovers, fetchBestBookCover } from '../utils/bookCoverApi';
+import { searchBookCovers, fetchBestBookCover, fetchBookDescription } from '../utils/bookCoverApi';
 import {
   normalizeLanguages,
   normalizeLanguageEditions,
@@ -35,6 +36,8 @@ import {
   normalizeTags,
 } from '../utils/bookCategories';
 import { getSessionsForBookEdition } from '../utils/bookStats';
+
+const PHYSICAL_FORMATS = ['Taschenbuch', 'Hardcover', 'Sonderausgabe'];
 
 const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
   const {
@@ -89,6 +92,7 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
   const [formCoverUrl, setFormCoverUrl] = useState(book?.coverUrl || '');
   const [formRating, setFormRating] = useState(book?.rating ?? null);
   const [formNotes, setFormNotes] = useState(book?.notes || '');
+  const [formDescription, setFormDescription] = useState(book?.description || '');
   const [formCompleted, setFormCompleted] = useState(Boolean(book?.completed));
   const [formPlanned, setFormPlanned] = useState(Boolean(book && !book.completed && book.planned));
   const [formLanguages, setFormLanguages] = useState(initialLangs);
@@ -98,12 +102,16 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
   const [formReviewLang, setFormReviewLang] = useState(() =>
     focusLangCode && initialLangs.includes(focusLangCode) ? focusLangCode : (initialLangs[0] || null)
   );
+  const [formOwnedPhysical, setFormOwnedPhysical] = useState(Boolean(book?.ownedPhysical || book?.lentTo));
+  const [formPhysicalFormat, setFormPhysicalFormat] = useState(book?.physicalFormat || '');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [coverCandidates, setCoverCandidates] = useState([]);
   const [isSearchingCovers, setIsSearchingCovers] = useState(false);
   const [coverSearchDone, setCoverSearchDone] = useState(false);
   const [autoFillNotice, setAutoFillNotice] = useState('');
+  const [isFetchingDesc, setIsFetchingDesc] = useState(false);
+  const [descNotice, setDescNotice] = useState('');
   const [editionCoverPicker, setEditionCoverPicker] = useState(null);
 
   const uniqueAuthors = useMemo(() => Array.from(new Set(books.map((b) => b.author).filter(Boolean))), [books]);
@@ -158,6 +166,25 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
     setCoverSearchDone(true);
   };
 
+  const handleFetchDescription = async () => {
+    if (!formName.trim() || !isOnline || isFetchingDesc) return;
+    setIsFetchingDesc(true);
+    setDescNotice('');
+    try {
+      const desc = await fetchBookDescription(formName, formAuthor, formLanguages[0] || null);
+      if (desc) {
+        setFormDescription(desc);
+        setDescNotice('Klappentext übernommen');
+      } else {
+        setDescNotice('Kein Klappentext gefunden');
+      }
+    } catch {
+      setDescNotice('Klappentext-Suche fehlgeschlagen');
+    } finally {
+      setIsFetchingDesc(false);
+    }
+  };
+
   const handlePickSearchCandidate = (cand) => {
     const url = cand.url || '';
     setFormCoverUrl(url);
@@ -194,6 +221,10 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
         setFormTags(normalized);
         filled.push('Tags');
       }
+    }
+    if (cand.description && (!formDescription.trim() || !isEditing)) {
+      setFormDescription(cand.description);
+      filled.push('Klappentext');
     }
     setAutoFillNotice(`Übernommen: ${filled.join(', ')}`);
   };
@@ -348,6 +379,11 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
             bookJustCompleted = true;
           }
         }
+        const ownershipPayload = {
+          ownedPhysical: formOwnedPhysical,
+          physicalFormat: formOwnedPhysical ? formPhysicalFormat : '',
+          description: formDescription.trim(),
+        };
         updateBook(
           book.id,
           formName,
@@ -365,7 +401,8 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
           normalizedEditions,
           formCategories,
           formTags,
-          nextComp ? false : formPlanned
+          nextComp ? false : formPlanned,
+          ownershipPayload
         );
         onClose();
         if (bookJustCompleted) {
@@ -391,7 +428,12 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
         normalizedEditions,
         formCategories,
         formTags,
-        formPlanned
+        formPlanned,
+        {
+          ownedPhysical: formOwnedPhysical,
+          physicalFormat: formOwnedPhysical ? formPhysicalFormat : '',
+          description: formDescription.trim(),
+        }
       );
       onClose();
       if (bookJustCompleted) {
@@ -416,7 +458,12 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
       formCategories,
       formTags,
       formPlanned,
-      formCompleted
+      formCompleted,
+      {
+        ownedPhysical: formOwnedPhysical,
+        physicalFormat: formOwnedPhysical ? formPhysicalFormat : '',
+        description: formDescription.trim(),
+      }
     );
     onClose();
   };
@@ -1239,6 +1286,131 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
             </Box>
           );
         })()}
+
+        {/* Section 4a: Klappentext (für Verleih-Link & Details) */}
+        <Box sx={sectionCardSx}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <MenuBookIcon sx={{ fontSize: 16, color: 'primary.main' }} />
+              <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Klappentext (Verleih-Link &amp; Details)
+              </Typography>
+            </Box>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={!formName.trim() || !isOnline || isFetchingDesc}
+              startIcon={isFetchingDesc ? <CircularProgress size={12} /> : <MenuBookIcon sx={{ fontSize: 14 }} />}
+              onClick={handleFetchDescription}
+              sx={{ borderRadius: '9px', px: 1.25, py: 0.3, fontSize: '0.72rem', minHeight: 0 }}
+            >
+              {isFetchingDesc ? 'Lädt...' : 'Automatisch laden'}
+            </Button>
+          </Box>
+
+          <TextField
+            label="Klappentext / Kurzbeschreibung"
+            value={formDescription}
+            onChange={(e) => {
+              setFormDescription(e.target.value);
+              if (descNotice) setDescNotice('');
+            }}
+            size="small"
+            fullWidth
+            multiline
+            minRows={2}
+            maxRows={5}
+            placeholder="Kurze Inhaltsangabe / Klappentext für Ausleih-Empfänger..."
+            sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'background.paper' } }}
+          />
+          {descNotice && (
+            <Typography variant="caption" color={descNotice.includes('übernommen') ? 'success.main' : 'text.secondary'} fontWeight={600} sx={{ fontSize: '0.72rem' }}>
+              {descNotice}
+            </Typography>
+          )}
+        </Box>
+
+        {/* Section 4b: Besitz & Regal */}
+        <Box sx={sectionCardSx}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Inventory2Icon sx={{ fontSize: 16, color: 'secondary.main' }} />
+              <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Besitz &amp; Regal
+              </Typography>
+            </Box>
+            {book?.lentTo && (
+              <Box
+                sx={{
+                  px: 1,
+                  py: 0.2,
+                  borderRadius: '8px',
+                  bgcolor: alpha(theme.palette.warning.main, isDark ? 0.2 : 0.14),
+                  color: isDark ? '#E2B164' : '#B57B20',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                }}
+              >
+                Verliehen an {book.lentTo}
+              </Box>
+            )}
+          </Box>
+
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+            <Box
+              onClick={() => {
+                if (book?.lentTo) return; // keep physical while actively lent
+                setFormOwnedPhysical((v) => !v);
+              }}
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.6,
+                px: 1.35,
+                py: 0.55,
+                borderRadius: '10px',
+                cursor: book?.lentTo ? 'default' : 'pointer',
+                userSelect: 'none',
+                fontSize: '0.78rem',
+                fontWeight: formOwnedPhysical ? 700 : 500,
+                bgcolor: formOwnedPhysical
+                  ? alpha(theme.palette.success.main, isDark ? 0.22 : 0.14)
+                  : 'background.paper',
+                border: '1px solid',
+                borderColor: formOwnedPhysical ? 'success.main' : 'divider',
+                color: formOwnedPhysical ? 'success.main' : 'text.secondary',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <span>{formOwnedPhysical ? '✓ Physisch im Regal' : '+ Physisch im Regal'}</span>
+            </Box>
+
+            {formOwnedPhysical && PHYSICAL_FORMATS.map((fmt) => {
+              const active = formPhysicalFormat === fmt;
+              return (
+                <Box
+                  key={fmt}
+                  onClick={() => setFormPhysicalFormat(active ? '' : fmt)}
+                  sx={{
+                    px: 1.1,
+                    py: 0.45,
+                    borderRadius: '9px',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    fontSize: '0.72rem',
+                    fontWeight: active ? 700 : 500,
+                    bgcolor: active ? alpha(theme.palette.primary.main, isDark ? 0.2 : 0.12) : 'background.paper',
+                    border: '1px solid',
+                    borderColor: active ? 'primary.main' : 'divider',
+                    color: active ? 'primary.main' : 'text.secondary',
+                  }}
+                >
+                  {fmt}
+                </Box>
+              );
+            })}
+          </Box>
+        </Box>
 
         {/* Section 5: Collapsible Advanced Details */}
         <Box>

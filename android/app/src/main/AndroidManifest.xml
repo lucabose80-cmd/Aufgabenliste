@@ -43,6 +43,8 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="de.lucabose.aufgabenliste.WIDGET_TOGGLE_TIMER" />
                 <action android:name="de.lucabose.aufgabenliste.WIDGET_FINISH_TIMER" />
+                <action android:name="de.lucabose.aufgabenliste.WIDGET_PREV_BOOK" />
+                <action android:name="de.lucabose.aufgabenliste.WIDGET_NEXT_BOOK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -56,10 +58,51 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="de.lucabose.aufgabenliste.WIDGET_COMPLETE_TASK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_tasks_compact_info" />
+        </receiver>
+
+        <!-- Widget 3: Einkaufsliste Widget -->
+        <receiver
+            android:name=".ShoppingWidgetProvider"
+            android:label="Einkaufsliste"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="de.lucabose.aufgabenliste.WIDGET_CHECK_SHOPPING" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_shopping_info" />
+        </receiver>
+
+        <!-- Widget 4: Lese-Fortschritt Widget -->
+        <receiver
+            android:name=".ReadingStatsWidgetProvider"
+            android:label="Lese-Fortschritt"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_reading_stats_info" />
+        </receiver>
+
+        <!-- Widget 5: Tages-Überblick Widget -->
+        <receiver
+            android:name=".DailyOverviewWidgetProvider"
+            android:label="Tages-Überblick"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_daily_overview_info" />
         </receiver>
 
         <!-- Offline Pre-Deadline Task & Subtask Reminder Receiver -->

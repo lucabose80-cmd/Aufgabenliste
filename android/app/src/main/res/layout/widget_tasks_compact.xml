@@ -7,21 +7,24 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <!-- Compact Header -->
+    <!-- Editorial Paper Header -->
     <LinearLayout
+        android:id="@+id/layout_tasks_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/tv_tasks_heading"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:fontFamily="serif"
             android:text="Aufgaben"
-            android:textColor="#E3E3E3"
-            android:textSize="13sp"
+            android:textColor="#F3ECE4"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
@@ -34,36 +37,67 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:text="0 offen"
-            android:textColor="#A8C7FA"
+            android:textColor="#D9825B"
             android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <!-- Thin Daily Progress Bar (Terracotta while in-progress, Sage when complete) -->
+    <ProgressBar
+        android:id="@+id/pb_tasks_terracotta"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginBottom="8dp"
+        android:max="100"
+        android:progress="0"
+        android:progressDrawable="@drawable/widget_progress_terracotta"
+        android:visibility="gone" />
+
+    <ProgressBar
+        android:id="@+id/pb_tasks_sage"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginBottom="8dp"
+        android:max="100"
+        android:progress="100"
+        android:progressDrawable="@drawable/widget_progress_sage"
+        android:visibility="gone" />
 
     <!-- Empty state -->
     <TextView
         android:id="@+id/tv_tasks_empty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingTop="8dp"
+        android:paddingTop="6dp"
         android:text="Alles erledigt ✓"
-        android:textColor="#81C995"
+        android:textColor="#7FA98B"
         android:textSize="12sp"
+        android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- Up to 6 compact task rows -->
+    <!-- Up to 7 interactive task rows -->
     <LinearLayout
         android:id="@+id/row_task_0"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="4dp"
+        android:paddingTop="2.5dp"
+        android:paddingBottom="2.5dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
         <ImageView
+            android:id="@+id/iv_check_0"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_checkbox_open" />
+        <ImageView
             android:id="@+id/dot_task_0"
             android:layout_width="6dp"
             android:layout_height="6dp"
-            android:layout_marginEnd="7dp"
+            android:layout_marginEnd="6dp"
             android:src="@drawable/widget_dot" />
         <TextView
             android:id="@+id/tv_task_0"
@@ -72,23 +106,44 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#E3E3E3"
+            android:textColor="#F3ECE4"
             android:textSize="11.5sp" />
+        <TextView
+            android:id="@+id/tv_task_time_0"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/widget_tile_dark"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:textColor="#E2B164"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/row_task_1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="4dp"
+        android:paddingTop="2.5dp"
+        android:paddingBottom="2.5dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
         <ImageView
+            android:id="@+id/iv_check_1"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_checkbox_open" />
+        <ImageView
             android:id="@+id/dot_task_1"
             android:layout_width="6dp"
             android:layout_height="6dp"
-            android:layout_marginEnd="7dp"
+            android:layout_marginEnd="6dp"
             android:src="@drawable/widget_dot" />
         <TextView
             android:id="@+id/tv_task_1"
@@ -97,23 +152,44 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#E3E3E3"
+            android:textColor="#F3ECE4"
             android:textSize="11.5sp" />
+        <TextView
+            android:id="@+id/tv_task_time_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/widget_tile_dark"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:textColor="#E2B164"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/row_task_2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="4dp"
+        android:paddingTop="2.5dp"
+        android:paddingBottom="2.5dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
         <ImageView
+            android:id="@+id/iv_check_2"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_checkbox_open" />
+        <ImageView
             android:id="@+id/dot_task_2"
             android:layout_width="6dp"
             android:layout_height="6dp"
-            android:layout_marginEnd="7dp"
+            android:layout_marginEnd="6dp"
             android:src="@drawable/widget_dot" />
         <TextView
             android:id="@+id/tv_task_2"
@@ -122,23 +198,44 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#E3E3E3"
+            android:textColor="#F3ECE4"
             android:textSize="11.5sp" />
+        <TextView
+            android:id="@+id/tv_task_time_2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/widget_tile_dark"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:textColor="#E2B164"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/row_task_3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="4dp"
+        android:paddingTop="2.5dp"
+        android:paddingBottom="2.5dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
         <ImageView
+            android:id="@+id/iv_check_3"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_checkbox_open" />
+        <ImageView
             android:id="@+id/dot_task_3"
             android:layout_width="6dp"
             android:layout_height="6dp"
-            android:layout_marginEnd="7dp"
+            android:layout_marginEnd="6dp"
             android:src="@drawable/widget_dot" />
         <TextView
             android:id="@+id/tv_task_3"
@@ -147,23 +244,44 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#E3E3E3"
+            android:textColor="#F3ECE4"
             android:textSize="11.5sp" />
+        <TextView
+            android:id="@+id/tv_task_time_3"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/widget_tile_dark"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:textColor="#E2B164"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/row_task_4"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="4dp"
+        android:paddingTop="2.5dp"
+        android:paddingBottom="2.5dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
         <ImageView
+            android:id="@+id/iv_check_4"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_checkbox_open" />
+        <ImageView
             android:id="@+id/dot_task_4"
             android:layout_width="6dp"
             android:layout_height="6dp"
-            android:layout_marginEnd="7dp"
+            android:layout_marginEnd="6dp"
             android:src="@drawable/widget_dot" />
         <TextView
             android:id="@+id/tv_task_4"
@@ -172,23 +290,44 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#E3E3E3"
+            android:textColor="#F3ECE4"
             android:textSize="11.5sp" />
+        <TextView
+            android:id="@+id/tv_task_time_4"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/widget_tile_dark"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:textColor="#E2B164"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/row_task_5"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="2dp"
+        android:paddingTop="2.5dp"
+        android:paddingBottom="2.5dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
         <ImageView
+            android:id="@+id/iv_check_5"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_checkbox_open" />
+        <ImageView
             android:id="@+id/dot_task_5"
             android:layout_width="6dp"
             android:layout_height="6dp"
-            android:layout_marginEnd="7dp"
+            android:layout_marginEnd="6dp"
             android:src="@drawable/widget_dot" />
         <TextView
             android:id="@+id/tv_task_5"
@@ -197,16 +336,76 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#E3E3E3"
+            android:textColor="#F3ECE4"
             android:textSize="11.5sp" />
+        <TextView
+            android:id="@+id/tv_task_time_5"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/widget_tile_dark"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:textColor="#E2B164"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_task_6"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="2.5dp"
+        android:paddingBottom="2dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+        <ImageView
+            android:id="@+id/iv_check_6"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_checkbox_open" />
+        <ImageView
+            android:id="@+id/dot_task_6"
+            android:layout_width="6dp"
+            android:layout_height="6dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_dot" />
+        <TextView
+            android:id="@+id/tv_task_6"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#F3ECE4"
+            android:textSize="11.5sp" />
+        <TextView
+            android:id="@+id/tv_task_time_6"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/widget_tile_dark"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:textColor="#E2B164"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/tv_tasks_more"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:textColor="#9AA0A6"
+        android:layout_marginTop="3dp"
+        android:textColor="#B8ACA0"
         android:textSize="10sp"
         android:visibility="gone" />
 

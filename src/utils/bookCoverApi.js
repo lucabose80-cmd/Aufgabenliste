@@ -29,6 +29,58 @@ const fetchWithTimeout = async (url, timeoutMs = 4500) => {
   }
 };
 
+const ENTITY_MAP = {
+  amp: '&',
+  quot: '"',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  bdquo: '„',
+  ldquo: '“',
+  rdquo: '”',
+  laquo: '«',
+  raquo: '»',
+};
+
+export function cleanBookDescription(raw, maxLen = 1200) {
+  if (!raw || typeof raw !== 'string') return '';
+  let text = raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<[^>]*>/g, '');
+
+  text = text
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&([a-z]+);/gi, (match, name) => ENTITY_MAP[name.toLowerCase()] ?? match);
+
+  text = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (maxLen > 0 && text.length > maxLen) {
+    const sliced = text.slice(0, maxLen);
+    const lastSpace = sliced.lastIndexOf(' ');
+    const cut = lastSpace > Math.floor(maxLen * 0.65) ? sliced.slice(0, lastSpace) : sliced;
+    text = `${cut.trimEnd()}…`;
+  }
+  return text;
+}
+
 async function searchAppleBooks(query, country = 'de') {
   const res = await fetchWithTimeout(
     `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=ebook&country=${country}&limit=8`
@@ -42,7 +94,7 @@ async function searchAppleBooks(query, country = 'de') {
       const rawUrl = item.artworkUrl100 || item.artworkUrl60;
       const highRes = rawUrl.replace(/100x100bb|60x60bb/gi, '400x600bb');
       const rawGenres = Array.isArray(item.genres) ? item.genres : [];
-      const description = item.description || '';
+      const description = cleanBookDescription(item.description || '');
       return {
         url: normalizeCoverUrl(highRes),
         title: item.trackName || query,
@@ -97,7 +149,7 @@ async function searchGoogleBooks(query, langCode = null, requireCover = true) {
       const thumb = links.thumbnail || links.smallThumbnail;
       if (requireCover && !thumb) return null;
       const rawGenres = Array.isArray(info.categories) ? info.categories : [];
-      const description = info.description || '';
+      const description = cleanBookDescription(info.description || '');
       return {
         url: thumb ? normalizeCoverUrl(thumb) : null,
         title: info.title || query,
@@ -190,16 +242,61 @@ const isRelevantMatch = (item, titleWords, authorWords) => {
   return titleHits >= needed || (titleHits >= 1 && authorHit);
 };
 
+const pickBestDescription = (items = [], minPreferredLen = 40) => {
+  const candidates = items
+    .map((it) => cleanBookDescription(it?.description || '', 1200))
+    .filter(Boolean);
+  if (candidates.length === 0) return '';
+  const substantive = candidates.filter((d) => d.length >= minPreferredLen);
+  const target = substantive.length > 0 ? substantive : candidates;
+  return target.sort((a, b) => b.length - a.length)[0] || '';
+};
+
+async function fetchOpenLibraryWorkDescription(query, titleWords, authorWords) {
+  try {
+    const res = await fetchWithTimeout(
+      `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&fields=key,title,author_name&limit=4`
+    );
+    if (!res.ok) return '';
+    const data = await res.json();
+    const docs = Array.isArray(data?.docs) ? data.docs : [];
+    const mapped = docs
+      .filter((d) => typeof d?.key === 'string' && d.key.startsWith('/works/'))
+      .map((d) => ({
+        key: d.key,
+        title: d.title || '',
+        author: Array.isArray(d.author_name) ? d.author_name.join(', ') : '',
+      }));
+    if (mapped.length === 0) return '';
+
+    const relevant = mapped.filter((it) => isRelevantMatch(it, titleWords, authorWords));
+    const targetDoc = (relevant.length > 0 ? relevant : mapped)[0];
+    if (!targetDoc?.key) return '';
+
+    const workRes = await fetchWithTimeout(`https://openlibrary.org${targetDoc.key}.json`);
+    if (!workRes.ok) return '';
+    const workData = await workRes.json();
+    const rawDesc = typeof workData?.description === 'string'
+      ? workData.description
+      : workData?.description?.value;
+    return cleanBookDescription(rawDesc || '', 1200);
+  } catch {
+    return '';
+  }
+}
+
 /**
- * Fetches and combines genre + thematic tag signals across Open Library (subjects),
+ * Fetches and combines genre + thematic tag + description signals across Open Library,
  * Apple Books (genres + blurb), and Google Books (categories + description).
  */
 export async function fetchBookGenresAndTags(title, author = '', langCode = null) {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { categories: [], tags: [] };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { categories: [], tags: [], description: '' };
+  }
   const cleanedTitle = cleanSearchTitle(title);
   const cleanedAuthor = (author || '').trim();
   const fullQuery = [cleanedTitle, cleanedAuthor].filter(Boolean).join(' ').trim();
-  if (!fullQuery) return { categories: [], tags: [] };
+  if (!fullQuery) return { categories: [], tags: [], description: '' };
 
   const normalizedLang = langCode ? String(langCode).trim().toLowerCase() : null;
   const appleCountry = (normalizedLang && LANG_TO_APPLE_COUNTRY[normalizedLang]) || 'de';
@@ -222,7 +319,7 @@ export async function fetchBookGenresAndTags(title, author = '', langCode = null
     items = retry.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
   }
 
-  if (items.length === 0) return { categories: [], tags: [] };
+  if (items.length === 0) return { categories: [], tags: [], description: '' };
 
   const titleWords = tokenizeWords(cleanedTitle);
   const authorWords = tokenizeWords(cleanedAuthor);
@@ -237,10 +334,55 @@ export async function fetchBookGenresAndTags(title, author = '', langCode = null
   });
 
   const desc = mergedDescriptions.join(' ');
+  const bestDescription = pickBestDescription(pool, 40);
+
   return {
     categories: inferCategoriesFromApi(mergedTags, desc),
     tags: inferTagsFromApi(mergedTags, desc),
+    description: bestDescription,
   };
+}
+
+export async function fetchBookDescription(title, author = '', langCode = null) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return '';
+  const cleanedTitle = cleanSearchTitle(title);
+  const cleanedAuthor = (author || '').trim();
+  const fullQuery = [cleanedTitle, cleanedAuthor].filter(Boolean).join(' ').trim();
+  if (!cleanedTitle || !fullQuery) return '';
+
+  const normalizedLang = langCode ? String(langCode).trim().toLowerCase() : null;
+  const appleCountry = (normalizedLang && LANG_TO_APPLE_COUNTRY[normalizedLang]) || 'de';
+  const titleWords = tokenizeWords(cleanedTitle);
+  const authorWords = tokenizeWords(cleanedAuthor);
+
+  const pickRelevantDescription = (items) => {
+    const withDesc = items.filter((it) => it && it.description);
+    if (withDesc.length === 0) return '';
+    const relevant = withDesc.filter((it) => isRelevantMatch(it, titleWords, authorWords));
+    const pool = relevant.length > 0 ? relevant : withDesc;
+    return pickBestDescription(pool, 30);
+  };
+
+  const settled = await Promise.allSettled([
+    searchAppleBooks(fullQuery, appleCountry),
+    searchGoogleBooks(fullQuery, normalizedLang, false),
+  ]);
+  const primaryItems = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+  let best = pickRelevantDescription(primaryItems);
+  if (best) return best;
+
+  if (normalizedLang !== 'en') {
+    const fallbackSettled = await Promise.allSettled([
+      searchAppleBooks(fullQuery, 'us'),
+      searchGoogleBooks(fullQuery, null, false),
+      ...(cleanedAuthor ? [searchAppleBooks(cleanedTitle, appleCountry)] : []),
+    ]);
+    const fallbackItems = fallbackSettled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+    best = pickRelevantDescription(fallbackItems);
+    if (best) return best;
+  }
+
+  return fetchOpenLibraryWorkDescription(fullQuery, titleWords, authorWords);
 }
 
 export async function fetchBookCategories(title, author = '', langCode = null) {
