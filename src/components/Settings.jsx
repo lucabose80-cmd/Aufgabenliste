@@ -118,6 +118,7 @@ const Settings = () => {
         vacationMode,
         enableReadingFeature,
         taskColumns,
+        designStyle,
         readingGoalBooksPerYear,
         readingGoalMinutesPerDay,
       },

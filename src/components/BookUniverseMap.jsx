@@ -1237,7 +1237,7 @@ const BookUniverseMap = ({ onStartReading }) => {
             anchorEl={categoryMenuAnchor}
             open={Boolean(categoryMenuAnchor)}
             onClose={() => setCategoryMenuAnchor(null)}
-            PaperProps={{ sx: { borderRadius: '16px', minWidth: 205, maxHeight: 420 } }}
+            slotProps={{ paper: { sx: { borderRadius: '16px', minWidth: 205, maxHeight: 420 } } }}
           >
             <Typography
               variant="caption"
@@ -1411,24 +1411,26 @@ const BookUniverseMap = ({ onStartReading }) => {
             setSearchQuery(e.target.value);
             setSelectedFilter('all');
           }}
-          placeholder="Regal durchsuchen (Titel, Autor, Reihe, Universum, Genre, Tag)..."
+          placeholder="Regal durchsuchen (Titel, Autor, Reihe...)"
           size="small"
           fullWidth
           autoFocus={searchOpen}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-              </InputAdornment>
-            ),
-            endAdornment: searchQuery ? (
-              <InputAdornment position="end">
-                <IconButton size="small" onClick={() => setSearchQuery('')} edge="end">
-                  <CloseIcon sx={{ fontSize: 16 }} />
-                </IconButton>
-              </InputAdornment>
-            ) : null,
-            sx: { borderRadius: '12px', bgcolor: 'background.paper' },
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                </InputAdornment>
+              ),
+              endAdornment: searchQuery ? (
+                <InputAdornment position="end">
+                  <IconButton size="small" onClick={() => setSearchQuery('')} edge="end">
+                    <CloseIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                </InputAdornment>
+              ) : null,
+              sx: { borderRadius: '12px', bgcolor: 'background.paper' },
+            },
           }}
         />
       </Collapse>

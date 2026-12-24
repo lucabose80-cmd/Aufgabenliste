@@ -319,7 +319,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                   type="number"
                   size="small"
                   fullWidth
-                  inputProps={{ min: 1, max: 7 }}
+                  slotProps={{ htmlInput: { min: 1, max: 7 } }}
                   value={targetCount}
                   onChange={(e) => setTargetCount(e.target.value)}
                   sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'background.paper', borderRadius: '14px' } }}
@@ -393,7 +393,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                     size="small"
                     value={dueTime}
                     onChange={(e) => setDueTime(e.target.value)}
-                    inputProps={{ 'aria-label': 'Fällig bis Uhrzeit' }}
+                    slotProps={{ htmlInput: { 'aria-label': 'Fällig bis Uhrzeit' } }}
                     sx={{
                       width: 128,
                       '& .MuiOutlinedInput-root': { bgcolor: 'background.paper', borderRadius: '12px', fontSize: '0.84rem' },
@@ -550,7 +550,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                       size="small"
                       value={currentSubTaskTime}
                       onChange={(e) => setCurrentSubTaskTime(e.target.value)}
-                      inputProps={{ 'aria-label': 'Unteraufgabe bis Uhrzeit' }}
+                      slotProps={{ htmlInput: { 'aria-label': 'Unteraufgabe bis Uhrzeit' } }}
                       sx={{
                         width: 120,
                         '& .MuiOutlinedInput-root': { bgcolor: 'background.paper', borderRadius: '12px', fontSize: '0.82rem' },

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button, Typography, IconButton, Box, Alert, InputAdornment } from '@mui/material';
+import { Dialog, DialogTitle, DialogContent, TextField, Button, Typography, IconButton, Box, Alert, InputAdornment } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -73,12 +73,14 @@ const AuthModal = ({ isOpen, open, onClose }) => {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <EmailOutlinedIcon />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <EmailOutlinedIcon />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
           <TextField
@@ -89,13 +91,15 @@ const AuthModal = ({ isOpen, open, onClose }) => {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            inputProps={{ minLength: 6 }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <LockOutlinedIcon />
-                </InputAdornment>
-              ),
+            slotProps={{
+              htmlInput: { minLength: 6 },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <LockOutlinedIcon />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
           

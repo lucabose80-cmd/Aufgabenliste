@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Autocomplete, Box, Button, Checkbox, Dialog, DialogContent, DialogTitle,
+  Autocomplete, Box, Button, Dialog, DialogContent, DialogTitle,
   Divider, FormControlLabel, IconButton, InputAdornment, Switch, TextField, Tooltip, Typography
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
@@ -134,8 +134,14 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
 
   const [shareLoading, setShareLoading] = useState(false);
   const [shareResult, setShareResult] = useState(null);
+  const [shareStale, setShareStale] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  const markShareDirty = () => {
+    setCopiedLink(false);
+    if (shareResult) setShareStale(true);
+  };
 
   const pickerBooks = useMemo(() => {
     const q = pickerSearch.trim().toLowerCase();
@@ -161,6 +167,7 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
   const handleModeChange = (nextMode) => {
     setShareMode(nextMode);
     setShareResult(null);
+    setShareStale(false);
     if (!titleTouched) {
       setShareTitle(DEFAULT_TITLES[nextMode] || 'Mein Bücherregal');
     }
@@ -168,6 +175,7 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
 
   const toggleSelectBook = (id) => {
     setShareResult(null);
+    setShareStale(false);
     setSelectedBookIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -194,6 +202,7 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
         existingShareId: shareMode !== 'selected' ? savedShelfShareId : null,
       });
       setShareResult(result);
+      setShareStale(false);
       if (shareMode !== 'selected' && result.shareId && result.shareId !== savedShelfShareId) {
         saveShelfShareId(result.shareId);
       }
@@ -215,9 +224,6 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
 
   const handleNativeShare = async () => {
     if (!shareResult?.url) return;
-    const text = shareMessage.trim()
-      ? `${shareTitle.trim()}: ${shareMessage.trim()}\n${shareResult.url}`
-      : `${shareTitle.trim()}\n${shareResult.url}`;
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
@@ -470,14 +476,14 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
                 </Box>
               )}
 
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 1 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1.3fr' }, gap: 1 }}>
                 <TextField
                   label="Seit wann"
                   type="date"
                   value={lentAt}
                   onChange={(e) => setLentAt(e.target.value)}
                   size="small"
-                  InputLabelProps={{ shrink: true }}
+                  slotProps={{ inputLabel: { shrink: true } }}
                   sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'background.paper' } }}
                 />
                 <TextField
@@ -571,6 +577,7 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
                         size="small"
                         onClick={() => {
                           setShareResult(null);
+                          setShareStale(false);
                           setSelectedBookIds(books.filter((b) => b.ownedPhysical && !b.lentTo).map((b) => b.id));
                         }}
                         sx={{ minHeight: 0, py: 0.2, px: 0.85, fontSize: '0.68rem' }}
@@ -583,6 +590,7 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
                         size="small"
                         onClick={() => {
                           setShareResult(null);
+                          setShareStale(false);
                           setSelectedBookIds(books.filter((b) => b.ownedPhysical).map((b) => b.id));
                         }}
                         sx={{ minHeight: 0, py: 0.2, px: 0.85, fontSize: '0.68rem' }}
@@ -596,6 +604,7 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
                         color="error"
                         onClick={() => {
                           setShareResult(null);
+                          setShareStale(false);
                           setSelectedBookIds([]);
                         }}
                         sx={{ minHeight: 0, py: 0.2, px: 0.85, fontSize: '0.68rem' }}
@@ -612,13 +621,15 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
                   placeholder="Bücher für Link suchen..."
                   size="small"
                   fullWidth
-                  InputProps={{
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <SearchIcon sx={{ fontSize: 17, color: 'text.secondary' }} />
-                      </InputAdornment>
-                    ),
-                    sx: { borderRadius: '10px', bgcolor: 'background.paper' },
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <SearchIcon sx={{ fontSize: 17, color: 'text.secondary' }} />
+                        </InputAdornment>
+                      ),
+                      sx: { borderRadius: '10px', bgcolor: 'background.paper' },
+                    },
                   }}
                 />
 
@@ -723,15 +734,19 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
               onChange={(e) => {
                 setShareTitle(e.target.value);
                 setTitleTouched(true);
+                markShareDirty();
               }}
               size="small"
               fullWidth
             />
 
             <TextField
-              label="Kurze Nachricht an Empfänger (optional)"
+              label="Nachricht (optional)"
               value={shareMessage}
-              onChange={(e) => setShareMessage(e.target.value)}
+              onChange={(e) => {
+                setShareMessage(e.target.value);
+                markShareDirty();
+              }}
               size="small"
               fullWidth
               multiline
@@ -752,19 +767,55 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
               }}
             >
               <FormControlLabel
-                control={<Switch size="small" checked={showDescriptions} onChange={(e) => setShowDescriptions(e.target.checked)} />}
+                control={(
+                  <Switch
+                    size="small"
+                    checked={showDescriptions}
+                    onChange={(e) => {
+                      setShowDescriptions(e.target.checked);
+                      markShareDirty();
+                    }}
+                  />
+                )}
                 label={<Typography variant="caption" fontWeight={600}>Klappentext anzeigen</Typography>}
               />
               <FormControlLabel
-                control={<Switch size="small" checked={showRatings} onChange={(e) => setShowRatings(e.target.checked)} />}
+                control={(
+                  <Switch
+                    size="small"
+                    checked={showRatings}
+                    onChange={(e) => {
+                      setShowRatings(e.target.checked);
+                      markShareDirty();
+                    }}
+                  />
+                )}
                 label={<Typography variant="caption" fontWeight={600}>Eigene Bewertungen anzeigen</Typography>}
               />
               <FormControlLabel
-                control={<Switch size="small" checked={showNotes} onChange={(e) => setShowNotes(e.target.checked)} />}
+                control={(
+                  <Switch
+                    size="small"
+                    checked={showNotes}
+                    onChange={(e) => {
+                      setShowNotes(e.target.checked);
+                      markShareDirty();
+                    }}
+                  />
+                )}
                 label={<Typography variant="caption" fontWeight={600}>Kommentar / Fazit anzeigen</Typography>}
               />
               <FormControlLabel
-                control={<Switch size="small" checked={showAvailability} onChange={(e) => setShowAvailability(e.target.checked)} />}
+                control={(
+                  <Switch
+                    size="small"
+                    checked={showAvailability}
+                    onChange={(e) => {
+                      setShowAvailability(e.target.checked);
+                      markShareDirty();
+                    }}
+                  />
+                )}
                 label={<Typography variant="caption" fontWeight={600}>Verfügbar / Verliehen anzeigen (Namen bleiben privat)</Typography>}
               />
             </Box>
@@ -794,10 +845,12 @@ const BookLendingShareDialogBody = ({ onClose, initialTab = 0, preselectedBookId
                   gap: 1,
                 }}
               >
-                <Typography variant="caption" fontWeight={700} color="primary.main">
-                  {shareResult.isLive
-                    ? '✓ Live-Link bereit — Änderungen am Verleih-Status aktualisieren sich mit'
-                    : '✓ Kompakt-Link bereit (auch ohne Login teilbar)'}
+                <Typography variant="caption" fontWeight={700} color={shareStale ? 'warning.main' : 'primary.main'}>
+                  {shareStale
+                    ? 'Einstellungen geändert – tippe oben auf „Link aktualisieren“'
+                    : (shareResult.isLive
+                      ? '✓ Live-Link bereit — Änderungen am Verleih-Status aktualisieren sich mit'
+                      : '✓ Kompakt-Link bereit (auch ohne Login teilbar)')}
                 </Typography>
                 <Box
                   sx={{

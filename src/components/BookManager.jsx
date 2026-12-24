@@ -473,7 +473,7 @@ const BookManager = ({ onStartReading }) => {
               }}
             >
               {row.map((entry) => {
-                const { book, langCode, coverUrl, rating, totalPages } = entry;
+                const { book, langCode, coverUrl, totalPages } = entry;
                 const info = getBookProgressInfo(book, langCode, totalPages);
                 const isSelected = selectedKey === entry.key;
 
@@ -1409,7 +1409,7 @@ const BookManager = ({ onStartReading }) => {
               anchorEl={sortMenuAnchor}
               open={Boolean(sortMenuAnchor)}
               onClose={() => setSortMenuAnchor(null)}
-              PaperProps={{ sx: { borderRadius: '16px', minWidth: 210, maxHeight: 440 } }}
+              slotProps={{ paper: { sx: { borderRadius: '16px', minWidth: 210, maxHeight: 440 } } }}
             >
               <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ px: 2, py: 0.65, display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '0.66rem' }}>
                 Sortierung
@@ -1571,20 +1571,22 @@ const BookManager = ({ onStartReading }) => {
               size="small"
               fullWidth
               autoFocus={searchOpen}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                  </InputAdornment>
-                ),
-                endAdornment: searchQuery ? (
-                  <InputAdornment position="end">
-                    <IconButton size="small" onClick={() => setSearchQuery('')} edge="end">
-                      <CloseIcon sx={{ fontSize: 16 }} />
-                    </IconButton>
-                  </InputAdornment>
-                ) : null,
-                sx: { borderRadius: '12px', bgcolor: 'background.paper' },
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                    </InputAdornment>
+                  ),
+                  endAdornment: searchQuery ? (
+                    <InputAdornment position="end">
+                      <IconButton size="small" onClick={() => setSearchQuery('')} edge="end">
+                        <CloseIcon sx={{ fontSize: 16 }} />
+                      </IconButton>
+                    </InputAdornment>
+                  ) : null,
+                  sx: { borderRadius: '12px', bgcolor: 'background.paper' },
+                },
               }}
             />
           </Box>

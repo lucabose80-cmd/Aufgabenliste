@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useTaskContext } from '../context/TaskContext';
-import { Box, Card, Typography, Grid, ToggleButtonGroup, ToggleButton, Stack, Paper, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
-import { startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, subYears, isWithinInterval, parseISO, startOfWeek, endOfWeek, format, eachDayOfInterval, isAfter, addMonths, subHours, startOfDay } from 'date-fns';
+import { Box, Card, Typography, Grid, ToggleButtonGroup, ToggleButton, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
+import { startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, isWithinInterval, parseISO, startOfWeek, endOfWeek, format, eachDayOfInterval, isAfter, addMonths, subHours, startOfDay } from 'date-fns';
 import { de } from 'date-fns/locale';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
@@ -209,7 +209,9 @@ const PastReview = () => {
             if (!weeklySums[wStart]) weeklySums[wStart] = 0;
             weeklySums[wStart] += log.difference;
           }
-        } catch {}
+        } catch {
+          /* ignore invalid date */
+        }
       });
       return Object.values(weeklySums).filter(sum => sum <= 0).length;
     };

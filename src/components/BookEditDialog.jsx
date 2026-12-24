@@ -917,7 +917,7 @@ const BookEditDialogBody = ({ book, focusLangCode, onClose }) => {
                           }));
                         }}
                         sx={{ width: 82 }}
-                        inputProps={{ style: { fontSize: '0.78rem', padding: '6px 8px' } }}
+                        slotProps={{ htmlInput: { style: { fontSize: '0.78rem', padding: '6px 8px' } } }}
                       />
                     )}
                     <Tooltip title="Status wechseln: Aktiv → SUB → Gelesen">

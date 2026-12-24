@@ -134,11 +134,19 @@ async function searchOpenLibrary(query, requireCover = true) {
     });
 }
 
+let googleBooksRateLimitedUntil = 0;
+const GOOGLE_BOOKS_RATE_LIMIT_COOLDOWN_MS = 5 * 60 * 1000;
+
 async function searchGoogleBooks(query, langCode = null, requireCover = true) {
+  if (Date.now() < googleBooksRateLimitedUntil) return [];
   const langParam = langCode ? `&langRestrict=${encodeURIComponent(langCode)}` : '';
   const res = await fetchWithTimeout(
     `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=6&printType=books${langParam}`
   );
+  if (res.status === 429) {
+    googleBooksRateLimitedUntil = Date.now() + GOOGLE_BOOKS_RATE_LIMIT_COOLDOWN_MS;
+    return [];
+  }
   if (!res.ok) return [];
   const data = await res.json();
   if (!Array.isArray(data.items)) return [];

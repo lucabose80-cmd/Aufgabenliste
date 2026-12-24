@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.10.0';
+export const APP_VERSION = '2.10.1';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.10.1',
+    date: '24.12.2026',
+    title: 'Vollflächiges App-Logo, anteilige Unterpunkt-Wertung & UI-Bugfixes',
+    highlights: [
+      'App-Logo für Android-APK, Splash-Screen und Web/PWA auf vollflächiges Dark Espresso (#171412) ohne Rahmen oder Kreisausschnitt in den ursprünglichen Proportionen umgestellt.',
+      'Erledigte Unterpunkte zählen jetzt anteilig sowohl für den Overall-Score (Tages-Fortschritt, 30-Tage-Score & Trophäen-Wand) als auch für den Einzel-Aufgaben-Score — Serie (Streak) und Perfekte Tage bleiben strikt.',
+      'Umfangreiche Bug- und Bedienverbesserungen: MUI-v9-Popover-/Label-/Suchleisten-Fixes (u. a. Zeitauswahl & Such-Icons), optimiertes Buch-Karussell mit Widget-Sync, Stale-Hinweis beim Teilen-Link, bessere Mobile-Layouts beim Verleih, Google-Books-429-Cooldown & Design-Stil im Backup-Export.',
+    ],
+  },
   {
     version: '2.10.0',
     date: '18.12.2026',

@@ -135,12 +135,23 @@ const ReadingSpeed = () => {
     return getPrimaryActiveLanguage(book) || '';
   };
 
+  const [noBookMode, setNoBookMode] = useState(false);
+
   // Sync book selection made on Android widget into ReadingSpeed
   useEffect(() => {
-    if (widgetSelectedBookId && !selectedBookId) {
+    if (!widgetSelectedBookId || timerRunning) return;
+    const matched = books.find((b) => b.id === widgetSelectedBookId);
+    if (!matched) return;
+    if (widgetSelectedBookId !== selectedBookId) {
+      setNoBookMode(false);
       setSelectedBookId(widgetSelectedBookId);
+      const defLang = resolveDefaultBookLang(widgetSelectedBookId);
+      setSessionLanguage(defLang || '');
+      const lastPage = getBookLastPage(widgetSelectedBookId, defLang);
+      setEndedOnPage(lastPage > 0 ? lastPage.toString() : '');
     }
-  }, [widgetSelectedBookId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [widgetSelectedBookId, books, timerRunning]);
 
   // Automatically open Save Session modal when user tapped "Beenden" on Widget or Lockscreen
   useEffect(() => {
@@ -217,11 +228,11 @@ const ReadingSpeed = () => {
     return Math.round((savedSec + (timerRunning ? timerSeconds : 0)) / 60);
   }, [readingSessions, readingGoalMinutesPerDay, getTodayDateString, timerRunning, timerSeconds]);
 
-  const [noBookMode, setNoBookMode] = useState(false);
   const carouselRef = useRef(null);
   const carouselScrollTimerRef = useRef(null);
   const programmaticScrollTimerRef = useRef(null);
   const isProgrammaticScrollRef = useRef(false);
+  const lastUserSwipedKeyRef = useRef(null);
 
   const handleQuickStartReading = (bookId, langCode = null) => {
     if (!bookId) return;
@@ -249,17 +260,6 @@ const ReadingSpeed = () => {
     }
     return selectedBookId;
   }, [selectedBookId, selectedBook, effectiveSelectedLang]);
-
-  const selectedBookProgress = useMemo(() => {
-    if (!selectedBook) return null;
-    const lastPage = getBookLastPage(selectedBook.id, effectiveSelectedLang);
-    const matchedEd = effectiveSelectedLang
-      ? getBookEditions(selectedBook).find((e) => e.code === effectiveSelectedLang)
-      : null;
-    const total = Number(matchedEd?.totalPages || selectedBook.totalPages) || 0;
-    const pct = total > 0 ? Math.min(100, Math.round((lastPage / total) * 100)) : null;
-    return { lastPage, total, pct };
-  }, [selectedBook, effectiveSelectedLang, readingSessions]);
 
   const handleStartTimer = () => {
     requestNativeNotificationPermission();
@@ -344,6 +344,18 @@ const ReadingSpeed = () => {
     return idx >= 0 ? idx : 0;
   }, [carouselSlides, selectedTimerKey, noBookMode]);
 
+  const visibleDotSlides = useMemo(() => {
+    const total = carouselSlides.length;
+    const maxDots = 8;
+    const winStart = total <= maxDots
+      ? 0
+      : Math.min(Math.max(0, activeSlideIndex - Math.floor(maxDots / 2)), total - maxDots);
+    return carouselSlides.slice(winStart, winStart + maxDots).map((slide, relIdx) => ({
+      slide,
+      idx: winStart + relIdx,
+    }));
+  }, [carouselSlides, activeSlideIndex]);
+
   const scrollToSlideIndex = (idx, behavior = 'smooth') => {
     const track = carouselRef.current;
     if (!track || idx < 0 || idx >= carouselSlides.length) return;
@@ -368,12 +380,17 @@ const ReadingSpeed = () => {
   }, [selectedBookId, noBookMode, widgetSelectedBookId, carouselSlides.length]);
 
   useEffect(() => {
-    if (activeTab !== 0 || activeSlideIndex < 0) return;
+    if (activeTab !== 0 || noBookMode || activeSlideIndex < 0) return;
+    if (lastUserSwipedKeyRef.current && lastUserSwipedKeyRef.current === selectedTimerKey) {
+      lastUserSwipedKeyRef.current = null;
+      return;
+    }
     const timer = setTimeout(() => {
       scrollToSlideIndex(activeSlideIndex, 'auto');
     }, 40);
     return () => clearTimeout(timer);
-  }, [activeTab]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, noBookMode, activeSlideIndex, selectedTimerKey]);
 
   useEffect(() => {
     return () => {
@@ -402,6 +419,7 @@ const ReadingSpeed = () => {
       }
       const slide = carouselSlides[nearestIdx];
       if (slide && slide.key !== selectedTimerKey) {
+        lastUserSwipedKeyRef.current = slide.key;
         handleBookSelect(slide.key);
       }
     }, 90);
@@ -752,6 +770,7 @@ const ReadingSpeed = () => {
                         ref={carouselRef}
                         onScroll={handleCarouselScroll}
                         sx={{
+                          position: 'relative',
                           width: '100%',
                           display: 'flex',
                           gap: 1.25,
@@ -759,7 +778,7 @@ const ReadingSpeed = () => {
                           scrollSnapType: 'x mandatory',
                           scrollbarWidth: 'none',
                           '&::-webkit-scrollbar': { display: 'none' },
-                          px: carouselSlides.length > 1 ? 1 : 0,
+                          px: carouselSlides.length > 1 ? '6%' : 0,
                           py: 0.25,
                           boxSizing: 'border-box',
                         }}
@@ -889,7 +908,7 @@ const ReadingSpeed = () => {
                                 <ChevronLeftIcon sx={{ fontSize: 16 }} />
                               </IconButton>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.45, mx: 0.5 }}>
-                                {carouselSlides.slice(0, 8).map((s, idx) => {
+                                {visibleDotSlides.map(({ slide: s, idx }) => {
                                   const dotActive = idx === activeSlideIndex;
                                   return (
                                     <Box
@@ -1414,7 +1433,7 @@ const ReadingSpeed = () => {
 
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
             <TextField
-              label="Gelesene Seiten"
+              label="Seiten"
               type="number"
               value={amount}
               onChange={(e) => handleAmountChange(e.target.value)}
@@ -1440,7 +1459,7 @@ const ReadingSpeed = () => {
             onChange={(e) => setSessionDate(e.target.value)}
             size="small"
             fullWidth
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
           />
         </DialogContent>
         <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2.5 }}>
@@ -1496,7 +1515,7 @@ const ReadingSpeed = () => {
               onChange={(e) => setEditDate(e.target.value)}
               size="small"
               fullWidth
-              InputLabelProps={{ shrink: true }}
+              slotProps={{ inputLabel: { shrink: true } }}
             />
           </Box>
           {books.length > 0 && (

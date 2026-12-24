@@ -1,19 +1,11 @@
-import React from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import { useAuth } from '../context/AuthContext';
 import { Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Box, Typography, Button, useMediaQuery, useTheme } from '@mui/material';
 
 // MUI Icons
 import AssignmentIcon from '@mui/icons-material/Assignment';
-import EmojiEventsIcon from '@mui/icons-material/EmojiEvents'; // Award
-import BarChartIcon from '@mui/icons-material/BarChart';
-import ShowChartIcon from '@mui/icons-material/ShowChart'; // Activity
-import HistoryIcon from '@mui/icons-material/History';
 import MenuBookIcon from '@mui/icons-material/MenuBook'; // BookOpen
-import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment'; // Flame
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
-import AddBoxIcon from '@mui/icons-material/AddBox'; // PlusSquare
-import FolderIcon from '@mui/icons-material/Folder';
 import SettingsIcon from '@mui/icons-material/Settings';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import SyncIcon from '@mui/icons-material/Sync';
@@ -21,7 +13,7 @@ import SyncIcon from '@mui/icons-material/Sync';
 import { alpha } from '@mui/material/styles';
 
 const Sidebar = ({ currentView, setCurrentView, isOpen, toggleSidebar }) => {
-  const { forceSync, pinnedNavItems } = useTaskContext();
+  const { forceSync } = useTaskContext();
   const { user } = useAuth();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));

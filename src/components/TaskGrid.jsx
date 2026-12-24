@@ -45,6 +45,7 @@ import {
   getNextOpenSubTaskTime,
   computeReminderClockTimes,
 } from '../utils/taskReminders';
+import { getTaskCompletionRatioForDate, computeTaskConsistencyScore } from '../utils/taskScoring';
 
 const formatLocalYmd = (date) => {
   const y = date.getFullYear();
@@ -298,71 +299,10 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
     return count;
   }, [task.type, task.completedDates, task.createdAt, task.specificDays, task.targetCount, today]);
 
-  const { consistencyScore, tooltipDays } = useMemo(() => {
-    if (!task.createdAt || task.type === 'general') {
-      return { consistencyScore: null, tooltipDays: 1 };
-    }
-    const createdAtDate = new Date(task.createdAt);
-    const parts = String(today || '').split('-').map(Number);
-    const todayMidnight = parts.length === 3 ? new Date(parts[0], parts[1] - 1, parts[2]) : new Date();
-    const createdDay = new Date(createdAtDate.getFullYear(), createdAtDate.getMonth(), createdAtDate.getDate());
-
-    const isCompletedCalToday = (task.completedDates || []).some(dateStr => {
-      const d = new Date(dateStr);
-      return d.getFullYear() === todayMidnight.getFullYear() &&
-        d.getMonth() === todayMidnight.getMonth() &&
-        d.getDate() === todayMidnight.getDate();
-    });
-
-    const calendarDaysPast = Math.max(0, Math.floor((todayMidnight - createdDay) / (1000 * 60 * 60 * 24)));
-    const daysSinceCreation = isCompletedCalToday ? calendarDaysPast + 1 : calendarDaysPast;
-    const tDays = Math.min(30, Math.max(1, calendarDaysPast));
-
-    if (daysSinceCreation === 0) {
-      return { consistencyScore: 100, tooltipDays: tDays };
-    }
-
-    const totalDays = Math.min(30, daysSinceCreation);
-
-    const completedCount = (task.completedDates || []).filter(dateStr => {
-      const d = new Date(dateStr);
-      const dDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      const daysAgo = Math.floor((todayMidnight - dDay) / (1000 * 60 * 60 * 24));
-
-      if (isCompletedCalToday) {
-        return daysAgo >= 0 && daysAgo < totalDays;
-      }
-      return daysAgo > 0 && daysAgo <= totalDays;
-    }).length;
-
-    let expectedCompletions;
-    switch (task.type) {
-      case 'daily':
-        expectedCompletions = totalDays;
-        break;
-      case 'weekly':
-        expectedCompletions = Math.max(1, Math.floor(totalDays / 7));
-        break;
-      case 'x-times':
-        expectedCompletions = Math.max(1, Math.floor((totalDays / 7) * task.targetCount));
-        break;
-      case 'specific-days': {
-        let specificDaysCount = 0;
-        for (let i = 0; i < totalDays; i++) {
-          const offset = isCompletedCalToday ? i : i + 1;
-          const d = new Date(todayMidnight.getTime() - offset * 24 * 60 * 60 * 1000);
-          if ((task.specificDays || []).includes(d.getDay())) specificDaysCount++;
-        }
-        expectedCompletions = Math.max(1, specificDaysCount);
-        break;
-      }
-      default:
-        return { consistencyScore: null, tooltipDays: tDays };
-    }
-
-    const consistency = Math.min(100, Math.round((completedCount / expectedCompletions) * 100));
-    return { consistencyScore: consistency, tooltipDays: tDays };
-  }, [task.type, task.createdAt, task.completedDates, task.specificDays, task.targetCount, today]);
+  const { consistencyScore, tooltipDays } = useMemo(
+    () => computeTaskConsistencyScore(task, today),
+    [task, today]
+  );
 
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
@@ -752,7 +692,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
               )}
 
               {consistencyScore !== null && (
-                <MuiTooltip title={`Zuverlässigkeit der letzten ${tooltipDays} Tage`}>
+                <MuiTooltip title={`Zuverlässigkeit der letzten ${tooltipDays} Tage${totalSubTasksCount > 0 ? ' (inkl. Unterpunkte)' : ''}`}>
                   <Box
                     component="span"
                     sx={{
@@ -1485,17 +1425,28 @@ const TaskGrid = () => {
     return { activeTasks: active, doneTasks: done };
   }, [tasks, categories, today, dayOfWeek]);
 
-  const { totalTasks, completedTasks } = useMemo(() => {
+  const { totalTasks, completedTasks, partialProgressSum, hasPartialCredit } = useMemo(() => {
     const allForToday = tasks.filter(
       t => (t.type !== 'general' || t.isShared) && t.type !== 'weekly' && t.type !== 'x-times' && (t.type !== 'specific-days' || (t.specificDays && t.specificDays.includes(dayOfWeek)))
     );
-    const doneCount = allForToday.filter(
-      t => (t.completedDates || []).includes(today) || (t.isShared && t.completedByMap && t.completedByMap[today])
-    ).length;
-    return { totalTasks: allForToday.length, completedTasks: doneCount };
+    let doneCount = 0;
+    let progressSum = 0;
+    allForToday.forEach((t) => {
+      const ratio = getTaskCompletionRatioForDate(t, today, today);
+      progressSum += ratio;
+      if (ratio >= 1) doneCount += 1;
+    });
+    return {
+      totalTasks: allForToday.length,
+      completedTasks: doneCount,
+      partialProgressSum: progressSum,
+      hasPartialCredit: progressSum > doneCount,
+    };
   }, [tasks, today, dayOfWeek]);
 
-  const progressPercent = totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
+  const progressPercent = totalTasks === 0
+    ? 0
+    : (completedTasks === totalTasks ? 100 : Math.min(99, Math.round((partialProgressSum / totalTasks) * 100)));
 
   const { perfectDays, allPerfect } = useMemo(() => {
     const parts = String(today || '').split('-').map(Number);
@@ -1557,7 +1508,6 @@ const TaskGrid = () => {
         return {
           task: t,
           createdStr,
-          completedSet: new Set(t.completedDates || []),
         };
       });
 
@@ -1566,13 +1516,11 @@ const TaskGrid = () => {
       const dateStr = formatLocalYmd(d);
       const dow = d.getDay();
 
-      trackableBase.forEach(({ task: t, createdStr, completedSet }) => {
+      trackableBase.forEach(({ task: t, createdStr }) => {
         if (createdStr && dateStr < createdStr) return;
         if (t.type === 'specific-days' && t.specificDays && !t.specificDays.includes(dow)) return;
         possibleCompletions++;
-        if (completedSet.has(dateStr) || (t.isShared && t.completedByMap && t.completedByMap[dateStr])) {
-          actualCompletions++;
-        }
+        actualCompletions += getTaskCompletionRatioForDate(t, dateStr, today);
       });
     }
 
@@ -1632,9 +1580,7 @@ const TaskGrid = () => {
 
         possibleCompletions += trackable.length;
         trackable.forEach(t => {
-          if ((t.completedDates || []).includes(dateStr) || (t.isShared && t.completedByMap && t.completedByMap[dateStr])) {
-            actualCompletions++;
-          }
+          actualCompletions += getTaskCompletionRatioForDate(t, dateStr, today);
         });
       }
 
@@ -1837,7 +1783,7 @@ const TaskGrid = () => {
                 {completedTasks}/{totalTasks}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', display: 'block', mt: 0.25 }}>
-                Routinen erledigt · {progressPercent}%
+                Routinen erledigt · {progressPercent}%{hasPartialCredit ? ' (inkl. Unterpunkte)' : ''}
               </Typography>
             </Box>
           </Box>
@@ -1883,7 +1829,7 @@ const TaskGrid = () => {
             </MuiTooltip>
 
             {badgeInfo && (
-              <MuiTooltip title={`Deine Konstanz der letzten 30 Tage liegt bei ${monthScore}%. Klicken für Trophäen-Wand.`}>
+              <MuiTooltip title={`Deine Konstanz der letzten 30 Tage liegt bei ${monthScore}% (inkl. erledigter Unterpunkte). Klicken für Trophäen-Wand.`}>
                 <Chip
                   onClick={() => setHistoryModalOpen(true)}
                   size="small"
@@ -2406,20 +2352,22 @@ const TaskGrid = () => {
         onClose={() => setQuickTimeAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        PaperProps={{
-          sx: {
-            mt: 1,
-            p: 2,
-            borderRadius: '16px',
-            bgcolor: 'background.paper',
-            backgroundImage: 'none',
-            border: '1px solid',
-            borderColor: 'divider',
-            boxShadow: isDark ? '0 16px 36px rgba(0,0,0,0.65)' : '0 12px 28px rgba(38,31,26,0.14)',
-            width: 270,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.35,
+        slotProps={{
+          paper: {
+            sx: {
+              mt: 1,
+              p: 2,
+              borderRadius: '16px',
+              bgcolor: 'background.paper',
+              backgroundImage: 'none',
+              border: '1px solid',
+              borderColor: 'divider',
+              boxShadow: isDark ? '0 16px 36px rgba(0,0,0,0.65)' : '0 12px 28px rgba(38,31,26,0.14)',
+              width: 270,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1.35,
+            },
           },
         }}
       >
@@ -2481,7 +2429,7 @@ const TaskGrid = () => {
           label="Eigene Uhrzeit"
           value={quickAddTime}
           onChange={(e) => setQuickAddTime(e.target.value)}
-          InputLabelProps={{ shrink: true }}
+          slotProps={{ inputLabel: { shrink: true } }}
           fullWidth
           sx={{ '& .MuiOutlinedInput-root': { borderRadius: '12px' } }}
         />

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { format, subHours } from 'date-fns';
 import { useAuth } from './AuthContext';
@@ -30,6 +30,7 @@ import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
 import { fetchBookGenresAndTags } from '../utils/bookCoverApi';
 import { normalizeDueTime, normalizeReminderOffsets, buildUpcomingReminders } from '../utils/taskReminders';
 import { normalizeDesignStyle } from '../utils/shelfStyles';
+import { computeSubTaskRatio, withUpdatedPartialCompletion } from '../utils/taskScoring';
 
 const TaskContext = createContext();
 
@@ -553,10 +554,24 @@ export const TaskProvider = ({ children }) => {
           const needsReset = task.subTasks.some(st => st.completed);
           if (needsReset) {
             hasChanges = true;
+            const prevDate = task.lastResetDate || format(subHours(new Date(Date.now() - 86400000), resetHour || 3), 'yyyy-MM-dd');
+            let nextPartials = task.partialCompletions && typeof task.partialCompletions === 'object'
+              ? { ...task.partialCompletions }
+              : {};
+            if (
+              prevDate &&
+              prevDate !== today &&
+              !(task.completedDates || []).includes(prevDate) &&
+              task.partialCompletions?.[prevDate] == null
+            ) {
+              const prevRatio = computeSubTaskRatio(task.subTasks);
+              nextPartials = withUpdatedPartialCompletion(nextPartials, prevDate, prevRatio);
+            }
             return {
               ...task,
               subTasks: task.subTasks.map(st => ({ ...st, completed: false })),
-              lastResetDate: today
+              lastResetDate: today,
+              partialCompletions: nextPartials,
             };
           } else if (task.lastResetDate !== today) {
             hasChanges = true;
@@ -574,11 +589,21 @@ export const TaskProvider = ({ children }) => {
         const batch = writeBatch(db);
         updatedTasks.forEach(t => {
           const original = tasks.find(orig => orig.id === t.id);
-          if (original && (original.lastResetDate !== t.lastResetDate || JSON.stringify(original.subTasks) !== JSON.stringify(t.subTasks))) {
+          if (
+            original && (
+              original.lastResetDate !== t.lastResetDate ||
+              JSON.stringify(original.subTasks) !== JSON.stringify(t.subTasks) ||
+              JSON.stringify(original.partialCompletions || {}) !== JSON.stringify(t.partialCompletions || {})
+            )
+          ) {
             const ref = t.isShared 
               ? doc(db, 'shared_tasks', t.id) 
               : doc(db, 'users', user.uid, 'tasks', t.id);
-            batch.update(ref, { subTasks: t.subTasks, lastResetDate: t.lastResetDate });
+            batch.update(ref, {
+              subTasks: t.subTasks,
+              lastResetDate: t.lastResetDate,
+              partialCompletions: t.partialCompletions || {},
+            });
           }
         });
         batch.commit().catch(err => console.error("Auto-reset error:", err));
@@ -623,6 +648,7 @@ export const TaskProvider = ({ children }) => {
       reminderOffsets: normalizeReminderOffsets(taskData.reminderOffsets),
       subTasks: normalizedSubTasks,
       completedDates: [],
+      partialCompletions: {},
       timerLogs: [],
       averageSpeed: null,
       isPaused: taskData.isPaused || false,
@@ -657,6 +683,16 @@ export const TaskProvider = ({ children }) => {
         ...st,
         dueTime: normalizeDueTime(st?.dueTime),
       }));
+      if ((normalizedUpdates.type || task.type) !== 'general') {
+        const today = getTodayDateString(task);
+        if (!(task.completedDates || []).includes(today)) {
+          normalizedUpdates.partialCompletions = withUpdatedPartialCompletion(
+            task.partialCompletions,
+            today,
+            computeSubTaskRatio(normalizedUpdates.subTasks)
+          );
+        }
+      }
     }
     const updatedTask = { ...task, ...normalizedUpdates };
     if (task.isShared !== updatedTask.isShared) {
@@ -713,6 +749,7 @@ export const TaskProvider = ({ children }) => {
           ...t, 
           completedDates: [], 
           completedByMap: {}, 
+          partialCompletions: {},
           timerLogs: [], 
           createdAt: new Date().toISOString(),
           subTasks: (t.subTasks || []).map(st => ({ ...st, completed: false, completedBy: null })) 
@@ -728,6 +765,7 @@ export const TaskProvider = ({ children }) => {
           batch.set(ref, { 
             completedDates: [], 
             completedByMap: {}, 
+            partialCompletions: {},
             timerLogs: [], 
             createdAt: new Date().toISOString(),
             subTasks: (t.subTasks || []).map(st => ({ ...st, completed: false, completedBy: null })) 
@@ -768,6 +806,7 @@ export const TaskProvider = ({ children }) => {
     const allCompleted = updatedSubTasks.every(st => st.completed);
     let updatedCompletedDates = [...(task.completedDates || [])];
     let newCompletedByMap = { ...(task.completedByMap || {}) };
+    let updatedPartialCompletions = task.partialCompletions;
 
     if (task.type === 'general') {
       if (allCompleted) { deleteTask(taskId); return; }
@@ -781,8 +820,19 @@ export const TaskProvider = ({ children }) => {
         updatedCompletedDates = updatedCompletedDates.filter(d => d !== today);
         delete newCompletedByMap[today];
       }
+      updatedPartialCompletions = withUpdatedPartialCompletion(
+        task.partialCompletions,
+        today,
+        allCompleted ? 1 : computeSubTaskRatio(updatedSubTasks)
+      );
     }
-    const updatedTask = { ...task, subTasks: updatedSubTasks, completedDates: updatedCompletedDates, completedByMap: newCompletedByMap };
+    const updatedTask = {
+      ...task,
+      subTasks: updatedSubTasks,
+      completedDates: updatedCompletedDates,
+      completedByMap: newCompletedByMap,
+      partialCompletions: updatedPartialCompletions || {},
+    };
     if (task.isShared) {
       setSharedTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
     } else {
@@ -935,7 +985,18 @@ export const TaskProvider = ({ children }) => {
       delete newCompletedByMap[effectiveDate];
     }
 
-    const updatedTask = { ...task, completedDates: newCompletedDates, completedByMap: newCompletedByMap };
+    const newPartialCompletions = !isCompletedOnDate
+      ? withUpdatedPartialCompletion(task.partialCompletions, effectiveDate, 1)
+      : (effectiveDate === getTodayDateString(task) && Array.isArray(task.subTasks) && task.subTasks.length > 0
+          ? withUpdatedPartialCompletion(task.partialCompletions, effectiveDate, computeSubTaskRatio(task.subTasks))
+          : (task.partialCompletions && typeof task.partialCompletions === 'object' ? { ...task.partialCompletions } : {}));
+
+    const updatedTask = {
+      ...task,
+      completedDates: newCompletedDates,
+      completedByMap: newCompletedByMap,
+      partialCompletions: newPartialCompletions,
+    };
 
     if (task.isShared) {
       setSharedTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));
@@ -953,7 +1014,15 @@ export const TaskProvider = ({ children }) => {
           const undoDates = (currentTaskState.completedDates || []).filter(d => d !== effectiveDate);
           const undoMap = { ...(currentTaskState.completedByMap || {}) };
           delete undoMap[effectiveDate];
-          const revertedTask = { ...currentTaskState, completedDates: undoDates, completedByMap: undoMap };
+          const undoPartials = (effectiveDate === getTodayDateString(currentTaskState) && Array.isArray(currentTaskState.subTasks) && currentTaskState.subTasks.length > 0)
+            ? withUpdatedPartialCompletion(currentTaskState.partialCompletions, effectiveDate, computeSubTaskRatio(currentTaskState.subTasks))
+            : (currentTaskState.partialCompletions && typeof currentTaskState.partialCompletions === 'object' ? { ...currentTaskState.partialCompletions } : {});
+          const revertedTask = {
+            ...currentTaskState,
+            completedDates: undoDates,
+            completedByMap: undoMap,
+            partialCompletions: undoPartials,
+          };
           if (currentTaskState.isShared) {
             setSharedTasks(prev => prev.map(t => t.id === taskId ? revertedTask : t));
           } else {

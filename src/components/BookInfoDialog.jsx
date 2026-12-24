@@ -123,6 +123,8 @@ const BookInfoDialogBody = ({
     setReviewSaved(false);
     setHistoryEdit(null);
     setConfirmDeleteSessionId(null);
+    setBlurbExpanded(false);
+    setBlurbNotice('');
   };
 
   const stats = useMemo(() => {
@@ -683,7 +685,7 @@ const BookInfoDialogBody = ({
             label={
               activeVisualEdition.meta && modalVisualEditions.length > 1
                 ? `Kommentar / Fazit (${activeVisualEdition.meta.label})`
-                : 'Kommentar / Fazit oder Lieblingszitat'
+                : 'Kommentar / Fazit'
             }
             value={detailNotes}
             onChange={(e) => {
@@ -744,7 +746,7 @@ const BookInfoDialogBody = ({
                             size="small"
                             value={historyEdit.date}
                             onChange={(e) => setHistoryEdit({ ...historyEdit, date: e.target.value })}
-                            InputLabelProps={{ shrink: true }}
+                            slotProps={{ inputLabel: { shrink: true } }}
                             sx={{ gridColumn: '1 / -1' }}
                           />
                           <TextField
@@ -1138,14 +1140,14 @@ const BookInfoDialogBody = ({
                 fullWidth
                 placeholder="Name..."
               />
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 0.85 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1.2fr' }, gap: 0.85 }}>
                 <TextField
                   label="Seit"
                   type="date"
                   value={lendDate}
                   onChange={(e) => setLendDate(e.target.value)}
                   size="small"
-                  InputLabelProps={{ shrink: true }}
+                  slotProps={{ inputLabel: { shrink: true } }}
                 />
                 <TextField
                   label="Notiz (optional)"

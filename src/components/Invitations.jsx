@@ -1,4 +1,3 @@
-import React from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import { Box, Typography, Button, Card, CardContent, Stack } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -6,7 +5,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import { CHANGELOG_ENTRIES } from '../data/changelog';
 
-const Invitations = ({ onClose, hasUpdate, onClearUpdate }) => {
+const Invitations = ({ hasUpdate, onClearUpdate }) => {
   const latestRelease = CHANGELOG_ENTRIES[0];
   const { 
     pendingTasks, 

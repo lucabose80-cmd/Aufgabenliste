@@ -519,11 +519,11 @@ const ShoppingList = () => {
       clearTimeout(loadingTimer);
       const lists = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       setAllLists(lists);
-      if (lists.length > 0 && (!activeListId || !lists.find(l => l.id === activeListId))) {
-        setActiveListId(lists[0].id);
-      } else if (lists.length === 0) {
-        setActiveListId('');
-      }
+      setActiveListId((prev) => {
+        if (lists.length === 0) return '';
+        if (prev && lists.some(l => l.id === prev)) return prev;
+        return lists[0].id;
+      });
       setIsListLoading(false);
     }, (err) => {
       clearTimeout(loadingTimer);
@@ -534,18 +534,18 @@ const ShoppingList = () => {
       clearTimeout(loadingTimer);
       unsub();
     };
-  }, [user, activeListId]);
+  }, [user]);
 
   useEffect(() => {
-    if (!user || !activeList) return undefined;
-    const q = query(collection(db, 'shared_lists', activeList.id, 'items'), orderBy('createdAt', 'desc'));
+    if (!user || !activeListId) return undefined;
+    const q = query(collection(db, 'shared_lists', activeListId, 'items'), orderBy('createdAt', 'desc'));
     return onSnapshot(q, (snap) => {
       const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
       const loaded = [];
       snap.docs.forEach(d => {
         const item = { id: d.id, ...d.data({ serverTimestamps: 'estimate' }) };
         if (item.completed && item.completedAt && parseISO(item.completedAt) < weekStart) {
-          commitFirestoreWrite(deleteDoc(doc(db, 'shared_lists', activeList.id, 'items', item.id)));
+          commitFirestoreWrite(deleteDoc(doc(db, 'shared_lists', activeListId, 'items', item.id)));
         } else {
           loaded.push(item);
         }
@@ -556,7 +556,7 @@ const ShoppingList = () => {
       console.warn('ShoppingList items snapshot warning:', err);
       setIsListLoading(false);
     });
-  }, [user, activeList]);
+  }, [user, activeListId]);
 
   const invitableUsers = (allUsersDB || []).filter(u => u.uid !== user?.uid && !activeList?.members?.includes(u.uid));
   const effectiveInviteUid = selectedUserToInvite && invitableUsers.some(u => u.uid === selectedUserToInvite)
