@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
@@ -38,15 +39,6 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
     }
 
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
-        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
-        boolean compact = heightDp < 105;
-
-        RemoteViews views = new RemoteViews(
-            context.getPackageName(),
-            compact ? R.layout.widget_reading_stats_compact : R.layout.widget_reading_stats
-        );
-
         JSONObject stats = WidgetDataStore.getReadingStats(context);
         JSONObject selectedBook = WidgetDataStore.getSelectedBookObject(context);
 
@@ -80,6 +72,60 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
         int goalMinutes = stats.optInt("goalMinutes", 0);
         int streakDays = stats.optInt("streakDays", 0);
         int activeCount = stats.optInt("activeCount", WidgetDataStore.getBooks(context).length());
+        int lentCount = stats.optInt("lentCount", 0);
+
+        final String finalBookName = bookName;
+        final String finalBookAuthor = bookAuthor;
+        final boolean finalHasPct = hasPct;
+        final int finalPct = pct;
+
+        RemoteViews result = WidgetSizeHelper.buildResponsive(
+            context,
+            appWidgetManager,
+            appWidgetId,
+            260,
+            140,
+            (widthDp, heightDp) -> buildViews(
+                context, finalBookName, finalBookAuthor, pagesRead, totalPages,
+                finalHasPct, finalPct, todayMinutes, goalMinutes, streakDays,
+                activeCount, lentCount, widthDp, heightDp
+            )
+        );
+        appWidgetManager.updateAppWidget(appWidgetId, result);
+    }
+
+    private static RemoteViews buildViews(
+            Context context,
+            String bookName,
+            String bookAuthor,
+            int pagesRead,
+            int totalPages,
+            boolean hasPct,
+            int pct,
+            int todayMinutes,
+            int goalMinutes,
+            int streakDays,
+            int activeCount,
+            int lentCount,
+            int widthDp,
+            int heightDp
+    ) {
+        boolean compact = heightDp < 105;
+        boolean isLarge = !compact && heightDp >= 190;
+
+        RemoteViews views = new RemoteViews(
+            context.getPackageName(),
+            compact ? R.layout.widget_reading_stats_compact : R.layout.widget_reading_stats
+        );
+
+        if (!compact) {
+            int padPx = WidgetSizeHelper.dpToPx(context, isLarge ? 18 : 13);
+            views.setViewPadding(R.id.widget_reading_stats_root, padPx, padPx, padPx, padPx);
+            views.setTextViewTextSize(R.id.tv_stats_book_title, TypedValue.COMPLEX_UNIT_SP, isLarge ? 20f : 15.5f);
+            views.setTextViewTextSize(R.id.tv_stats_book_progress, TypedValue.COMPLEX_UNIT_SP, isLarge ? 13f : 10.5f);
+            views.setTextViewTextSize(R.id.tv_stats_daily_value, TypedValue.COMPLEX_UNIT_SP, isLarge ? 13f : 10.5f);
+            views.setTextViewTextSize(R.id.tv_stats_meta, TypedValue.COMPLEX_UNIT_SP, isLarge ? 11.5f : 9.5f);
+        }
 
         // Book title & progress
         views.setTextViewText(R.id.tv_stats_book_title,
@@ -122,9 +168,19 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(R.id.pb_stats_daily_sage, View.GONE);
         }
 
-        // Streak badge
-        String streakLabel = streakDays + (streakDays == 1 ? " Tag" : " Tage") + (compact ? "" : " Serie");
-        views.setTextViewText(R.id.tv_stats_meta, streakLabel);
+        // Streak badge (+ active/lent counts on Large)
+        StringBuilder meta = new StringBuilder();
+        meta.append(streakDays).append(streakDays == 1 ? " Tag" : " Tage");
+        if (!compact) {
+            meta.append(" Serie");
+        }
+        if (isLarge && widthDp >= 220) {
+            meta.append(" · ").append(activeCount).append(" aktiv");
+            if (lentCount > 0) {
+                meta.append(" · ").append(lentCount).append(" verliehen");
+            }
+        }
+        views.setTextViewText(R.id.tv_stats_meta, meta.toString());
 
         // Tap opens reading-speed tab
         Intent openIntent = new Intent(context, MainActivity.class);
@@ -136,6 +192,6 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
         );
         views.setOnClickPendingIntent(R.id.widget_reading_stats_root, openPending);
 
-        appWidgetManager.updateAppWidget(appWidgetId, views);
+        return views;
     }
 }

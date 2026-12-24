@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
@@ -89,15 +90,6 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
     }
 
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
-        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
-        boolean compact = heightDp < 105;
-
-        RemoteViews views = new RemoteViews(
-            context.getPackageName(),
-            compact ? R.layout.widget_reading_timer_compact : R.layout.widget_reading_timer
-        );
-
         boolean running = WidgetDataStore.isTimerRunning(context);
         long elapsedMs = WidgetDataStore.getCurrentElapsedMs(context);
         int bookCount = WidgetDataStore.getBooks(context).length();
@@ -108,6 +100,54 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
         int totalPages = bookObj != null ? bookObj.optInt("totalPages", 0) : 0;
         boolean hasPct = bookObj != null && !bookObj.isNull("pct");
         int pct = hasPct ? bookObj.optInt("pct", 0) : (totalPages > 0 ? Math.min(100, Math.max(0, Math.round((pagesRead * 100f) / totalPages))) : 0);
+
+        RemoteViews result = WidgetSizeHelper.buildResponsive(
+            context,
+            appWidgetManager,
+            appWidgetId,
+            160,
+            160,
+            (widthDp, heightDp) -> buildViews(
+                context, running, elapsedMs, bookCount, bookTitle, bookAuthor,
+                pagesRead, totalPages, pct, widthDp, heightDp
+            )
+        );
+        appWidgetManager.updateAppWidget(appWidgetId, result);
+    }
+
+    private static RemoteViews buildViews(
+            Context context,
+            boolean running,
+            long elapsedMs,
+            int bookCount,
+            String bookTitle,
+            String bookAuthor,
+            int pagesRead,
+            int totalPages,
+            int pct,
+            int widthDp,
+            int heightDp
+    ) {
+        boolean compact = heightDp < 105;
+        boolean isLarge = !compact && heightDp >= 200;
+
+        RemoteViews views = new RemoteViews(
+            context.getPackageName(),
+            compact ? R.layout.widget_reading_timer_compact : R.layout.widget_reading_timer
+        );
+
+        if (!compact) {
+            int padPx = WidgetSizeHelper.dpToPx(context, isLarge ? 18 : 13);
+            views.setViewPadding(R.id.widget_reading_root, padPx, padPx, padPx, padPx);
+            views.setTextViewTextSize(R.id.tv_timer_eyebrow, TypedValue.COMPLEX_UNIT_SP, isLarge ? 11f : 9.5f);
+            views.setTextViewTextSize(R.id.tv_book_title, TypedValue.COMPLEX_UNIT_SP, isLarge ? 20f : 15.5f);
+            views.setTextViewTextSize(R.id.tv_book_progress, TypedValue.COMPLEX_UNIT_SP, isLarge ? 13f : 10.5f);
+            views.setTextViewTextSize(R.id.chronometer_timer, TypedValue.COMPLEX_UNIT_SP, isLarge ? 38f : 26f);
+            views.setTextViewTextSize(R.id.tv_paused_time, TypedValue.COMPLEX_UNIT_SP, isLarge ? 38f : 26f);
+            views.setTextViewTextSize(R.id.btn_toggle_timer, TypedValue.COMPLEX_UNIT_SP, isLarge ? 14f : 12f);
+            views.setTextViewTextSize(R.id.btn_finish_timer, TypedValue.COMPLEX_UNIT_SP, isLarge ? 14f : 12f);
+            views.setInt(R.id.tv_book_title, "setMaxLines", isLarge ? 3 : 2);
+        }
 
         views.setTextViewText(R.id.tv_book_title, (bookTitle != null && !bookTitle.trim().isEmpty()) ? bookTitle.trim() : "Kein aktives Buch");
 
@@ -127,8 +167,19 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
                 views.setTextViewText(R.id.tv_timer_status, "Läuft");
                 views.setTextColor(R.id.tv_timer_status, 0xFFD9825B);
             }
-            views.setViewVisibility(R.id.tv_book_progress, View.GONE);
-            views.setViewVisibility(R.id.pb_timer_book, View.GONE);
+            if (isLarge && !progressText.isEmpty()) {
+                views.setViewVisibility(R.id.tv_book_progress, View.VISIBLE);
+                views.setTextViewText(R.id.tv_book_progress, progressText);
+                if (totalPages > 0) {
+                    views.setViewVisibility(R.id.pb_timer_book, View.VISIBLE);
+                    views.setProgressBar(R.id.pb_timer_book, 100, Math.min(100, Math.max(0, pct)), false);
+                } else {
+                    views.setViewVisibility(R.id.pb_timer_book, View.GONE);
+                }
+            } else {
+                views.setViewVisibility(R.id.tv_book_progress, View.GONE);
+                views.setViewVisibility(R.id.pb_timer_book, View.GONE);
+            }
             views.setViewVisibility(R.id.chronometer_timer, View.VISIBLE);
             views.setViewVisibility(R.id.tv_paused_time, View.GONE);
             views.setChronometer(R.id.chronometer_timer, baseRealtime, null, true);
@@ -145,8 +196,19 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
                 views.setTextViewText(R.id.tv_timer_status, "Pause");
                 views.setTextColor(R.id.tv_timer_status, 0xFFE2B164);
             }
-            views.setViewVisibility(R.id.tv_book_progress, View.GONE);
-            views.setViewVisibility(R.id.pb_timer_book, View.GONE);
+            if (isLarge && !progressText.isEmpty()) {
+                views.setViewVisibility(R.id.tv_book_progress, View.VISIBLE);
+                views.setTextViewText(R.id.tv_book_progress, progressText);
+                if (totalPages > 0) {
+                    views.setViewVisibility(R.id.pb_timer_book, View.VISIBLE);
+                    views.setProgressBar(R.id.pb_timer_book, 100, Math.min(100, Math.max(0, pct)), false);
+                } else {
+                    views.setViewVisibility(R.id.pb_timer_book, View.GONE);
+                }
+            } else {
+                views.setViewVisibility(R.id.tv_book_progress, View.GONE);
+                views.setViewVisibility(R.id.pb_timer_book, View.GONE);
+            }
             views.setViewVisibility(R.id.chronometer_timer, View.GONE);
             views.setViewVisibility(R.id.tv_paused_time, View.VISIBLE);
             views.setChronometer(R.id.chronometer_timer, SystemClock.elapsedRealtime(), null, false);
@@ -200,6 +262,6 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.btn_toggle_timer, broadcastIntent(context, ACTION_TOGGLE_TIMER, 203));
         views.setOnClickPendingIntent(R.id.btn_finish_timer, broadcastIntent(context, ACTION_FINISH_TIMER, 204));
 
-        appWidgetManager.updateAppWidget(appWidgetId, views);
+        return views;
     }
 }

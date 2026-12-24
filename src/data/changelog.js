@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.11.1';
+export const APP_VERSION = '2.11.2';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.2',
+    date: '24.12.2026',
+    title: 'Echte Widget-Skalierung (Android 12+) & Zeitlimit-Sortierung im Aufgaben-Widget',
+    highlights: [
+      'Fehlerhafte Portrait-Höhenmessung behoben: Alle 6 Widgets nutzen jetzt Android 12+ OPTION_APPWIDGET_SIZES (bzw. korrekte Portrait-Höhe) und passen Layout, Zeilenanzahl und Schriftgrößen wirklich an.',
+      'Aufgaben-Widget sortiert Aufgaben mit Zeitlimit jetzt automatisch zuerst in chronologischer Reihenfolge (danach Aufgaben ohne Uhrzeit) und skaliert bis zu 16 Zeilen.',
+      'Lese-Timer, Lese-Fortschritt, Heute im Blick und Fokus & Nächste Frist bieten jetzt 3 echte Größenzustände (Compact, Medium, Large) mit sinnvoller Platznutzung (größere Schrift, Timer & Fortschrittsbalken, nächste Aufgabe).',
+    ],
+  },
   {
     version: '2.11.1',
     date: '24.12.2026',

@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
@@ -70,21 +71,53 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
     }
 
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
-        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
+        JSONArray tasks = WidgetDataStore.getTasks(context);
+        int doneToday = WidgetDataStore.getTasksDoneToday(context);
+        int totalToday = WidgetDataStore.getTasksTotalToday(context);
+
+        RemoteViews result = WidgetSizeHelper.buildResponsive(
+            context,
+            appWidgetManager,
+            appWidgetId,
+            260,
+            140,
+            (widthDp, heightDp) -> buildViews(context, appWidgetId, tasks, doneToday, totalToday, widthDp, heightDp)
+        );
+        appWidgetManager.updateAppWidget(appWidgetId, result);
+    }
+
+    private static RemoteViews buildViews(
+            Context context,
+            int appWidgetId,
+            JSONArray tasks,
+            int doneToday,
+            int totalToday,
+            int widthDp,
+            int heightDp
+    ) {
         boolean compact = heightDp < 105;
+        boolean isLarge = !compact && heightDp >= 185;
 
         RemoteViews views = new RemoteViews(
             context.getPackageName(),
             compact ? R.layout.widget_focus_deadline_compact : R.layout.widget_focus_deadline
         );
 
-        JSONArray tasks = WidgetDataStore.getTasks(context);
-        int openCount = tasks.length();
-        int doneToday = WidgetDataStore.getTasksDoneToday(context);
-        int totalToday = WidgetDataStore.getTasksTotalToday(context);
+        if (!compact) {
+            int padPx = WidgetSizeHelper.dpToPx(context, isLarge ? 18 : 13);
+            views.setViewPadding(R.id.widget_focus_root, padPx, padPx, padPx, padPx);
+            views.setTextViewTextSize(R.id.tv_focus_eyebrow, TypedValue.COMPLEX_UNIT_SP, isLarge ? 11f : 9.5f);
+            views.setTextViewTextSize(R.id.tv_focus_time_pill, TypedValue.COMPLEX_UNIT_SP, isLarge ? 12f : 10f);
+            views.setTextViewTextSize(R.id.tv_focus_title, TypedValue.COMPLEX_UNIT_SP, isLarge ? 22f : 17f);
+            views.setTextViewTextSize(R.id.tv_focus_sub, TypedValue.COMPLEX_UNIT_SP, isLarge ? 13f : 10.5f);
+            views.setTextViewTextSize(R.id.tv_focus_progress_label, TypedValue.COMPLEX_UNIT_SP, isLarge ? 12f : 10f);
+            views.setTextViewTextSize(R.id.btn_focus_complete, TypedValue.COMPLEX_UNIT_SP, isLarge ? 13f : 11.5f);
+            views.setInt(R.id.tv_focus_title, "setMaxLines", isLarge ? 3 : 2);
+        }
 
+        int openCount = tasks.length();
         JSONObject focusTask = null;
+        int focusIdx = -1;
         int bestMins = Integer.MAX_VALUE;
         for (int i = 0; i < openCount; i++) {
             JSONObject obj = tasks.optJSONObject(i);
@@ -93,10 +126,28 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
             if (mins < bestMins) {
                 bestMins = mins;
                 focusTask = obj;
+                focusIdx = i;
             }
         }
         if (focusTask == null && openCount > 0) {
             focusTask = tasks.optJSONObject(0);
+            focusIdx = 0;
+        }
+
+        // Find next-up task for extra context when widget is Large
+        JSONObject nextTask = null;
+        int nextMins = Integer.MAX_VALUE;
+        if (isLarge && openCount > 1) {
+            for (int i = 0; i < openCount; i++) {
+                if (i == focusIdx) continue;
+                JSONObject obj = tasks.optJSONObject(i);
+                if (obj == null) continue;
+                int mins = parseMinutes(obj.optString("dueTime", ""));
+                if (nextTask == null || mins < nextMins) {
+                    nextMins = mins;
+                    nextTask = obj;
+                }
+            }
         }
 
         if (focusTask == null) {
@@ -113,11 +164,29 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
             String title = focusTask.optString("title", "Aufgabe");
             String dueTime = focusTask.optString("dueTime", "").trim();
 
+            String subText;
+            if (isLarge && nextTask != null) {
+                String ntTitle = nextTask.optString("title", "Aufgabe");
+                String ntTime = nextTask.optString("dueTime", "").trim();
+                StringBuilder sb = new StringBuilder("Danach: ").append(ntTitle);
+                if (!ntTime.isEmpty()) {
+                    sb.append(" (").append(ntTime).append(")");
+                }
+                if (openCount > 2) {
+                    sb.append(" · +").append(openCount - 2).append(" weitere");
+                }
+                subText = sb.toString();
+            } else if (openCount > 1) {
+                subText = "+" + (openCount - 1) + " weitere offen";
+            } else {
+                subText = dueTime.isEmpty() ? "Keine Uhrzeit gesetzt" : "Letzte Aufgabe für heute";
+            }
+
             if (!dueTime.isEmpty()) {
                 if (!compact) {
                     views.setTextViewText(R.id.tv_focus_eyebrow, "NÄCHSTE FRIST");
                     views.setTextColor(R.id.tv_focus_eyebrow, 0xFFD9825B);
-                    views.setTextViewText(R.id.tv_focus_sub, openCount > 1 ? "+" + (openCount - 1) + " weitere offen" : "Letzte Aufgabe für heute");
+                    views.setTextViewText(R.id.tv_focus_sub, subText);
                 }
                 views.setViewVisibility(R.id.tv_focus_time_pill, View.VISIBLE);
                 views.setTextViewText(R.id.tv_focus_time_pill, compact ? dueTime : ("bis " + dueTime));
@@ -125,7 +194,7 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
                 if (!compact) {
                     views.setTextViewText(R.id.tv_focus_eyebrow, "NÄCHSTER SCHRITT");
                     views.setTextColor(R.id.tv_focus_eyebrow, 0xFFE2B164);
-                    views.setTextViewText(R.id.tv_focus_sub, openCount > 1 ? "+" + (openCount - 1) + " weitere offen" : "Keine Uhrzeit gesetzt");
+                    views.setTextViewText(R.id.tv_focus_sub, subText);
                 }
                 views.setViewVisibility(R.id.tv_focus_time_pill, View.GONE);
             }
@@ -181,6 +250,6 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
         );
         views.setOnClickPendingIntent(R.id.widget_focus_root, openPending);
 
-        appWidgetManager.updateAppWidget(appWidgetId, views);
+        return views;
     }
 }

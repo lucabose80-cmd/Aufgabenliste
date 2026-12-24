@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
 
@@ -51,9 +52,52 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
     }
 
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
-        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 64) : 64;
+        int openTasks = WidgetDataStore.getTasks(context).length();
+        int doneToday = WidgetDataStore.getTasksDoneToday(context);
+        int totalToday = WidgetDataStore.getTasksTotalToday(context);
+
+        JSONObject readingStats = WidgetDataStore.getReadingStats(context);
+        boolean running = WidgetDataStore.isTimerRunning(context);
+        int todayMinutes = readingStats.optInt("todayMinutes", 0);
+        int goalMinutes = readingStats.optInt("goalMinutes", 0);
+        int streakDays = readingStats.optInt("streakDays", 0);
+        String activeBookName = WidgetDataStore.getSelectedBookName(context);
+
+        int shoppingCount = WidgetDataStore.getShoppingItems(context).length();
+        String listName = WidgetDataStore.getShoppingListName(context);
+
+        RemoteViews result = WidgetSizeHelper.buildResponsive(
+            context,
+            appWidgetManager,
+            appWidgetId,
+            260,
+            72,
+            (widthDp, heightDp) -> buildViews(
+                context, openTasks, doneToday, totalToday, running, todayMinutes,
+                goalMinutes, streakDays, activeBookName, shoppingCount, listName,
+                widthDp, heightDp
+            )
+        );
+        appWidgetManager.updateAppWidget(appWidgetId, result);
+    }
+
+    private static RemoteViews buildViews(
+            Context context,
+            int openTasks,
+            int doneToday,
+            int totalToday,
+            boolean running,
+            int todayMinutes,
+            int goalMinutes,
+            int streakDays,
+            String activeBookName,
+            int shoppingCount,
+            String listName,
+            int widthDp,
+            int heightDp
+    ) {
         boolean compact = heightDp < 105;
+        boolean isLarge = !compact && heightDp >= 185;
 
         RemoteViews views = new RemoteViews(
             context.getPackageName(),
@@ -61,6 +105,18 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
         );
 
         if (!compact) {
+            int padPx = WidgetSizeHelper.dpToPx(context, isLarge ? 16 : 13);
+            views.setViewPadding(R.id.widget_daily_root, padPx, padPx, padPx, padPx);
+            views.setTextViewTextSize(R.id.tv_overview_date, TypedValue.COMPLEX_UNIT_SP, isLarge ? 11.5f : 10f);
+            float valSp = isLarge ? 23f : 17f;
+            float subSp = isLarge ? 12f : 9.5f;
+            views.setTextViewTextSize(R.id.tv_overview_tasks_value, TypedValue.COMPLEX_UNIT_SP, valSp);
+            views.setTextViewTextSize(R.id.tv_overview_reading_value, TypedValue.COMPLEX_UNIT_SP, valSp);
+            views.setTextViewTextSize(R.id.tv_overview_shopping_value, TypedValue.COMPLEX_UNIT_SP, valSp);
+            views.setTextViewTextSize(R.id.tv_overview_tasks_sub, TypedValue.COMPLEX_UNIT_SP, subSp);
+            views.setTextViewTextSize(R.id.tv_overview_reading_sub, TypedValue.COMPLEX_UNIT_SP, subSp);
+            views.setTextViewTextSize(R.id.tv_overview_shopping_sub, TypedValue.COMPLEX_UNIT_SP, subSp);
+
             try {
                 String dateStr = new SimpleDateFormat("EEE, d. MMM", Locale.GERMAN).format(new Date());
                 views.setTextViewText(R.id.tv_overview_date, dateStr);
@@ -70,9 +126,6 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
         }
 
         // Tile 1: Tasks
-        int openTasks = WidgetDataStore.getTasks(context).length();
-        int doneToday = WidgetDataStore.getTasksDoneToday(context);
-        int totalToday = WidgetDataStore.getTasksTotalToday(context);
         if (totalToday > 0) {
             views.setTextViewText(R.id.tv_overview_tasks_value, doneToday + "/" + totalToday);
             if (!compact) {
@@ -93,13 +146,6 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
         }
 
         // Tile 2: Reading
-        JSONObject readingStats = WidgetDataStore.getReadingStats(context);
-        boolean running = WidgetDataStore.isTimerRunning(context);
-        int todayMinutes = readingStats.optInt("todayMinutes", 0);
-        int goalMinutes = readingStats.optInt("goalMinutes", 0);
-        int streakDays = readingStats.optInt("streakDays", 0);
-        String activeBookName = WidgetDataStore.getSelectedBookName(context);
-
         if (running) {
             views.setTextViewText(R.id.tv_overview_reading_value, "Läuft");
             views.setTextColor(R.id.tv_overview_reading_value, 0xFFD9825B);
@@ -124,8 +170,6 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
         }
 
         // Tile 3: Shopping
-        int shoppingCount = WidgetDataStore.getShoppingItems(context).length();
-        String listName = WidgetDataStore.getShoppingListName(context);
         views.setTextViewText(R.id.tv_overview_shopping_value, shoppingCount == 0 ? "0 ✓" : (shoppingCount + (compact ? "" : " offen")));
         if (!compact) {
             views.setTextViewText(R.id.tv_overview_shopping_sub,
@@ -139,6 +183,6 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.tile_overview_reading, tabIntent(context, "reading-speed", 602));
         views.setOnClickPendingIntent(R.id.tile_overview_shopping, tabIntent(context, "shopping", 603));
 
-        appWidgetManager.updateAppWidget(appWidgetId, views);
+        return views;
     }
 }
