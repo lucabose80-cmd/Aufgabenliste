@@ -163,7 +163,7 @@ public class TaskReminderReceiver extends BroadcastReceiver {
             alarmIntent.putExtra("body", body);
             alarmIntent.putExtra("due_time", dueTime);
             alarmIntent.putExtra("alarm_mode", true);
-            alarmIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            alarmIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent alarmPending = PendingIntent.getActivity(
                 context,
                 notificationId + 30000,

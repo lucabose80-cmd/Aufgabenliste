@@ -4,40 +4,52 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_dark"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="12dp">
+    android:orientation="vertical"
+    android:padding="13dp">
 
-    <!-- Left cover thumbnail -->
-    <RelativeLayout
-        android:layout_width="64dp"
-        android:layout_height="92dp"
-        android:layout_marginEnd="12dp"
-        android:background="@drawable/widget_tile_dark">
-
-        <ImageView
-            android:id="@+id/iv_stats_fallback"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_centerInParent="true"
-            android:src="@drawable/ic_stat_book"
-            android:tint="#6E6359" />
-
-        <ImageView
-            android:id="@+id/iv_stats_cover"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:contentDescription="Aktuelles Buchcover"
-            android:scaleType="centerCrop"
-            android:visibility="gone" />
-    </RelativeLayout>
-
-    <!-- Right editorial reading telemetry -->
+    <!-- Header Row: Eyebrow + Streak Pill -->
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:letterSpacing="0.08"
+            android:text="LESE-FORTSCHRITT"
+            android:textColor="#D9825B"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_stats_meta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill_amber"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:text="0 Tage Serie"
+            android:textColor="#E2B164"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Book Telemetry Block -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <TextView
             android:id="@+id/tv_stats_book_title"
@@ -48,14 +60,14 @@
             android:maxLines="1"
             android:text="Kein aktives Buch"
             android:textColor="#F3ECE4"
-            android:textSize="13.5sp"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_stats_book_progress"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Bereit zum Lesen"
@@ -66,19 +78,23 @@
             android:id="@+id/pb_stats_book"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="4.5dp"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="7dp"
+            android:layout_height="5dp"
+            android:layout_marginTop="5dp"
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/widget_progress_terracotta"
             android:visibility="gone" />
+    </LinearLayout>
 
-        <!-- Daily Goal Row -->
+    <!-- Daily Goal Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -86,9 +102,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:letterSpacing="0.06"
                 android:text="TAGESZIEL"
                 android:textColor="#B8ACA0"
-                android:textSize="9.5sp"
+                android:textSize="9sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -106,7 +123,7 @@
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="5.5dp"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="4dp"
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/widget_progress_terracotta"
@@ -117,28 +134,11 @@
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="5.5dp"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="4dp"
             android:max="100"
             android:progress="100"
             android:progressDrawable="@drawable/widget_progress_sage"
             android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/tv_stats_meta"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
-            android:background="@drawable/widget_pill_amber"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:paddingStart="9dp"
-            android:paddingEnd="9dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp"
-            android:text="0 Tage Serie · 0 aktiv"
-            android:textColor="#E2B164"
-            android:textSize="9.5sp"
-            android:textStyle="bold" />
     </LinearLayout>
 
 </LinearLayout>

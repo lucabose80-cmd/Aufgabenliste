@@ -5,10 +5,10 @@
     android:background="#171412"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:paddingStart="28dp"
-    android:paddingEnd="28dp"
-    android:paddingTop="56dp"
-    android:paddingBottom="40dp">
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp"
+    android:paddingTop="48dp"
+    android:paddingBottom="34dp">
 
     <!-- Top Urgency Eyebrow -->
     <LinearLayout
@@ -40,8 +40,9 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Middle Focal Task Card -->
+    <!-- Single-Task Hero View -->
     <LinearLayout
+        android:id="@+id/layout_alarm_single"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -83,6 +84,23 @@
             android:textSize="15sp" />
     </LinearLayout>
 
+    <!-- Multi-Task List View -->
+    <ScrollView
+        android:id="@+id/scroll_alarm_multi"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="22dp"
+        android:layout_marginBottom="14dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/layout_alarm_items"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
     <!-- Action Stack -->
     <LinearLayout
         android:layout_width="match_parent"
@@ -92,7 +110,7 @@
         <TextView
             android:id="@+id/btn_alarm_complete"
             android:layout_width="match_parent"
-            android:layout_height="58dp"
+            android:layout_height="56dp"
             android:background="@drawable/widget_btn_sage"
             android:gravity="center"
             android:text="✓  Jetzt abhaken"
@@ -103,8 +121,8 @@
         <TextView
             android:id="@+id/btn_alarm_snooze"
             android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginTop="12dp"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/widget_tile_dark"
             android:gravity="center"
             android:text="+10 Min schlummern"
@@ -115,8 +133,8 @@
         <TextView
             android:id="@+id/btn_alarm_open"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
+            android:layout_height="46dp"
+            android:layout_marginTop="9dp"
             android:background="@drawable/widget_btn_surface"
             android:gravity="center"
             android:text="In App öffnen"

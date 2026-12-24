@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
@@ -18,22 +19,26 @@ public class ShoppingWidgetProvider extends AppWidgetProvider {
     private static final int[] ROW_IDS = {
         R.id.row_shop_0, R.id.row_shop_1, R.id.row_shop_2,
         R.id.row_shop_3, R.id.row_shop_4, R.id.row_shop_5,
-        R.id.row_shop_6
+        R.id.row_shop_6, R.id.row_shop_7, R.id.row_shop_8,
+        R.id.row_shop_9, R.id.row_shop_10, R.id.row_shop_11
     };
     private static final int[] DOT_IDS = {
         R.id.dot_shop_0, R.id.dot_shop_1, R.id.dot_shop_2,
         R.id.dot_shop_3, R.id.dot_shop_4, R.id.dot_shop_5,
-        R.id.dot_shop_6
+        R.id.dot_shop_6, R.id.dot_shop_7, R.id.dot_shop_8,
+        R.id.dot_shop_9, R.id.dot_shop_10, R.id.dot_shop_11
     };
     private static final int[] TEXT_IDS = {
         R.id.tv_shop_0, R.id.tv_shop_1, R.id.tv_shop_2,
         R.id.tv_shop_3, R.id.tv_shop_4, R.id.tv_shop_5,
-        R.id.tv_shop_6
+        R.id.tv_shop_6, R.id.tv_shop_7, R.id.tv_shop_8,
+        R.id.tv_shop_9, R.id.tv_shop_10, R.id.tv_shop_11
     };
     private static final int[] QTY_IDS = {
         R.id.tv_shop_qty_0, R.id.tv_shop_qty_1, R.id.tv_shop_qty_2,
         R.id.tv_shop_qty_3, R.id.tv_shop_qty_4, R.id.tv_shop_qty_5,
-        R.id.tv_shop_qty_6
+        R.id.tv_shop_qty_6, R.id.tv_shop_qty_7, R.id.tv_shop_qty_8,
+        R.id.tv_shop_qty_9, R.id.tv_shop_qty_10, R.id.tv_shop_qty_11
     };
 
     public static void refreshAll(Context context) {
@@ -55,6 +60,12 @@ public class ShoppingWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        updateAppWidget(context, appWidgetManager, appWidgetId);
+    }
+
+    @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (intent == null || intent.getAction() == null) return;
@@ -72,6 +83,10 @@ public class ShoppingWidgetProvider extends AppWidgetProvider {
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_shopping);
 
+        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
+        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140) : 140;
+        int capacity = Math.max(2, Math.min(ROW_IDS.length, (heightDp - 58) / 22));
+
         String listName = WidgetDataStore.getShoppingListName(context);
         JSONArray items = WidgetDataStore.getShoppingItems(context);
         int total = items.length();
@@ -88,9 +103,11 @@ public class ShoppingWidgetProvider extends AppWidgetProvider {
             }
         } else {
             views.setViewVisibility(R.id.tv_shopping_empty, View.GONE);
-            int maxRows = ROW_IDS.length;
-            for (int i = 0; i < maxRows; i++) {
-                if (i < total) {
+            boolean hasMore = total > capacity;
+            int visibleRows = hasMore ? Math.max(1, capacity - 1) : Math.min(total, capacity);
+
+            for (int i = 0; i < ROW_IDS.length; i++) {
+                if (i < visibleRows) {
                     JSONObject item = items.optJSONObject(i);
                     String itemId = item != null ? item.optString("id", "") : "";
                     String text = item != null ? item.optString("text", "") : "";
@@ -133,9 +150,9 @@ public class ShoppingWidgetProvider extends AppWidgetProvider {
                 }
             }
 
-            if (total > maxRows) {
+            if (hasMore) {
                 views.setViewVisibility(R.id.tv_shopping_more, View.VISIBLE);
-                views.setTextViewText(R.id.tv_shopping_more, "+" + (total - maxRows) + " weitere");
+                views.setTextViewText(R.id.tv_shopping_more, "+" + (total - visibleRows) + " weitere");
             } else {
                 views.setViewVisibility(R.id.tv_shopping_more, View.GONE);
             }

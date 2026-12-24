@@ -6,7 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
@@ -31,8 +31,21 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        updateAppWidget(context, appWidgetManager, appWidgetId);
+    }
+
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_reading_stats);
+        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
+        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
+        boolean compact = heightDp < 105;
+
+        RemoteViews views = new RemoteViews(
+            context.getPackageName(),
+            compact ? R.layout.widget_reading_stats_compact : R.layout.widget_reading_stats
+        );
 
         JSONObject stats = WidgetDataStore.getReadingStats(context);
         JSONObject selectedBook = WidgetDataStore.getSelectedBookObject(context);
@@ -46,12 +59,6 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
         String bookAuthor = selectedBook != null
             ? selectedBook.optString("author", "")
             : stats.optString("bookAuthor", "");
-        String coverUrl = selectedBook != null
-            ? selectedBook.optString("coverUrl", "")
-            : stats.optString("coverUrl", "");
-        if ((coverUrl == null || coverUrl.trim().isEmpty())) {
-            coverUrl = stats.optString("coverUrl", "");
-        }
 
         int pagesRead = selectedBook != null
             ? selectedBook.optInt("pagesRead", stats.optInt("pagesRead", 0))
@@ -73,40 +80,24 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
         int goalMinutes = stats.optInt("goalMinutes", 0);
         int streakDays = stats.optInt("streakDays", 0);
         int activeCount = stats.optInt("activeCount", WidgetDataStore.getBooks(context).length());
-        int lentCount = stats.optInt("lentCount", 0);
-
-        // Cover bitmap
-        Bitmap coverBitmap = null;
-        if (coverUrl != null && !coverUrl.trim().isEmpty()) {
-            coverBitmap = CoverCacheManager.loadWidgetCoverBitmap(context, coverUrl.trim(), 160, 230, 22f);
-            if (coverBitmap == null) {
-                CoverCacheManager.ensureCachedAsync(context, coverUrl.trim(), () -> refreshAll(context));
-            }
-        }
-        if (coverBitmap != null) {
-            views.setImageViewBitmap(R.id.iv_stats_cover, coverBitmap);
-            views.setViewVisibility(R.id.iv_stats_cover, View.VISIBLE);
-            views.setViewVisibility(R.id.iv_stats_fallback, View.GONE);
-        } else {
-            views.setViewVisibility(R.id.iv_stats_cover, View.GONE);
-            views.setViewVisibility(R.id.iv_stats_fallback, View.VISIBLE);
-        }
 
         // Book title & progress
         views.setTextViewText(R.id.tv_stats_book_title,
             (bookName != null && !bookName.trim().isEmpty()) ? bookName.trim() : "Kein aktives Buch");
 
-        if (totalPages > 0) {
-            String progressLine = "S. " + pagesRead + " / " + totalPages + (hasPct ? (" · " + pct + " %") : "");
-            views.setTextViewText(R.id.tv_stats_book_progress, progressLine);
-            views.setViewVisibility(R.id.pb_stats_book, View.VISIBLE);
-            views.setProgressBar(R.id.pb_stats_book, 100, Math.min(100, Math.max(0, pct)), false);
-        } else if (bookAuthor != null && !bookAuthor.trim().isEmpty()) {
-            views.setTextViewText(R.id.tv_stats_book_progress, bookAuthor.trim());
-            views.setViewVisibility(R.id.pb_stats_book, View.GONE);
-        } else {
-            views.setTextViewText(R.id.tv_stats_book_progress, activeCount > 0 ? "Lese-Session starten" : "Buch hinzufügen");
-            views.setViewVisibility(R.id.pb_stats_book, View.GONE);
+        if (!compact) {
+            if (totalPages > 0) {
+                String progressLine = "S. " + pagesRead + " / " + totalPages + (hasPct ? (" · " + pct + " %") : "");
+                views.setTextViewText(R.id.tv_stats_book_progress, progressLine);
+                views.setViewVisibility(R.id.pb_stats_book, View.VISIBLE);
+                views.setProgressBar(R.id.pb_stats_book, 100, Math.min(100, Math.max(0, pct)), false);
+            } else if (bookAuthor != null && !bookAuthor.trim().isEmpty()) {
+                views.setTextViewText(R.id.tv_stats_book_progress, bookAuthor.trim());
+                views.setViewVisibility(R.id.pb_stats_book, View.GONE);
+            } else {
+                views.setTextViewText(R.id.tv_stats_book_progress, activeCount > 0 ? "Lese-Session starten" : "Buch hinzufügen");
+                views.setViewVisibility(R.id.pb_stats_book, View.GONE);
+            }
         }
 
         // Daily goal progress
@@ -131,14 +122,9 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(R.id.pb_stats_daily_sage, View.GONE);
         }
 
-        // Streak + active/lent counts
-        StringBuilder meta = new StringBuilder();
-        meta.append(streakDays).append(streakDays == 1 ? " Tag Serie" : " Tage Serie");
-        meta.append(" · ").append(activeCount).append(" aktiv");
-        if (lentCount > 0) {
-            meta.append(" · ").append(lentCount).append(" verliehen");
-        }
-        views.setTextViewText(R.id.tv_stats_meta, meta.toString());
+        // Streak badge
+        String streakLabel = streakDays + (streakDays == 1 ? " Tag" : " Tage") + (compact ? "" : " Serie");
+        views.setTextViewText(R.id.tv_stats_meta, streakLabel);
 
         // Tap opens reading-speed tab
         Intent openIntent = new Intent(context, MainActivity.class);

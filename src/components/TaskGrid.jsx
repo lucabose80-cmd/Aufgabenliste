@@ -34,6 +34,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
 import AlarmRoundedIcon from '@mui/icons-material/AlarmRounded';
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
+import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import ClearIcon from '@mui/icons-material/Clear';
 import TaskCreator from './TaskCreator';
 import { isNativeAndroid, requestNativeNotificationPermission } from '../utils/nativeBridge';
@@ -1427,6 +1429,70 @@ const TaskGrid = () => {
     return { activeTasks: active, doneTasks: done };
   }, [tasks, categories, today, dayOfWeek]);
 
+  const [taskSortMode, setTaskSortMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('task_sort_mode');
+      return saved === 'schedule' ? 'schedule' : 'groups';
+    } catch {
+      return 'groups';
+    }
+  });
+
+  const handleSetTaskSortMode = useCallback((mode) => {
+    const next = mode === 'schedule' ? 'schedule' : 'groups';
+    setTaskSortMode(next);
+    try {
+      localStorage.setItem('task_sort_mode', next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const scheduleSections = useMemo(() => {
+    const nowDate = new Date(nowMs);
+    const overdue = [];
+    const timed = [];
+    const untimed = [];
+
+    activeTasks.forEach((task) => {
+      const candidates = [];
+      if (task.dueTime) {
+        const st = getTimeStatusForToday(task.dueTime, false, nowDate, resetHour || 3);
+        if (st) candidates.push(st);
+      }
+      if (Array.isArray(task.subTasks)) {
+        task.subTasks.forEach((sub) => {
+          if (!sub || sub.completed || !sub.dueTime) return;
+          const st = getTimeStatusForToday(sub.dueTime, false, nowDate, resetHour || 3);
+          if (st) candidates.push(st);
+        });
+      }
+
+      if (candidates.length === 0) {
+        untimed.push({ task, status: null });
+        return;
+      }
+
+      candidates.sort((a, b) => a.minutesLeft - b.minutesLeft);
+      const earliest = candidates[0];
+      if (earliest.state === 'overdue') {
+        overdue.push({ task, status: earliest });
+      } else {
+        timed.push({ task, status: earliest });
+      }
+    });
+
+    overdue.sort((a, b) => a.status.minutesLeft - b.status.minutesLeft);
+    timed.sort((a, b) => a.status.minutesLeft - b.status.minutesLeft);
+    untimed.sort((a, b) => (a.task.order || 0) - (b.task.order || 0));
+
+    return [
+      { id: 'schedule-overdue', label: 'Überfällig', color: '#E07A70', items: overdue },
+      { id: 'schedule-timed', label: 'Nach Uhrzeit', color: '#D9825B', items: timed },
+      { id: 'schedule-untimed', label: 'Ohne Uhrzeit', color: '#A89D93', items: untimed },
+    ].filter((sec) => sec.items.length > 0);
+  }, [activeTasks, nowMs, resetHour]);
+
   const { totalTasks, completedTasks, partialProgressSum, hasPartialCredit } = useMemo(() => {
     const allForToday = tasks.filter(
       t => (t.type !== 'general' || t.isShared) && t.type !== 'weekly' && t.type !== 'x-times' && (t.type !== 'specific-days' || (t.specificDays && t.specificDays.includes(dayOfWeek)))
@@ -1917,29 +1983,150 @@ const TaskGrid = () => {
         </Box>
       )}
 
-      {/* In-App Fokus-Banner for overdue or soon-due tasks */}
+      {/* In-App Fokus-Banner for overdue or soon-due tasks (shows ALL urgent items) */}
       {!vacationMode && urgentFocusItems.length > 0 && (() => {
-        const topItem = urgentFocusItems[0];
-        const isOverdue = topItem.state === 'overdue';
-        const urgencyColor = isOverdue ? muiTheme.palette.error.main : muiTheme.palette.warning.main;
-        const statusText = isOverdue
-          ? `Überfällig seit ${Math.abs(topItem.minutesLeft)} Min · bis ${topItem.dueTime}`
-          : (topItem.minutesLeft <= 0
-            ? `Jetzt fällig · bis ${topItem.dueTime}`
-            : `Fällig in ${topItem.minutesLeft} Min · bis ${topItem.dueTime}`);
+        const hasOverdue = urgentFocusItems.some((it) => it.state === 'overdue');
+        const urgencyColor = hasOverdue ? muiTheme.palette.error.main : muiTheme.palette.warning.main;
+
+        const formatStatus = (item) => (
+          item.state === 'overdue'
+            ? `Überfällig seit ${Math.abs(item.minutesLeft)} Min · bis ${item.dueTime}`
+            : (item.minutesLeft <= 0
+              ? `Jetzt fällig · bis ${item.dueTime}`
+              : `Fällig in ${item.minutesLeft} Min · bis ${item.dueTime}`)
+        );
+
+        const handleCompleteFocus = (item) => {
+          if (item.kind === 'subtask' && item.subTaskId) {
+            toggleSubTask(item.taskId, item.subTaskId);
+          } else {
+            toggleTaskCompletion(item.taskId);
+          }
+        };
+
+        if (urgentFocusItems.length === 1) {
+          const topItem = urgentFocusItems[0];
+          const itemColor = topItem.state === 'overdue' ? muiTheme.palette.error.main : muiTheme.palette.warning.main;
+          return (
+            <Box
+              sx={{
+                p: 1.75,
+                borderRadius: '16px',
+                bgcolor: alpha(itemColor, isDark ? 0.14 : 0.08),
+                border: '1.5px solid',
+                borderColor: alpha(itemColor, isDark ? 0.45 : 0.35),
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1.5,
+                flexWrap: 'wrap',
+                '@keyframes focusPulse': {
+                  '0%': { opacity: 1, transform: 'scale(1)' },
+                  '50%': { opacity: 0.45, transform: 'scale(1.25)' },
+                  '100%': { opacity: 1, transform: 'scale(1)' },
+                },
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, flex: 1, minWidth: 180 }}>
+                <Box
+                  sx={{
+                    width: 10,
+                    height: 10,
+                    mt: 0.65,
+                    borderRadius: '50%',
+                    bgcolor: itemColor,
+                    flexShrink: 0,
+                    animation: 'focusPulse 1.8s ease-in-out infinite',
+                  }}
+                />
+                <Box sx={{ minWidth: 0 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mb: 0.2 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontWeight: 800,
+                        fontSize: '0.68rem',
+                        letterSpacing: '0.07em',
+                        textTransform: 'uppercase',
+                        color: itemColor,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {formatStatus(topItem)}
+                    </Typography>
+                    {topItem.alarmMode && (
+                      <Box
+                        sx={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 0.3,
+                          px: 0.65,
+                          py: 0.05,
+                          borderRadius: '6px',
+                          bgcolor: alpha(itemColor, 0.2),
+                          color: itemColor,
+                          fontSize: '0.62rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <AlarmRoundedIcon sx={{ fontSize: 11 }} />
+                        Wecker
+                      </Box>
+                    )}
+                  </Box>
+                  <Typography
+                    variant="subtitle2"
+                    sx={{
+                      fontFamily: (t) => t.typography.h5.fontFamily,
+                      fontWeight: 700,
+                      fontSize: '1rem',
+                      lineHeight: 1.25,
+                      color: 'text.primary',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {topItem.title}
+                  </Typography>
+                  {topItem.parentTitle && (
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
+                      Teil von: {topItem.parentTitle}
+                    </Typography>
+                  )}
+                </Box>
+              </Box>
+
+              <Button
+                size="small"
+                variant="contained"
+                color="success"
+                startIcon={<CheckIcon sx={{ fontSize: 16 }} />}
+                onClick={() => handleCompleteFocus(topItem)}
+                sx={{
+                  borderRadius: '10px',
+                  px: 1.75,
+                  py: 0.65,
+                  fontWeight: 700,
+                  fontSize: '0.78rem',
+                  flexShrink: 0,
+                }}
+              >
+                Erledigt
+              </Button>
+            </Box>
+          );
+        }
+
         return (
           <Box
             sx={{
-              p: 1.75,
+              p: 1.6,
               borderRadius: '16px',
-              bgcolor: alpha(urgencyColor, isDark ? 0.14 : 0.08),
+              bgcolor: alpha(urgencyColor, isDark ? 0.13 : 0.07),
               border: '1.5px solid',
               borderColor: alpha(urgencyColor, isDark ? 0.45 : 0.35),
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1.5,
-              flexWrap: 'wrap',
+              flexDirection: 'column',
+              gap: 1.15,
               '@keyframes focusPulse': {
                 '0%': { opacity: 1, transform: 'scale(1)' },
                 '50%': { opacity: 0.45, transform: 'scale(1.25)' },
@@ -1947,102 +2134,128 @@ const TaskGrid = () => {
               },
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, flex: 1, minWidth: 180 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <Box
                 sx={{
-                  width: 10,
-                  height: 10,
-                  mt: 0.65,
+                  width: 9,
+                  height: 9,
                   borderRadius: '50%',
                   bgcolor: urgencyColor,
                   flexShrink: 0,
                   animation: 'focusPulse 1.8s ease-in-out infinite',
                 }}
               />
-              <Box sx={{ minWidth: 0 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mb: 0.2 }}>
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      fontWeight: 800,
-                      fontSize: '0.68rem',
-                      letterSpacing: '0.07em',
-                      textTransform: 'uppercase',
-                      color: urgencyColor,
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {statusText}
-                  </Typography>
-                  {topItem.alarmMode && (
-                    <Box
-                      sx={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 0.3,
-                        px: 0.65,
-                        py: 0.05,
-                        borderRadius: '6px',
-                        bgcolor: alpha(urgencyColor, 0.2),
-                        color: urgencyColor,
-                        fontSize: '0.62rem',
-                        fontWeight: 700,
-                      }}
-                    >
-                      <AlarmRoundedIcon sx={{ fontSize: 11 }} />
-                      Wecker
-                    </Box>
-                  )}
-                  {urgentFocusItems.length > 1 && (
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem', fontWeight: 600 }}>
-                      +{urgentFocusItems.length - 1} weitere
-                    </Typography>
-                  )}
-                </Box>
-                <Typography
-                  variant="subtitle2"
-                  sx={{
-                    fontFamily: (t) => t.typography.h5.fontFamily,
-                    fontWeight: 700,
-                    fontSize: '1rem',
-                    lineHeight: 1.25,
-                    color: 'text.primary',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {topItem.title}
-                </Typography>
-                {topItem.parentTitle && (
-                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
-                    Teil von: {topItem.parentTitle}
-                  </Typography>
-                )}
-              </Box>
+              <Typography
+                variant="caption"
+                sx={{
+                  fontWeight: 800,
+                  fontSize: '0.7rem',
+                  letterSpacing: '0.07em',
+                  textTransform: 'uppercase',
+                  color: urgencyColor,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {urgentFocusItems.length} dringende Aufgaben
+              </Typography>
             </Box>
 
-            <Button
-              size="small"
-              variant="contained"
-              color="success"
-              startIcon={<CheckIcon sx={{ fontSize: 16 }} />}
-              onClick={() => {
-                if (topItem.kind === 'subtask' && topItem.subTaskId) {
-                  toggleSubTask(topItem.taskId, topItem.subTaskId);
-                } else {
-                  toggleTaskCompletion(topItem.taskId);
-                }
-              }}
-              sx={{
-                borderRadius: '10px',
-                px: 1.75,
-                py: 0.65,
-                fontWeight: 700,
-                fontSize: '0.78rem',
-                flexShrink: 0,
-              }}
-            >
-              Erledigt
-            </Button>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.85 }}>
+              {urgentFocusItems.map((item) => {
+                const itemColor = item.state === 'overdue' ? muiTheme.palette.error.main : muiTheme.palette.warning.main;
+                return (
+                  <Box
+                    key={item.key}
+                    sx={{
+                      px: 1.25,
+                      py: 0.95,
+                      borderRadius: '12px',
+                      bgcolor: isDark ? 'rgba(23,20,18,0.58)' : 'rgba(255,255,255,0.72)',
+                      border: '1px solid',
+                      borderColor: alpha(itemColor, isDark ? 0.32 : 0.25),
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 1.15,
+                    }}
+                  >
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.65, flexWrap: 'wrap', mb: 0.15 }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: '0.66rem',
+                            letterSpacing: '0.05em',
+                            textTransform: 'uppercase',
+                            color: itemColor,
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {formatStatus(item)}
+                        </Typography>
+                        {item.alarmMode && (
+                          <Box
+                            sx={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 0.25,
+                              px: 0.55,
+                              py: 0.02,
+                              borderRadius: '5px',
+                              bgcolor: alpha(itemColor, 0.18),
+                              color: itemColor,
+                              fontSize: '0.6rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            <AlarmRoundedIcon sx={{ fontSize: 10 }} />
+                            Wecker
+                          </Box>
+                        )}
+                      </Box>
+                      <Typography
+                        variant="subtitle2"
+                        sx={{
+                          fontFamily: (t) => t.typography.h5.fontFamily,
+                          fontWeight: 700,
+                          fontSize: '0.94rem',
+                          lineHeight: 1.25,
+                          color: 'text.primary',
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        {item.title}
+                      </Typography>
+                      {item.parentTitle && (
+                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+                          Teil von: {item.parentTitle}
+                        </Typography>
+                      )}
+                    </Box>
+
+                    <Button
+                      size="small"
+                      variant="contained"
+                      color="success"
+                      startIcon={<CheckIcon sx={{ fontSize: 15 }} />}
+                      onClick={() => handleCompleteFocus(item)}
+                      sx={{
+                        borderRadius: '9px',
+                        px: 1.25,
+                        py: 0.5,
+                        fontWeight: 700,
+                        fontSize: '0.73rem',
+                        flexShrink: 0,
+                        minWidth: 'auto',
+                      }}
+                    >
+                      Erledigt
+                    </Button>
+                  </Box>
+                );
+              })}
+            </Box>
           </Box>
         );
       })()}
@@ -2145,6 +2358,95 @@ const TaskGrid = () => {
         </IconButton>
       </Box>
 
+      {/* Sort Mode Switch: Gruppen vs. Zeitplan */}
+      {!vacationMode && activeTasks.length > 0 && (
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mt: -0.5, mb: -0.5 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              letterSpacing: '0.07em',
+              textTransform: 'uppercase',
+            }}
+          >
+            Sortierung
+          </Typography>
+          <Box
+            role="tablist"
+            aria-label="Aufgaben-Sortierung"
+            sx={{
+              display: 'inline-grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 0.4,
+              p: 0.35,
+              borderRadius: '10px',
+              bgcolor: 'background.surfaceVariant',
+              border: '1px solid',
+              borderColor: 'divider',
+            }}
+          >
+            <Box
+              component="button"
+              type="button"
+              role="tab"
+              aria-selected={taskSortMode === 'groups'}
+              onClick={() => handleSetTaskSortMode('groups')}
+              sx={{
+                border: '1px solid',
+                borderColor: taskSortMode === 'groups' ? 'divider' : 'transparent',
+                bgcolor: taskSortMode === 'groups' ? 'background.paper' : 'transparent',
+                color: taskSortMode === 'groups' ? 'text.primary' : 'text.secondary',
+                borderRadius: '7px',
+                px: 1.15,
+                py: 0.4,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 0.5,
+                fontFamily: 'inherit',
+                fontSize: '0.74rem',
+                fontWeight: taskSortMode === 'groups' ? 700 : 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <ViewAgendaOutlinedIcon sx={{ fontSize: 14 }} />
+              <span>Gruppen</span>
+            </Box>
+            <Box
+              component="button"
+              type="button"
+              role="tab"
+              aria-selected={taskSortMode === 'schedule'}
+              onClick={() => handleSetTaskSortMode('schedule')}
+              sx={{
+                border: '1px solid',
+                borderColor: taskSortMode === 'schedule' ? alpha(muiTheme.palette.primary.main, 0.45) : 'transparent',
+                bgcolor: taskSortMode === 'schedule' ? muiTheme.palette.primary.main : 'transparent',
+                color: taskSortMode === 'schedule' ? muiTheme.palette.primary.contrastText : 'text.secondary',
+                borderRadius: '7px',
+                px: 1.15,
+                py: 0.4,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 0.5,
+                fontFamily: 'inherit',
+                fontSize: '0.74rem',
+                fontWeight: taskSortMode === 'schedule' ? 700 : 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <ScheduleRoundedIcon sx={{ fontSize: 14 }} />
+              <span>Zeitplan</span>
+            </Box>
+          </Box>
+        </Box>
+      )}
+
       {/* Main Task Categories & Checklist */}
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         {vacationMode ? (
@@ -2164,6 +2466,172 @@ const TaskGrid = () => {
               Genieße deinen Urlaub! Aufgaben werden nicht angezeigt und deine Streaks bleiben erhalten.
             </Typography>
           </Card>
+        ) : taskSortMode === 'schedule' ? (
+          <>
+            {scheduleSections.map((section) => {
+              const isCollapsed = !!collapsedCategories[section.id];
+              const isKatalogGroup = currentDesign === 'katalog';
+              const isBuchhandlungGroup = currentDesign === 'buchhandlung';
+              return (
+                <Box
+                  key={section.id}
+                  sx={
+                    isKatalogGroup
+                      ? {
+                          borderRadius: '14px',
+                          border: taskColumns === 2 ? 'none' : '1px solid',
+                          borderColor: 'divider',
+                          bgcolor: taskColumns === 2 ? 'transparent' : 'background.paper',
+                          overflow: (isEditMode || taskColumns === 2) ? 'visible' : 'hidden',
+                        }
+                      : undefined
+                  }
+                >
+                  <Box
+                    sx={
+                      isKatalogGroup
+                        ? {
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            px: 1.5,
+                            py: 0.7,
+                            mb: taskColumns === 2 ? 1.25 : 0,
+                            borderRadius: (isCollapsed || taskColumns === 2) ? '14px' : '14px 14px 0 0',
+                            bgcolor: alpha(section.color, isDark ? 0.14 : 0.08),
+                            border: taskColumns === 2 ? '1px solid' : 'none',
+                            borderBottom: (isCollapsed && taskColumns !== 2) ? 'none' : '1px solid',
+                            borderColor: 'divider',
+                          }
+                        : isBuchhandlungGroup
+                          ? {
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              pb: 0.4,
+                              mb: 1,
+                              px: 0.25,
+                            }
+                          : {
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              pb: 0.75,
+                              mb: 1.25,
+                              borderBottom: '1px solid',
+                              borderColor: 'divider',
+                            }
+                    }
+                  >
+                    <Box
+                      onClick={() => toggleCategory(section.id)}
+                      sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer', userSelect: 'none', flex: 1, minWidth: 0 }}
+                    >
+                      <IconButton
+                        size="small"
+                        sx={{
+                          p: 0.25,
+                          transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.2s',
+                          color: 'text.secondary',
+                        }}
+                      >
+                        <ExpandMoreIcon fontSize="small" />
+                      </IconButton>
+                      <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: section.color, flexShrink: 0 }} />
+                      <Typography
+                        variant={isKatalogGroup ? 'caption' : 'subtitle1'}
+                        sx={
+                          isKatalogGroup
+                            ? {
+                                fontWeight: 700,
+                                fontSize: '0.74rem',
+                                letterSpacing: '0.08em',
+                                textTransform: 'uppercase',
+                                color: 'text.primary',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }
+                            : {
+                                fontWeight: 700,
+                                fontSize: '0.98rem',
+                                color: 'text.primary',
+                                fontFamily: (t) => t.typography.h5.fontFamily,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }
+                        }
+                      >
+                        {section.label}
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          px: 0.8,
+                          py: 0.1,
+                          borderRadius: '6px',
+                          bgcolor: 'background.paper',
+                          border: '1px solid',
+                          borderColor: 'divider',
+                          color: 'text.secondary',
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {section.items.length}
+                      </Typography>
+                    </Box>
+                  </Box>
+
+                  <Collapse in={!isCollapsed} timeout={220}>
+                    <DndContext id={section.id} sensors={[]}>
+                      <SortableContext items={section.items.map((e) => e.task.id)} strategy={rectSortingStrategy}>
+                        <Box
+                          sx={
+                            taskColumns === 2
+                              ? {
+                                  display: 'grid',
+                                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                                  gap: { xs: 1.25, sm: 1.5 },
+                                  alignItems: 'start',
+                                }
+                              : {
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 0,
+                                }
+                          }
+                        >
+                          {section.items.map(({ task }, idx) => {
+                            const hasAnyTimedField = Boolean(task.dueTime || (task.subTasks || []).some((st) => st?.dueTime));
+                            return (
+                              <SortableTaskItem
+                                key={task.id}
+                                task={task}
+                                today={today}
+                                nowMs={hasAnyTimedField ? nowMs : 0}
+                                isWrongDay={task.isWrongDay}
+                                isEditMode={isEditMode}
+                                isCompact={taskColumns === 2}
+                                designStyle={currentDesign}
+                                isLastInGroup={idx === section.items.length - 1}
+                                setGlobalEditMode={setIsEditMode}
+                                onEdit={handleEditTask}
+                                onDelete={handleDeleteTask}
+                              />
+                            );
+                          })}
+                        </Box>
+                      </SortableContext>
+                    </DndContext>
+                  </Collapse>
+                </Box>
+              );
+            })}
+          </>
         ) : (
           <>
             {displayGroups

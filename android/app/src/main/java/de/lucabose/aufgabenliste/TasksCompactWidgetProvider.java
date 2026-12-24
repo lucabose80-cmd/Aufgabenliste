@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
@@ -18,22 +19,26 @@ public class TasksCompactWidgetProvider extends AppWidgetProvider {
     private static final int[] ROW_IDS = {
         R.id.row_task_0, R.id.row_task_1, R.id.row_task_2,
         R.id.row_task_3, R.id.row_task_4, R.id.row_task_5,
-        R.id.row_task_6
+        R.id.row_task_6, R.id.row_task_7, R.id.row_task_8,
+        R.id.row_task_9, R.id.row_task_10, R.id.row_task_11
     };
     private static final int[] DOT_IDS = {
         R.id.dot_task_0, R.id.dot_task_1, R.id.dot_task_2,
         R.id.dot_task_3, R.id.dot_task_4, R.id.dot_task_5,
-        R.id.dot_task_6
+        R.id.dot_task_6, R.id.dot_task_7, R.id.dot_task_8,
+        R.id.dot_task_9, R.id.dot_task_10, R.id.dot_task_11
     };
     private static final int[] TEXT_IDS = {
         R.id.tv_task_0, R.id.tv_task_1, R.id.tv_task_2,
         R.id.tv_task_3, R.id.tv_task_4, R.id.tv_task_5,
-        R.id.tv_task_6
+        R.id.tv_task_6, R.id.tv_task_7, R.id.tv_task_8,
+        R.id.tv_task_9, R.id.tv_task_10, R.id.tv_task_11
     };
     private static final int[] TIME_IDS = {
         R.id.tv_task_time_0, R.id.tv_task_time_1, R.id.tv_task_time_2,
         R.id.tv_task_time_3, R.id.tv_task_time_4, R.id.tv_task_time_5,
-        R.id.tv_task_time_6
+        R.id.tv_task_time_6, R.id.tv_task_time_7, R.id.tv_task_time_8,
+        R.id.tv_task_time_9, R.id.tv_task_time_10, R.id.tv_task_time_11
     };
 
     public static void refreshAll(Context context) {
@@ -55,6 +60,12 @@ public class TasksCompactWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        updateAppWidget(context, appWidgetManager, appWidgetId);
+    }
+
+    @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (intent == null || intent.getAction() == null) return;
@@ -73,6 +84,9 @@ public class TasksCompactWidgetProvider extends AppWidgetProvider {
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_tasks_compact);
 
+        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
+        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140) : 140;
+
         JSONArray tasks = WidgetDataStore.getTasks(context);
         int totalOpen = tasks.length();
         int doneToday = WidgetDataStore.getTasksDoneToday(context);
@@ -85,6 +99,9 @@ public class TasksCompactWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(R.id.tv_tasks_count, totalOpen == 0 ? "0 offen" : totalOpen + " offen");
         }
         views.setTextColor(R.id.tv_tasks_count, allDone ? 0xFF7FA98B : 0xFFD9825B);
+
+        int headerReserveDp = totalToday > 0 ? 74 : 58;
+        int capacity = Math.max(2, Math.min(ROW_IDS.length, (heightDp - headerReserveDp) / 22));
 
         if (totalToday > 0) {
             int pct = Math.min(100, Math.max(0, Math.round((doneToday * 100f) / totalToday)));
@@ -110,9 +127,11 @@ public class TasksCompactWidgetProvider extends AppWidgetProvider {
             }
         } else {
             views.setViewVisibility(R.id.tv_tasks_empty, View.GONE);
-            int maxRows = ROW_IDS.length;
-            for (int i = 0; i < maxRows; i++) {
-                if (i < totalOpen) {
+            boolean hasMore = totalOpen > capacity;
+            int visibleRows = hasMore ? Math.max(1, capacity - 1) : Math.min(totalOpen, capacity);
+
+            for (int i = 0; i < ROW_IDS.length; i++) {
+                if (i < visibleRows) {
                     JSONObject item = tasks.optJSONObject(i);
                     String taskId = item != null ? item.optString("id", "") : "";
                     String title = item != null ? item.optString("title", "") : "";
@@ -153,9 +172,9 @@ public class TasksCompactWidgetProvider extends AppWidgetProvider {
                 }
             }
 
-            if (totalOpen > maxRows) {
+            if (hasMore) {
                 views.setViewVisibility(R.id.tv_tasks_more, View.VISIBLE);
-                views.setTextViewText(R.id.tv_tasks_more, "+" + (totalOpen - maxRows) + " weitere");
+                views.setTextViewText(R.id.tv_tasks_more, "+" + (totalOpen - visibleRows) + " weitere");
             } else {
                 views.setViewVisibility(R.id.tv_tasks_more, View.GONE);
             }

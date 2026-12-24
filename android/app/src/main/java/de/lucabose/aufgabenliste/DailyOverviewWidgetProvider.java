@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
 
@@ -33,6 +34,12 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        updateAppWidget(context, appWidgetManager, appWidgetId);
+    }
+
     private static PendingIntent tabIntent(Context context, String tab, int requestCode) {
         Intent openIntent = new Intent(context, MainActivity.class);
         openIntent.setAction("de.lucabose.aufgabenliste.OPEN_TAB_" + tab);
@@ -44,13 +51,22 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
     }
 
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_daily_overview);
+        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
+        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 64) : 64;
+        boolean compact = heightDp < 105;
 
-        try {
-            String dateStr = new SimpleDateFormat("EEE, d. MMM", Locale.GERMAN).format(new Date());
-            views.setTextViewText(R.id.tv_overview_date, dateStr);
-        } catch (Exception e) {
-            views.setTextViewText(R.id.tv_overview_date, "Heute");
+        RemoteViews views = new RemoteViews(
+            context.getPackageName(),
+            compact ? R.layout.widget_daily_overview_compact : R.layout.widget_daily_overview
+        );
+
+        if (!compact) {
+            try {
+                String dateStr = new SimpleDateFormat("EEE, d. MMM", Locale.GERMAN).format(new Date());
+                views.setTextViewText(R.id.tv_overview_date, dateStr);
+            } catch (Exception e) {
+                views.setTextViewText(R.id.tv_overview_date, "Heute");
+            }
         }
 
         // Tile 1: Tasks
@@ -59,17 +75,21 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
         int totalToday = WidgetDataStore.getTasksTotalToday(context);
         if (totalToday > 0) {
             views.setTextViewText(R.id.tv_overview_tasks_value, doneToday + "/" + totalToday);
-            if (openTasks == 0) {
-                views.setTextViewText(R.id.tv_overview_tasks_sub, "Alles erledigt ✓");
-                views.setTextColor(R.id.tv_overview_tasks_sub, 0xFF7FA98B);
-            } else {
-                views.setTextViewText(R.id.tv_overview_tasks_sub, openTasks + " offen");
-                views.setTextColor(R.id.tv_overview_tasks_sub, 0xFFB8ACA0);
+            if (!compact) {
+                if (openTasks == 0) {
+                    views.setTextViewText(R.id.tv_overview_tasks_sub, "Alles erledigt ✓");
+                    views.setTextColor(R.id.tv_overview_tasks_sub, 0xFF7FA98B);
+                } else {
+                    views.setTextViewText(R.id.tv_overview_tasks_sub, openTasks + " offen");
+                    views.setTextColor(R.id.tv_overview_tasks_sub, 0xFFB8ACA0);
+                }
             }
         } else {
-            views.setTextViewText(R.id.tv_overview_tasks_value, openTasks == 0 ? "0 ✓" : (openTasks + " offen"));
-            views.setTextViewText(R.id.tv_overview_tasks_sub, openTasks == 0 ? "Alles erledigt" : "Heute fällig");
-            views.setTextColor(R.id.tv_overview_tasks_sub, openTasks == 0 ? 0xFF7FA98B : 0xFFB8ACA0);
+            views.setTextViewText(R.id.tv_overview_tasks_value, openTasks == 0 ? "0 ✓" : (openTasks + (compact ? "" : " offen")));
+            if (!compact) {
+                views.setTextViewText(R.id.tv_overview_tasks_sub, openTasks == 0 ? "Alles erledigt" : "Heute fällig");
+                views.setTextColor(R.id.tv_overview_tasks_sub, openTasks == 0 ? 0xFF7FA98B : 0xFFB8ACA0);
+            }
         }
 
         // Tile 2: Reading
@@ -83,29 +103,35 @@ public class DailyOverviewWidgetProvider extends AppWidgetProvider {
         if (running) {
             views.setTextViewText(R.id.tv_overview_reading_value, "Läuft");
             views.setTextColor(R.id.tv_overview_reading_value, 0xFFD9825B);
-            views.setTextViewText(R.id.tv_overview_reading_sub,
-                (activeBookName != null && !activeBookName.isEmpty()) ? activeBookName : "Timer aktiv");
-            views.setTextColor(R.id.tv_overview_reading_sub, 0xFFB8ACA0);
+            if (!compact) {
+                views.setTextViewText(R.id.tv_overview_reading_sub,
+                    (activeBookName != null && !activeBookName.isEmpty()) ? activeBookName : "Timer aktiv");
+                views.setTextColor(R.id.tv_overview_reading_sub, 0xFFB8ACA0);
+            }
         } else {
             views.setTextViewText(R.id.tv_overview_reading_value, todayMinutes + " Min");
             views.setTextColor(R.id.tv_overview_reading_value, 0xFFF3ECE4);
-            if (goalMinutes > 0) {
-                boolean reached = todayMinutes >= goalMinutes;
-                views.setTextViewText(R.id.tv_overview_reading_sub, reached ? ("Ziel " + goalMinutes + "m ✓") : ("Ziel " + goalMinutes + " Min"));
-                views.setTextColor(R.id.tv_overview_reading_sub, reached ? 0xFF7FA98B : 0xFFB8ACA0);
-            } else {
-                views.setTextViewText(R.id.tv_overview_reading_sub, streakDays + " Tage Serie");
-                views.setTextColor(R.id.tv_overview_reading_sub, 0xFFB8ACA0);
+            if (!compact) {
+                if (goalMinutes > 0) {
+                    boolean reached = todayMinutes >= goalMinutes;
+                    views.setTextViewText(R.id.tv_overview_reading_sub, reached ? ("Ziel " + goalMinutes + "m ✓") : ("Ziel " + goalMinutes + " Min"));
+                    views.setTextColor(R.id.tv_overview_reading_sub, reached ? 0xFF7FA98B : 0xFFB8ACA0);
+                } else {
+                    views.setTextViewText(R.id.tv_overview_reading_sub, streakDays + " Tage Serie");
+                    views.setTextColor(R.id.tv_overview_reading_sub, 0xFFB8ACA0);
+                }
             }
         }
 
         // Tile 3: Shopping
         int shoppingCount = WidgetDataStore.getShoppingItems(context).length();
         String listName = WidgetDataStore.getShoppingListName(context);
-        views.setTextViewText(R.id.tv_overview_shopping_value, shoppingCount == 0 ? "0 ✓" : (shoppingCount + " offen"));
-        views.setTextViewText(R.id.tv_overview_shopping_sub,
-            shoppingCount == 0 ? "Alles da" : ((listName != null && !listName.isEmpty()) ? listName : "Einkaufsliste"));
-        views.setTextColor(R.id.tv_overview_shopping_sub, shoppingCount == 0 ? 0xFF7FA98B : 0xFFB8ACA0);
+        views.setTextViewText(R.id.tv_overview_shopping_value, shoppingCount == 0 ? "0 ✓" : (shoppingCount + (compact ? "" : " offen")));
+        if (!compact) {
+            views.setTextViewText(R.id.tv_overview_shopping_sub,
+                shoppingCount == 0 ? "Alles da" : ((listName != null && !listName.isEmpty()) ? listName : "Einkaufsliste"));
+            views.setTextColor(R.id.tv_overview_shopping_sub, shoppingCount == 0 ? 0xFF7FA98B : 0xFFB8ACA0);
+        }
 
         // Deep link click targets
         views.setOnClickPendingIntent(R.id.widget_daily_root, tabIntent(context, "home", 600));

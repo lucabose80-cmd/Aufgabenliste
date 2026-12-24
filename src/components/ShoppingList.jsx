@@ -23,6 +23,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import CloudOffIcon from '@mui/icons-material/CloudOff';
 import StorefrontIcon from '@mui/icons-material/Storefront';
+import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import { startOfWeek, parseISO } from 'date-fns';
@@ -1225,43 +1226,7 @@ const ShoppingList = () => {
           {allLists.map(l => <MenuItem key={l.id} value={l.id}>{l.name || 'Einkaufsliste'}</MenuItem>)}
         </Select>
 
-        {activeList && (
-          <Box
-            onClick={() => {
-              setInStoreMode((prev) => {
-                if (prev) setInStoreAddExpanded(false);
-                return !prev;
-              });
-            }}
-            sx={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.55,
-              px: 1.15,
-              py: 0.45,
-              borderRadius: isKatalog ? '8px' : '10px',
-              cursor: 'pointer',
-              userSelect: 'none',
-              flexShrink: 0,
-              fontSize: '0.73rem',
-              fontWeight: 700,
-              bgcolor: inStoreMode
-                ? theme.palette.success.main
-                : alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
-              color: inStoreMode ? (isDark ? '#171412' : '#FFFFFF') : 'primary.main',
-              border: '1px solid',
-              borderColor: inStoreMode
-                ? theme.palette.success.main
-                : alpha(theme.palette.primary.main, 0.3),
-              transition: 'all 0.16s ease',
-            }}
-          >
-            <StorefrontIcon sx={{ fontSize: 15 }} />
-            <span>{inStoreMode ? 'Im Laden' : 'Einkaufen'}</span>
-          </Box>
-        )}
-
-        {activeList && !inStoreMode && (isKatalog || isBuchhandlung) && (
+        {activeList && (isKatalog || isBuchhandlung) && (
           <Box
             sx={{
               px: 1,
@@ -1311,6 +1276,101 @@ const ShoppingList = () => {
           </Tooltip>
         )}
       </Box>
+
+      {/* ── Dedicated Mode Switch: Liste planen vs. Im Laden ── */}
+      {activeList && (
+        <Box
+          role="tablist"
+          aria-label="Einkaufslisten-Modus"
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 0.5,
+            p: 0.45,
+            mb: 1.5,
+            borderRadius: isKatalog ? '12px' : '14px',
+            bgcolor: 'background.surfaceVariant',
+            border: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Box
+            component="button"
+            type="button"
+            role="tab"
+            aria-selected={!inStoreMode}
+            onClick={() => {
+              setInStoreMode(false);
+              setInStoreAddExpanded(false);
+            }}
+            sx={{
+              border: '1px solid',
+              borderColor: !inStoreMode ? 'divider' : 'transparent',
+              bgcolor: !inStoreMode ? 'background.paper' : 'transparent',
+              color: !inStoreMode ? 'text.primary' : 'text.secondary',
+              boxShadow: !inStoreMode ? (isDark ? '0 1px 4px rgba(0,0,0,0.35)' : '0 1px 3px rgba(0,0,0,0.08)') : 'none',
+              borderRadius: isKatalog ? '9px' : '10px',
+              py: 0.85,
+              px: 1.25,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 0.75,
+              fontFamily: 'inherit',
+              fontSize: '0.82rem',
+              fontWeight: !inStoreMode ? 700 : 600,
+              cursor: 'pointer',
+              transition: 'all 0.16s ease',
+            }}
+          >
+            <FormatListBulletedIcon sx={{ fontSize: 17 }} />
+            <span>Liste planen</span>
+          </Box>
+          <Box
+            component="button"
+            type="button"
+            role="tab"
+            aria-selected={inStoreMode}
+            onClick={() => setInStoreMode(true)}
+            sx={{
+              border: '1px solid',
+              borderColor: inStoreMode ? theme.palette.success.main : 'transparent',
+              bgcolor: inStoreMode ? theme.palette.success.main : 'transparent',
+              color: inStoreMode ? (isDark ? '#171412' : '#FFFFFF') : 'text.secondary',
+              boxShadow: inStoreMode ? (isDark ? '0 2px 8px rgba(127,169,139,0.28)' : '0 2px 6px rgba(95,138,108,0.22)') : 'none',
+              borderRadius: isKatalog ? '9px' : '10px',
+              py: 0.85,
+              px: 1.25,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 0.75,
+              fontFamily: 'inherit',
+              fontSize: '0.82rem',
+              fontWeight: inStoreMode ? 700 : 600,
+              cursor: 'pointer',
+              transition: 'all 0.16s ease',
+            }}
+          >
+            <StorefrontIcon sx={{ fontSize: 17 }} />
+            <span>Im Laden</span>
+            {inStoreMode && wakeLockActive && (
+              <Box
+                component="span"
+                title="Display bleibt an"
+                sx={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  bgcolor: isDark ? '#171412' : '#FFFFFF',
+                  opacity: 0.85,
+                  ml: -0.15,
+                }}
+              />
+            )}
+          </Box>
+        </Box>
+      )}
 
       {/* ── Collapsible meta panel ── */}
       <Collapse in={showMeta && !!activeList}>

@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
@@ -30,6 +31,12 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
         for (int appWidgetId : appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId);
         }
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        updateAppWidget(context, appWidgetManager, appWidgetId);
     }
 
     @Override
@@ -63,7 +70,14 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
     }
 
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_focus_deadline);
+        Bundle opts = appWidgetManager.getAppWidgetOptions(appWidgetId);
+        int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
+        boolean compact = heightDp < 105;
+
+        RemoteViews views = new RemoteViews(
+            context.getPackageName(),
+            compact ? R.layout.widget_focus_deadline_compact : R.layout.widget_focus_deadline
+        );
 
         JSONArray tasks = WidgetDataStore.getTasks(context);
         int openCount = tasks.length();
@@ -86,11 +100,13 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
         }
 
         if (focusTask == null) {
-            views.setTextViewText(R.id.tv_focus_eyebrow, "TAGESFOKUS");
-            views.setTextColor(R.id.tv_focus_eyebrow, 0xFF7FA98B);
+            if (!compact) {
+                views.setTextViewText(R.id.tv_focus_eyebrow, "TAGESFOKUS");
+                views.setTextColor(R.id.tv_focus_eyebrow, 0xFF7FA98B);
+                views.setTextViewText(R.id.tv_focus_sub, "Genieße den Rest des Tages");
+            }
             views.setViewVisibility(R.id.tv_focus_time_pill, View.GONE);
             views.setTextViewText(R.id.tv_focus_title, "Alles erledigt ✓");
-            views.setTextViewText(R.id.tv_focus_sub, "Genieße den Rest des Tages");
             views.setViewVisibility(R.id.btn_focus_complete, View.GONE);
         } else {
             String taskId = focusTask.optString("id", "");
@@ -98,22 +114,27 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
             String dueTime = focusTask.optString("dueTime", "").trim();
 
             if (!dueTime.isEmpty()) {
-                views.setTextViewText(R.id.tv_focus_eyebrow, "NÄCHSTE FRIST");
-                views.setTextColor(R.id.tv_focus_eyebrow, 0xFFD9825B);
+                if (!compact) {
+                    views.setTextViewText(R.id.tv_focus_eyebrow, "NÄCHSTE FRIST");
+                    views.setTextColor(R.id.tv_focus_eyebrow, 0xFFD9825B);
+                    views.setTextViewText(R.id.tv_focus_sub, openCount > 1 ? "+" + (openCount - 1) + " weitere offen" : "Letzte Aufgabe für heute");
+                }
                 views.setViewVisibility(R.id.tv_focus_time_pill, View.VISIBLE);
-                views.setTextViewText(R.id.tv_focus_time_pill, "bis " + dueTime);
-                views.setTextViewText(R.id.tv_focus_sub, openCount > 1 ? "+" + (openCount - 1) + " weitere offen" : "Letzte Aufgabe für heute");
+                views.setTextViewText(R.id.tv_focus_time_pill, compact ? dueTime : ("bis " + dueTime));
             } else {
-                views.setTextViewText(R.id.tv_focus_eyebrow, "NÄCHSTER SCHRITT");
-                views.setTextColor(R.id.tv_focus_eyebrow, 0xFFE2B164);
+                if (!compact) {
+                    views.setTextViewText(R.id.tv_focus_eyebrow, "NÄCHSTER SCHRITT");
+                    views.setTextColor(R.id.tv_focus_eyebrow, 0xFFE2B164);
+                    views.setTextViewText(R.id.tv_focus_sub, openCount > 1 ? "+" + (openCount - 1) + " weitere offen" : "Keine Uhrzeit gesetzt");
+                }
                 views.setViewVisibility(R.id.tv_focus_time_pill, View.GONE);
-                views.setTextViewText(R.id.tv_focus_sub, openCount > 1 ? "+" + (openCount - 1) + " weitere offen" : "Keine Uhrzeit gesetzt");
             }
 
             views.setTextViewText(R.id.tv_focus_title, title);
 
             if (!taskId.isEmpty()) {
                 views.setViewVisibility(R.id.btn_focus_complete, View.VISIBLE);
+                views.setTextViewText(R.id.btn_focus_complete, compact ? "✓" : "✓ Erledigt");
                 Intent doneIntent = new Intent(context, FocusDeadlineWidgetProvider.class);
                 doneIntent.setAction(ACTION_COMPLETE_FOCUS_TASK);
                 doneIntent.putExtra("task_id", taskId);
@@ -129,24 +150,26 @@ public class FocusDeadlineWidgetProvider extends AppWidgetProvider {
             }
         }
 
-        if (totalToday > 0) {
-            int pct = Math.min(100, Math.max(0, Math.round((doneToday * 100f) / totalToday)));
-            boolean complete = doneToday >= totalToday;
-            views.setTextViewText(R.id.tv_focus_progress_label, doneToday + "/" + totalToday + " erledigt");
-            if (complete) {
-                views.setViewVisibility(R.id.pb_focus_terracotta, View.GONE);
-                views.setViewVisibility(R.id.pb_focus_sage, View.VISIBLE);
-                views.setProgressBar(R.id.pb_focus_sage, 100, pct, false);
+        if (!compact) {
+            if (totalToday > 0) {
+                int pct = Math.min(100, Math.max(0, Math.round((doneToday * 100f) / totalToday)));
+                boolean complete = doneToday >= totalToday;
+                views.setTextViewText(R.id.tv_focus_progress_label, doneToday + "/" + totalToday + " erledigt");
+                if (complete) {
+                    views.setViewVisibility(R.id.pb_focus_terracotta, View.GONE);
+                    views.setViewVisibility(R.id.pb_focus_sage, View.VISIBLE);
+                    views.setProgressBar(R.id.pb_focus_sage, 100, pct, false);
+                } else {
+                    views.setViewVisibility(R.id.pb_focus_sage, View.GONE);
+                    views.setViewVisibility(R.id.pb_focus_terracotta, View.VISIBLE);
+                    views.setProgressBar(R.id.pb_focus_terracotta, 100, pct, false);
+                }
             } else {
+                views.setTextViewText(R.id.tv_focus_progress_label, openCount + " offen");
                 views.setViewVisibility(R.id.pb_focus_sage, View.GONE);
                 views.setViewVisibility(R.id.pb_focus_terracotta, View.VISIBLE);
-                views.setProgressBar(R.id.pb_focus_terracotta, 100, pct, false);
+                views.setProgressBar(R.id.pb_focus_terracotta, 100, 0, false);
             }
-        } else {
-            views.setTextViewText(R.id.tv_focus_progress_label, openCount + " offen");
-            views.setViewVisibility(R.id.pb_focus_sage, View.GONE);
-            views.setViewVisibility(R.id.pb_focus_terracotta, View.VISIBLE);
-            views.setProgressBar(R.id.pb_focus_terracotta, 100, 0, false);
         }
 
         Intent openIntent = new Intent(context, MainActivity.class);

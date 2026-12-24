@@ -1,6 +1,17 @@
-export const APP_VERSION = '2.11.0';
+export const APP_VERSION = '2.11.1';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.1',
+    date: '24.12.2026',
+    title: 'Responsive Widgets, Zeitplan-Sortierung, Multi-Wecker & klarer Laden-Switch',
+    highlights: [
+      'Einkaufsliste: Eigener vollbreiter Segmented-Switch („Liste planen“ ↔ „Im Laden“) direkt unter der Kopfzeile mit Wake-Lock-Statuspunkt.',
+      'Aufgaben: Neuer schneller Sortierungs-Switch („Gruppen“ ↔ „Zeitplan“) mit chronologischer Gruppierung in Überfällig, Nach Uhrzeit und Ohne Uhrzeit.',
+      'Multi-Alarm: Sowohl der In-App Fokus-Banner als auch der native Vollbild-Wecker auf Android zeigen jetzt alle fälligen bzw. überfälligen Aufgaben gleichzeitig — inkl. einzelnem Abhaken, „Alle abhaken“ und „+10 Min für alle“.',
+      'Lese-Widgets im cleanen Editorial-Paper-Typografie-Look ohne verzerrte Buchcover — plus echte Größen-Skalierung bei allen 6 Widgets („Heute im Blick“ startet schlank als 4×1, „Aufgaben“ & „Einkaufsliste“ skalieren dynamisch bis 12 Zeilen).',
+    ],
+  },
   {
     version: '2.11.0',
     date: '24.12.2026',
