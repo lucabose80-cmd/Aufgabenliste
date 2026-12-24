@@ -5,8 +5,10 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 
@@ -260,6 +262,104 @@ public class CoverCacheManager {
 
             RectF rect = new RectF(0f, 0f, targetWidth, targetHeight);
             canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, paint);
+
+            decoded.recycle();
+            return output;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Renders a miniature hardcover book cover with asymmetric rounded corners
+     * (sharp spine left, softly rounded fore-edge right), realistic spine crease
+     * shadow/highlight, and a subtle warm border so real covers look cohesive on
+     * a Dark Espresso shelf ledge.
+     */
+    public static Bitmap loadShelfBookBitmap(Context ctx, String url, int targetWidth, int targetHeight) {
+        String path = getCachedFilePath(ctx, url);
+        if (path == null) return null;
+
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+            int inSampleSize = 1;
+            while ((bounds.outWidth / (inSampleSize * 2)) >= targetWidth
+                    && (bounds.outHeight / (inSampleSize * 2)) >= targetHeight) {
+                inSampleSize *= 2;
+            }
+
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = inSampleSize;
+            Bitmap decoded = BitmapFactory.decodeFile(path, opts);
+            if (decoded == null) return null;
+
+            Bitmap output = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(output);
+
+            float spineRadius = Math.max(2f, targetWidth * 0.025f);
+            float edgeRadius = Math.max(5f, targetWidth * 0.075f);
+            float[] radii = new float[]{
+                spineRadius, spineRadius,
+                edgeRadius, edgeRadius,
+                edgeRadius, edgeRadius,
+                spineRadius, spineRadius
+            };
+
+            Path clipPath = new Path();
+            RectF rect = new RectF(1f, 1f, targetWidth - 1f, targetHeight - 1f);
+            clipPath.addRoundRect(rect, radii, Path.Direction.CW);
+
+            canvas.save();
+            canvas.clipPath(clipPath);
+
+            float srcW = decoded.getWidth();
+            float srcH = decoded.getHeight();
+            float scale = Math.max(targetWidth / srcW, targetHeight / srcH);
+            float dx = (targetWidth - srcW * scale) * 0.5f;
+            float dy = (targetHeight - srcH * scale) * 0.25f;
+
+            Matrix matrix = new Matrix();
+            matrix.setScale(scale, scale);
+            matrix.postTranslate(dx, dy);
+
+            Paint imgPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            canvas.drawBitmap(decoded, matrix, imgPaint);
+
+            // Spine shadow + subtle hinge highlight on left edge (~9% width)
+            float spineW = Math.max(6f, targetWidth * 0.095f);
+            LinearGradient spineGrad = new LinearGradient(
+                0f, 0f, spineW, 0f,
+                new int[]{0x88000000, 0x33000000, 0x26FFFFFF, 0x00000000},
+                new float[]{0f, 0.45f, 0.65f, 1f},
+                Shader.TileMode.CLAMP
+            );
+            Paint spinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            spinePaint.setShader(spineGrad);
+            canvas.drawRect(0f, 0f, spineW, targetHeight, spinePaint);
+
+            // Slight bottom grounding shadow where the book meets the shelf ledge
+            float footH = Math.max(6f, targetHeight * 0.06f);
+            LinearGradient footGrad = new LinearGradient(
+                0f, targetHeight - footH, 0f, targetHeight,
+                0x00000000, 0x55000000,
+                Shader.TileMode.CLAMP
+            );
+            Paint footPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            footPaint.setShader(footGrad);
+            canvas.drawRect(0f, targetHeight - footH, targetWidth, targetHeight, footPaint);
+
+            canvas.restore();
+
+            // Subtle dark warm hardcover outline so bright/white covers stay crisp
+            Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            borderPaint.setStyle(Paint.Style.STROKE);
+            borderPaint.setStrokeWidth(Math.max(1.5f, targetWidth * 0.015f));
+            borderPaint.setColor(0xFF504339);
+            canvas.drawPath(clipPath, borderPaint);
 
             decoded.recycle();
             return output;

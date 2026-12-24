@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.View;
@@ -51,6 +52,12 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
         String bookAuthor = selectedBook != null
             ? selectedBook.optString("author", "")
             : stats.optString("bookAuthor", "");
+        String coverUrl = selectedBook != null
+            ? selectedBook.optString("coverUrl", "")
+            : stats.optString("coverUrl", "");
+        if (coverUrl == null || coverUrl.trim().isEmpty()) {
+            coverUrl = stats.optString("coverUrl", "");
+        }
 
         int pagesRead = selectedBook != null
             ? selectedBook.optInt("pagesRead", stats.optInt("pagesRead", 0))
@@ -76,8 +83,14 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
 
         final String finalBookName = bookName;
         final String finalBookAuthor = bookAuthor;
+        final String finalCoverUrl = coverUrl;
         final boolean finalHasPct = hasPct;
         final int finalPct = pct;
+
+        if (finalCoverUrl != null && !finalCoverUrl.trim().isEmpty()
+                && CoverCacheManager.getCachedFilePath(context, finalCoverUrl.trim()) == null) {
+            CoverCacheManager.ensureCachedAsync(context, finalCoverUrl.trim(), () -> refreshAll(context));
+        }
 
         RemoteViews result = WidgetSizeHelper.buildResponsive(
             context,
@@ -86,7 +99,7 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
             260,
             140,
             (widthDp, heightDp) -> buildViews(
-                context, finalBookName, finalBookAuthor, pagesRead, totalPages,
+                context, finalBookName, finalBookAuthor, finalCoverUrl, pagesRead, totalPages,
                 finalHasPct, finalPct, todayMinutes, goalMinutes, streakDays,
                 activeCount, lentCount, widthDp, heightDp
             )
@@ -98,6 +111,7 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
             Context context,
             String bookName,
             String bookAuthor,
+            String coverUrl,
             int pagesRead,
             int totalPages,
             boolean hasPct,
@@ -125,6 +139,19 @@ public class ReadingStatsWidgetProvider extends AppWidgetProvider {
             views.setTextViewTextSize(R.id.tv_stats_book_progress, TypedValue.COMPLEX_UNIT_SP, isLarge ? 13f : 10.5f);
             views.setTextViewTextSize(R.id.tv_stats_daily_value, TypedValue.COMPLEX_UNIT_SP, isLarge ? 13f : 10.5f);
             views.setTextViewTextSize(R.id.tv_stats_meta, TypedValue.COMPLEX_UNIT_SP, isLarge ? 11.5f : 9.5f);
+
+            Bitmap shelfBitmap = null;
+            if (coverUrl != null && !coverUrl.trim().isEmpty()) {
+                int bw = isLarge ? 160 : 120;
+                int bh = isLarge ? 240 : 180;
+                shelfBitmap = CoverCacheManager.loadShelfBookBitmap(context, coverUrl.trim(), bw, bh);
+            }
+            if (shelfBitmap != null) {
+                views.setViewVisibility(R.id.layout_stats_shelf, View.VISIBLE);
+                views.setImageViewBitmap(R.id.iv_stats_shelf_cover, shelfBitmap);
+            } else {
+                views.setViewVisibility(R.id.layout_stats_shelf, View.GONE);
+            }
         }
 
         // Book title & progress

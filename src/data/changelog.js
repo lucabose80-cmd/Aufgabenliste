@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.11.2';
+export const APP_VERSION = '2.11.3';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.3',
+    date: '24.12.2026',
+    title: 'Fokus-Banner ausblendbar, Buch-im-Regal-Widgets & Konfetti-Freeze-Fix',
+    highlights: [
+      'Fokus-Banner: Überfällige oder bald fällige Hinweise lassen sich jetzt per „×“ (oder „Ausblenden“ für alle) für heute ausblenden — die Aufgabe bleibt dabei offen in der normalen Liste.',
+      'Lese-Widgets: Beide Lese-Widgets (Lese-Timer & Lese-Fortschritt) zeigen jetzt ein kleines Hardcover-Buchcover mit Buchrücken-Schatten auf einem Walnuss-Regalbrett.',
+      'Android WebView Fix: Einfrierende Konfetti-Partikel und Lag nach dem Wiederöffnen der App behoben (useWorker: false, hartes 3,5-s-Cleanup, GPU-Puffer-Freigabe & stille Widget-Nachsynchronisierung).',
+    ],
+  },
   {
     version: '2.11.2',
     date: '24.12.2026',

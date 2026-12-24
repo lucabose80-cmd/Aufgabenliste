@@ -87,71 +87,104 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Center Typography Block -->
+    <!-- Center Book-on-Shelf + Typography Block -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center_vertical"
-        android:orientation="vertical"
+        android:orientation="horizontal"
         android:paddingTop="4dp"
         android:paddingBottom="6dp">
 
-        <TextView
-            android:id="@+id/tv_book_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:fontFamily="serif"
-            android:lineSpacingMultiplier="1.08"
-            android:maxLines="2"
-            android:text="Kein aktives Buch"
-            android:textColor="#F3ECE4"
-            android:textSize="15.5sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tv_book_progress"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#B8ACA0"
-            android:textSize="10.5sp"
-            android:visibility="gone" />
-
-        <ProgressBar
-            android:id="@+id/pb_timer_book"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="5dp"
-            android:layout_marginTop="6dp"
-            android:max="100"
-            android:progress="0"
-            android:progressDrawable="@drawable/widget_progress_terracotta"
-            android:visibility="gone" />
-
-        <Chronometer
-            android:id="@+id/chronometer_timer"
+        <!-- Miniature Hardcover Book on Walnut Shelf Ledge (hidden if no cover) -->
+        <LinearLayout
+            android:id="@+id/layout_book_shelf"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:textColor="#F3ECE4"
-            android:textSize="25sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            android:layout_marginEnd="11dp"
+            android:gravity="bottom|center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tv_paused_time"
-            android:layout_width="wrap_content"
+            <ImageView
+                android:id="@+id/iv_timer_shelf_cover"
+                android:layout_width="44dp"
+                android:layout_height="66dp"
+                android:contentDescription="Buchcover"
+                android:scaleType="fitXY" />
+
+            <ImageView
+                android:id="@+id/iv_timer_shelf_ledge"
+                android:layout_width="54dp"
+                android:layout_height="5dp"
+                android:layout_marginTop="-1dp"
+                android:src="@drawable/widget_book_shelf_ledge" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:text="00:00"
-            android:textColor="#E2B164"
-            android:textSize="25sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_book_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="serif"
+                android:lineSpacingMultiplier="1.08"
+                android:maxLines="2"
+                android:text="Kein aktives Buch"
+                android:textColor="#F3ECE4"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_book_progress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#B8ACA0"
+                android:textSize="10.5sp"
+                android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/pb_timer_book"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="6dp"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_progress_terracotta"
+                android:visibility="gone" />
+
+            <Chronometer
+                android:id="@+id/chronometer_timer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:textColor="#F3ECE4"
+                android:textSize="25sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_paused_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="00:00"
+                android:textColor="#E2B164"
+                android:textSize="25sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Bottom Controls -->

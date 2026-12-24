@@ -1669,6 +1669,37 @@ const TaskGrid = () => {
     }
     return history;
   };
+  const [dismissedFocusState, setDismissedFocusState] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('dismissed_focus_items') || 'null');
+      if (saved && saved.date && Array.isArray(saved.keys)) {
+        return { date: saved.date, keys: saved.keys };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return { date: '', keys: [] };
+  });
+
+  const dismissedFocusKeys = useMemo(
+    () => (dismissedFocusState.date === today ? dismissedFocusState.keys : []),
+    [dismissedFocusState, today]
+  );
+
+  const dismissFocusItem = useCallback((key) => {
+    setDismissedFocusState((prev) => {
+      const currentKeys = prev.date === today ? prev.keys : [];
+      if (currentKeys.includes(key)) return prev;
+      const next = { date: today, keys: [...currentKeys, key] };
+      try {
+        localStorage.setItem('dismissed_focus_items', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, [today]);
+
   const urgentFocusItems = useMemo(() => {
     if (vacationMode) return [];
     const nowDate = new Date(nowMs);
@@ -1685,18 +1716,21 @@ const TaskGrid = () => {
 
       const mainStatus = getTimeStatusForToday(t.dueTime, false, nowDate, resetHour || 3);
       if (mainStatus && (mainStatus.state === 'overdue' || (mainStatus.state === 'soon' && mainStatus.minutesLeft <= 30))) {
-        items.push({
-          key: `main-${t.id}`,
-          kind: 'main',
-          taskId: t.id,
-          subTaskId: null,
-          title: t.title || 'Aufgabe',
-          parentTitle: null,
-          dueTime: mainStatus.dueTime,
-          state: mainStatus.state,
-          minutesLeft: mainStatus.minutesLeft,
-          alarmMode: Boolean(t.alarmMode),
-        });
+        const key = `main-${t.id}`;
+        if (!dismissedFocusKeys.includes(key)) {
+          items.push({
+            key,
+            kind: 'main',
+            taskId: t.id,
+            subTaskId: null,
+            title: t.title || 'Aufgabe',
+            parentTitle: null,
+            dueTime: mainStatus.dueTime,
+            state: mainStatus.state,
+            minutesLeft: mainStatus.minutesLeft,
+            alarmMode: Boolean(t.alarmMode),
+          });
+        }
       }
 
       if (Array.isArray(t.subTasks)) {
@@ -1704,24 +1738,43 @@ const TaskGrid = () => {
           if (!st || st.completed || !st.dueTime) return;
           const stStatus = getTimeStatusForToday(st.dueTime, false, nowDate, resetHour || 3);
           if (stStatus && (stStatus.state === 'overdue' || (stStatus.state === 'soon' && stStatus.minutesLeft <= 30))) {
-            items.push({
-              key: `sub-${t.id}-${st.id}`,
-              kind: 'subtask',
-              taskId: t.id,
-              subTaskId: st.id,
-              title: st.title || 'Unteraufgabe',
-              parentTitle: t.title || 'Aufgabe',
-              dueTime: stStatus.dueTime,
-              state: stStatus.state,
-              minutesLeft: stStatus.minutesLeft,
-              alarmMode: Boolean(t.alarmMode),
-            });
+            const key = `sub-${t.id}-${st.id}`;
+            if (!dismissedFocusKeys.includes(key)) {
+              items.push({
+                key,
+                kind: 'subtask',
+                taskId: t.id,
+                subTaskId: st.id,
+                title: st.title || 'Unteraufgabe',
+                parentTitle: t.title || 'Aufgabe',
+                dueTime: stStatus.dueTime,
+                state: stStatus.state,
+                minutesLeft: stStatus.minutesLeft,
+                alarmMode: Boolean(t.alarmMode),
+              });
+            }
           }
         });
       }
     });
     return items.sort((a, b) => a.minutesLeft - b.minutesLeft);
-  }, [tasks, today, dayOfWeek, nowMs, resetHour, vacationMode]);
+  }, [tasks, today, dayOfWeek, nowMs, resetHour, vacationMode, dismissedFocusKeys]);
+
+  const dismissAllFocusItems = useCallback(() => {
+    const keysToAdd = urgentFocusItems.map((it) => it.key);
+    if (keysToAdd.length === 0) return;
+    setDismissedFocusState((prev) => {
+      const currentKeys = prev.date === today ? prev.keys : [];
+      const merged = Array.from(new Set([...currentKeys, ...keysToAdd]));
+      const next = { date: today, keys: merged };
+      try {
+        localStorage.setItem('dismissed_focus_items', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, [today, urgentFocusItems]);
 
   const handleQuickAdd = async (e) => {
     e.preventDefault();
@@ -2095,23 +2148,47 @@ const TaskGrid = () => {
                 </Box>
               </Box>
 
-              <Button
-                size="small"
-                variant="contained"
-                color="success"
-                startIcon={<CheckIcon sx={{ fontSize: 16 }} />}
-                onClick={() => handleCompleteFocus(topItem)}
-                sx={{
-                  borderRadius: '10px',
-                  px: 1.75,
-                  py: 0.65,
-                  fontWeight: 700,
-                  fontSize: '0.78rem',
-                  flexShrink: 0,
-                }}
-              >
-                Erledigt
-              </Button>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+                <Button
+                  size="small"
+                  variant="contained"
+                  color="success"
+                  startIcon={<CheckIcon sx={{ fontSize: 16 }} />}
+                  onClick={() => handleCompleteFocus(topItem)}
+                  sx={{
+                    borderRadius: '10px',
+                    px: 1.65,
+                    py: 0.65,
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    flexShrink: 0,
+                  }}
+                >
+                  Erledigt
+                </Button>
+                <MuiTooltip title="Für heute ausblenden (bleibt offen)">
+                  <IconButton
+                    size="small"
+                    aria-label="Für heute ausblenden"
+                    onClick={() => dismissFocusItem(topItem.key)}
+                    sx={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: '10px',
+                      color: 'text.secondary',
+                      bgcolor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      '&:hover': {
+                        color: 'text.primary',
+                        bgcolor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.09)',
+                      },
+                    }}
+                  >
+                    <CloseIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                </MuiTooltip>
+              </Box>
             </Box>
           );
         }
@@ -2134,30 +2211,49 @@ const TaskGrid = () => {
               },
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Box
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box
+                  sx={{
+                    width: 9,
+                    height: 9,
+                    borderRadius: '50%',
+                    bgcolor: urgencyColor,
+                    flexShrink: 0,
+                    animation: 'focusPulse 1.8s ease-in-out infinite',
+                  }}
+                />
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 800,
+                    fontSize: '0.7rem',
+                    letterSpacing: '0.07em',
+                    textTransform: 'uppercase',
+                    color: urgencyColor,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {urgentFocusItems.length} dringende Aufgaben
+                </Typography>
+              </Box>
+              <Button
+                size="small"
+                variant="text"
+                onClick={dismissAllFocusItems}
                 sx={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: '50%',
-                  bgcolor: urgencyColor,
-                  flexShrink: 0,
-                  animation: 'focusPulse 1.8s ease-in-out infinite',
-                }}
-              />
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 800,
-                  fontSize: '0.7rem',
-                  letterSpacing: '0.07em',
-                  textTransform: 'uppercase',
-                  color: urgencyColor,
-                  fontVariantNumeric: 'tabular-nums',
+                  py: 0.2,
+                  px: 0.85,
+                  minWidth: 'auto',
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  color: 'text.secondary',
+                  textTransform: 'none',
+                  '&:hover': { color: 'text.primary' },
                 }}
               >
-                {urgentFocusItems.length} dringende Aufgaben
-              </Typography>
+                Ausblenden
+              </Button>
             </Box>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.85 }}>
@@ -2176,7 +2272,7 @@ const TaskGrid = () => {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 1.15,
+                      gap: 1.0,
                     }}
                   >
                     <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -2234,24 +2330,48 @@ const TaskGrid = () => {
                       )}
                     </Box>
 
-                    <Button
-                      size="small"
-                      variant="contained"
-                      color="success"
-                      startIcon={<CheckIcon sx={{ fontSize: 15 }} />}
-                      onClick={() => handleCompleteFocus(item)}
-                      sx={{
-                        borderRadius: '9px',
-                        px: 1.25,
-                        py: 0.5,
-                        fontWeight: 700,
-                        fontSize: '0.73rem',
-                        flexShrink: 0,
-                        minWidth: 'auto',
-                      }}
-                    >
-                      Erledigt
-                    </Button>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.55, flexShrink: 0 }}>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="success"
+                        startIcon={<CheckIcon sx={{ fontSize: 15 }} />}
+                        onClick={() => handleCompleteFocus(item)}
+                        sx={{
+                          borderRadius: '9px',
+                          px: 1.15,
+                          py: 0.5,
+                          fontWeight: 700,
+                          fontSize: '0.73rem',
+                          flexShrink: 0,
+                          minWidth: 'auto',
+                        }}
+                      >
+                        Erledigt
+                      </Button>
+                      <MuiTooltip title="Für heute ausblenden">
+                        <IconButton
+                          size="small"
+                          aria-label={`${item.title} für heute ausblenden`}
+                          onClick={() => dismissFocusItem(item.key)}
+                          sx={{
+                            width: 30,
+                            height: 30,
+                            borderRadius: '8px',
+                            color: 'text.secondary',
+                            bgcolor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            '&:hover': {
+                              color: 'text.primary',
+                              bgcolor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.09)',
+                            },
+                          }}
+                        >
+                          <CloseIcon sx={{ fontSize: 15 }} />
+                        </IconButton>
+                      </MuiTooltip>
+                    </Box>
                   </Box>
                 );
               })}

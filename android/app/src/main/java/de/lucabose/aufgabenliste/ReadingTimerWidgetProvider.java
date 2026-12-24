@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.TypedValue;
@@ -75,6 +76,15 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
             ReadingStatsWidgetProvider.refreshAll(context);
             DailyOverviewWidgetProvider.refreshAll(context);
             ReadingTimerService.syncNotification(context);
+
+            String coverUrl = WidgetDataStore.getSelectedBookCoverUrl(context);
+            if (coverUrl != null && !coverUrl.isEmpty()
+                    && CoverCacheManager.getCachedFilePath(context, coverUrl) == null) {
+                CoverCacheManager.ensureCachedAsync(context, coverUrl, () -> {
+                    refreshAll(context);
+                    ReadingStatsWidgetProvider.refreshAll(context);
+                });
+            }
         }
     }
 
@@ -96,10 +106,16 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
         JSONObject bookObj = WidgetDataStore.getSelectedBookObject(context);
         String bookTitle = bookObj != null ? bookObj.optString("name", "Lese-Timer") : WidgetDataStore.getSelectedBookName(context);
         String bookAuthor = bookObj != null ? bookObj.optString("author", "") : "";
+        String coverUrl = WidgetDataStore.getSelectedBookCoverUrl(context);
         int pagesRead = bookObj != null ? bookObj.optInt("pagesRead", 0) : 0;
         int totalPages = bookObj != null ? bookObj.optInt("totalPages", 0) : 0;
         boolean hasPct = bookObj != null && !bookObj.isNull("pct");
         int pct = hasPct ? bookObj.optInt("pct", 0) : (totalPages > 0 ? Math.min(100, Math.max(0, Math.round((pagesRead * 100f) / totalPages))) : 0);
+
+        if (coverUrl != null && !coverUrl.trim().isEmpty()
+                && CoverCacheManager.getCachedFilePath(context, coverUrl.trim()) == null) {
+            CoverCacheManager.ensureCachedAsync(context, coverUrl.trim(), () -> refreshAll(context));
+        }
 
         RemoteViews result = WidgetSizeHelper.buildResponsive(
             context,
@@ -108,7 +124,7 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
             160,
             160,
             (widthDp, heightDp) -> buildViews(
-                context, running, elapsedMs, bookCount, bookTitle, bookAuthor,
+                context, running, elapsedMs, bookCount, bookTitle, bookAuthor, coverUrl,
                 pagesRead, totalPages, pct, widthDp, heightDp
             )
         );
@@ -122,6 +138,7 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
             int bookCount,
             String bookTitle,
             String bookAuthor,
+            String coverUrl,
             int pagesRead,
             int totalPages,
             int pct,
@@ -140,13 +157,26 @@ public class ReadingTimerWidgetProvider extends AppWidgetProvider {
             int padPx = WidgetSizeHelper.dpToPx(context, isLarge ? 18 : 13);
             views.setViewPadding(R.id.widget_reading_root, padPx, padPx, padPx, padPx);
             views.setTextViewTextSize(R.id.tv_timer_eyebrow, TypedValue.COMPLEX_UNIT_SP, isLarge ? 11f : 9.5f);
-            views.setTextViewTextSize(R.id.tv_book_title, TypedValue.COMPLEX_UNIT_SP, isLarge ? 20f : 15.5f);
+            views.setTextViewTextSize(R.id.tv_book_title, TypedValue.COMPLEX_UNIT_SP, isLarge ? 20f : 15f);
             views.setTextViewTextSize(R.id.tv_book_progress, TypedValue.COMPLEX_UNIT_SP, isLarge ? 13f : 10.5f);
-            views.setTextViewTextSize(R.id.chronometer_timer, TypedValue.COMPLEX_UNIT_SP, isLarge ? 38f : 26f);
-            views.setTextViewTextSize(R.id.tv_paused_time, TypedValue.COMPLEX_UNIT_SP, isLarge ? 38f : 26f);
+            views.setTextViewTextSize(R.id.chronometer_timer, TypedValue.COMPLEX_UNIT_SP, isLarge ? 36f : 24f);
+            views.setTextViewTextSize(R.id.tv_paused_time, TypedValue.COMPLEX_UNIT_SP, isLarge ? 36f : 24f);
             views.setTextViewTextSize(R.id.btn_toggle_timer, TypedValue.COMPLEX_UNIT_SP, isLarge ? 14f : 12f);
             views.setTextViewTextSize(R.id.btn_finish_timer, TypedValue.COMPLEX_UNIT_SP, isLarge ? 14f : 12f);
             views.setInt(R.id.tv_book_title, "setMaxLines", isLarge ? 3 : 2);
+
+            Bitmap shelfBitmap = null;
+            if (widthDp >= 145 && coverUrl != null && !coverUrl.trim().isEmpty()) {
+                int bw = isLarge ? 160 : 120;
+                int bh = isLarge ? 240 : 180;
+                shelfBitmap = CoverCacheManager.loadShelfBookBitmap(context, coverUrl.trim(), bw, bh);
+            }
+            if (shelfBitmap != null) {
+                views.setViewVisibility(R.id.layout_book_shelf, View.VISIBLE);
+                views.setImageViewBitmap(R.id.iv_timer_shelf_cover, shelfBitmap);
+            } else {
+                views.setViewVisibility(R.id.layout_book_shelf, View.GONE);
+            }
         }
 
         views.setTextViewText(R.id.tv_book_title, (bookTitle != null && !bookTitle.trim().isEmpty()) ? bookTitle.trim() : "Kein aktives Buch");

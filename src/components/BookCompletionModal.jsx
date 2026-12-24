@@ -16,6 +16,7 @@ import {
   getBookCoverForLanguage,
 } from '../utils/bookLanguages';
 import { computeBookEditionStats } from '../utils/bookStats';
+import { fireSafeConfetti, resetSafeConfetti } from '../utils/safeConfetti';
 
 const BookCompletionModalBody = ({
   book,
@@ -41,11 +42,10 @@ const BookCompletionModalBody = ({
   const [editionCoverPicker, setEditionCoverPicker] = useState(null);
 
   useEffect(() => {
-    import('canvas-confetti')
-      .then((confetti) => {
-        confetti.default({ particleCount: 70, spread: 60, origin: { y: 0.78 }, zIndex: 9999 });
-      })
-      .catch(() => {});
+    fireSafeConfetti({ particleCount: 70, spread: 60, origin: { y: 0.78 } });
+    return () => {
+      resetSafeConfetti();
+    };
   }, []);
 
   const stats = useMemo(

@@ -41,49 +41,82 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Book Telemetry Block -->
+    <!-- Book-on-Shelf + Telemetry Block -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center_vertical"
-        android:orientation="vertical"
+        android:orientation="horizontal"
         android:paddingTop="4dp"
         android:paddingBottom="4dp">
 
-        <TextView
-            android:id="@+id/tv_stats_book_title"
-            android:layout_width="match_parent"
+        <!-- Miniature Hardcover Book on Walnut Shelf Ledge (hidden if no cover) -->
+        <LinearLayout
+            android:id="@+id/layout_stats_shelf"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:fontFamily="serif"
-            android:maxLines="1"
-            android:text="Kein aktives Buch"
-            android:textColor="#F3ECE4"
-            android:textSize="15.5sp"
-            android:textStyle="bold" />
+            android:layout_marginEnd="12dp"
+            android:gravity="bottom|center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tv_stats_book_progress"
-            android:layout_width="match_parent"
+            <ImageView
+                android:id="@+id/iv_stats_shelf_cover"
+                android:layout_width="46dp"
+                android:layout_height="69dp"
+                android:contentDescription="Buchcover"
+                android:scaleType="fitXY" />
+
+            <ImageView
+                android:id="@+id/iv_stats_shelf_ledge"
+                android:layout_width="56dp"
+                android:layout_height="5dp"
+                android:layout_marginTop="-1dp"
+                android:src="@drawable/widget_book_shelf_ledge" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Bereit zum Lesen"
-            android:textColor="#B8ACA0"
-            android:textSize="10.5sp" />
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
 
-        <ProgressBar
-            android:id="@+id/pb_stats_book"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="5dp"
-            android:layout_marginTop="5dp"
-            android:max="100"
-            android:progress="0"
-            android:progressDrawable="@drawable/widget_progress_terracotta"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/tv_stats_book_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="serif"
+                android:maxLines="1"
+                android:text="Kein aktives Buch"
+                android:textColor="#F3ECE4"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_stats_book_progress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Bereit zum Lesen"
+                android:textColor="#B8ACA0"
+                android:textSize="10.5sp" />
+
+            <ProgressBar
+                android:id="@+id/pb_stats_book"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:layout_marginTop="5dp"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_progress_terracotta"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Daily Goal Row -->

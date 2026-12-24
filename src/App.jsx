@@ -25,6 +25,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { initOfflineFirstOtaUpdater, notifyNativeAppResumed, openExternalUrl, checkOtaUpdate } from './utils/nativeBridge';
 import { checkForApkUpdate } from './utils/apkUpdateCheck';
 import { APP_VERSION } from './data/changelog';
+import { resetSafeConfetti } from './utils/safeConfetti';
 import BookCompletionModal from './components/BookCompletionModal';
 
 // Code-split secondary views so initial app startup stays lean and fast
@@ -126,6 +127,7 @@ function MainApp() {
     };
 
     const healStuckOverlaysAndLocks = () => {
+      resetSafeConfetti();
       try {
         const modals = Array.from(document.querySelectorAll('.MuiModal-root'));
         let hasVisibleModal = false;
@@ -179,6 +181,7 @@ function MainApp() {
 
     const handlePause = () => {
       wasBackgrounded = true;
+      resetSafeConfetti();
       releaseStuckPointers();
     };
 
@@ -187,6 +190,7 @@ function MainApp() {
       if (now - lastResumeTs < 400) return;
       lastResumeTs = now;
       notifyNativeAppResumed();
+      resetSafeConfetti();
       releaseStuckPointers();
       healStuckOverlaysAndLocks();
       if (healTimer) clearTimeout(healTimer);

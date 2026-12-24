@@ -31,42 +31,11 @@ import { fetchBookGenresAndTags } from '../utils/bookCoverApi';
 import { normalizeDueTime, normalizeReminderOffsets, buildUpcomingReminders } from '../utils/taskReminders';
 import { normalizeDesignStyle } from '../utils/shelfStyles';
 import { computeSubTaskRatio, withUpdatedPartialCompletion } from '../utils/taskScoring';
+import { fireSafeConfetti, resetSafeConfetti } from '../utils/safeConfetti';
 
 const TaskContext = createContext();
 
 export const useTaskContext = () => useContext(TaskContext);
-
-let confettiModulePromise = null;
-
-const fireTaskConfetti = () => {
-  if (typeof document !== 'undefined' && document.hidden) return;
-  if (!confettiModulePromise) {
-    confettiModulePromise = import('canvas-confetti');
-  }
-  confettiModulePromise
-    .then((mod) => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      mod.default({
-        particleCount: 70,
-        spread: 60,
-        origin: { y: 0.8 },
-        zIndex: 9999,
-        disableForReducedMotion: true,
-      });
-    })
-    .catch(() => {
-      confettiModulePromise = null;
-    });
-};
-
-const resetTaskConfetti = () => {
-  if (!confettiModulePromise) return;
-  confettiModulePromise
-    .then((mod) => {
-      mod.default?.reset?.();
-    })
-    .catch(() => {});
-};
 
 const TIMER_STORAGE_KEY = 'aufgabenliste_timer_state';
 
@@ -863,18 +832,33 @@ export const TaskProvider = ({ children }) => {
   const audioCtxRef = useRef(null);
 
   useEffect(() => {
-    const handleVisibilityAudioAndConfetti = () => {
+    const clearConfettiAndSuspendAudio = () => {
+      resetSafeConfetti();
       if (typeof document !== 'undefined' && document.hidden) {
-        resetTaskConfetti();
         const ctx = audioCtxRef.current;
         if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
           ctx.suspend().catch(() => {});
         }
       }
     };
-    document.addEventListener('visibilitychange', handleVisibilityAudioAndConfetti);
+    const handleVisibility = () => {
+      // Clear both when entering background AND when returning to foreground
+      clearConfettiAndSuspendAudio();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('pause', clearConfettiAndSuspendAudio);
+    document.addEventListener('resume', clearConfettiAndSuspendAudio);
+    window.addEventListener('pagehide', clearConfettiAndSuspendAudio);
+    window.addEventListener('pageshow', clearConfettiAndSuspendAudio);
+    window.addEventListener('blur', clearConfettiAndSuspendAudio);
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityAudioAndConfetti);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('pause', clearConfettiAndSuspendAudio);
+      document.removeEventListener('resume', clearConfettiAndSuspendAudio);
+      window.removeEventListener('pagehide', clearConfettiAndSuspendAudio);
+      window.removeEventListener('pageshow', clearConfettiAndSuspendAudio);
+      window.removeEventListener('blur', clearConfettiAndSuspendAudio);
+      resetSafeConfetti();
       const ctx = audioCtxRef.current;
       if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function') {
         ctx.close().catch(() => {});
@@ -941,7 +925,8 @@ export const TaskProvider = ({ children }) => {
     }
   };
 
-  const toggleTaskCompletion = async (taskId, date = null) => {
+  const toggleTaskCompletion = async (taskId, date = null, options = {}) => {
+    const silent = Boolean(options && options.silent);
     // Use tasksRef to always get the latest state
     const currentTasks = tasksRef.current;
     const task = currentTasks.find(t => t.id === taskId);
@@ -949,7 +934,7 @@ export const TaskProvider = ({ children }) => {
     const effectiveDate = date || getTodayDateString(task);
 
     if (task.type === 'general') {
-      playDing();
+      if (!silent) playDing();
       deleteTask(taskId);
       showSnackbar('Aufgabe erledigt!', () => {
         if (task.isShared) {
@@ -959,7 +944,7 @@ export const TaskProvider = ({ children }) => {
         }
         saveTaskToFirestore(task);
       });
-      fireTaskConfetti();
+      if (!silent) fireSafeConfetti();
       if (task.isShared && task.members && user && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const otherMembers = task.members.filter(m => m !== user.uid);
         if (otherMembers.length > 0) {
@@ -983,7 +968,7 @@ export const TaskProvider = ({ children }) => {
 
     const newCompletedByMap = { ...(task.completedByMap || {}) };
     if (!isCompletedOnDate) {
-      playDing();
+      if (!silent) playDing();
       newCompletedByMap[effectiveDate] = myName;
     } else {
       delete newCompletedByMap[effectiveDate];
@@ -1036,7 +1021,7 @@ export const TaskProvider = ({ children }) => {
         }
       };
       showSnackbar('Aufgabe erledigt!', undoAction);
-      fireTaskConfetti();
+      if (!silent) fireSafeConfetti();
 
       if (task.isShared && task.members && user && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const otherMembers = task.members.filter(m => m !== user.uid);
@@ -2370,7 +2355,7 @@ export const TaskProvider = ({ children }) => {
         ? (task.completedDates || []).length > 0
         : (task.completedDates || []).includes(today);
       if (!alreadyDone) {
-        toggleTaskCompletion(taskId);
+        toggleTaskCompletion(taskId, null, { silent: true });
       }
     });
   }, [isLoading, pendingWidgetTaskIds, personalTasks, sharedTasks]);
