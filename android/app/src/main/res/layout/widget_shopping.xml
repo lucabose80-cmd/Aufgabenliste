@@ -5,14 +5,14 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_dark"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="13dp">
 
     <!-- Header -->
     <LinearLayout
         android:id="@+id/layout_shopping_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="9dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -26,7 +26,7 @@
             android:maxLines="1"
             android:text="Einkaufsliste"
             android:textColor="#F3ECE4"
-            android:textSize="14sp"
+            android:textSize="14.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -34,13 +34,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
-            android:background="@drawable/widget_btn_surface"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
+            android:background="@drawable/widget_pill_sage"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
             android:text="0 offen"
-            android:textColor="#D9825B"
+            android:textColor="#7FA98B"
             android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>

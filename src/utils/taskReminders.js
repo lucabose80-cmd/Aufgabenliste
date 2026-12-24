@@ -229,7 +229,7 @@ export const buildUpcomingReminders = (
           const triggerAtMs = dueMs - offsetMin * 60000;
           if (triggerAtMs <= nowMs + 5000) return;
 
-          const isFinal = offsets.length > 1 && offsetMin === offsets[offsets.length - 1];
+          const isFinal = offsets.length === 1 || offsetMin === offsets[offsets.length - 1];
           const offsetText = formatOffsetShort(offsetMin);
           const title = `${isFinal ? 'Gleich fällig' : 'Erinnerung'} · bis ${target.dueTime}`;
           const body =
@@ -248,6 +248,7 @@ export const buildUpcomingReminders = (
             taskId: task.id,
             subTaskId: target.subTaskId || '',
             isFinal,
+            alarmMode: Boolean(task.alarmMode),
           });
         });
       });

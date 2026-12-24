@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.10.1';
+export const APP_VERSION = '2.11.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.0',
+    date: '24.12.2026',
+    title: 'Vollbild-Wecker-Modus, „Im Laden“-Einkauf & 6 Widgets mit Vorschau',
+    highlights: [
+      'Optionaler Vollbild-Wecker-Modus bei der letzten Erinnerung auf Android (Alarmton, Vibration, direkt Abhaken oder +10 Min Schlummern), Benachrichtigungs-Quick-Actions („✓ Erledigt“ / „+10 Min“) sowie neuer In-App Fokus-Banner für überfällige und bald fällige Aufgaben.',
+      'Einkaufsliste mit neuem „Im Laden“-Modus (große einhändige Karten mit Stepper, „Im Wagen“-Fortschrittsbalken, Display-Wake-Lock, eingeklappte Spontan-Eingabe) und automatischer Mengenerkennung (z. B. „2kg Äpfel“, „500g Nudeln“, „3x Hafermilch“).',
+      'Alle 6 Android-Widgets im modernen Editorial-Paper-Look überarbeitet — inkl. neuem 6. Widget „Fokus & Nächste Frist“ mit 1-Tap-Abhaken und echten hochauflösenden Vorschauen im Android-Widget-Picker.',
+    ],
+  },
   {
     version: '2.10.1',
     date: '24.12.2026',

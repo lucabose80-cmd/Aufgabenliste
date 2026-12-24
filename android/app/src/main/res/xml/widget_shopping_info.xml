@@ -8,5 +8,7 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_shopping"
+    android:previewImage="@drawable/widget_preview_shopping"
+    android:description="@string/widget_desc_shopping"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

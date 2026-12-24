@@ -24,6 +24,16 @@
 
         </activity>
 
+        <!-- Full-screen Urgent Task Alarm Activity -->
+        <activity
+            android:name=".TaskAlarmActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+
         <!-- Lockscreen & Statusbar Live Reading Timer Service -->
         <service
             android:name=".ReadingTimerService"
@@ -105,12 +115,28 @@
                 android:resource="@xml/widget_daily_overview_info" />
         </receiver>
 
+        <!-- Widget 6: Fokus & Nächste Frist Widget -->
+        <receiver
+            android:name=".FocusDeadlineWidgetProvider"
+            android:label="Fokus &amp; Frist"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="de.lucabose.aufgabenliste.WIDGET_COMPLETE_FOCUS_TASK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_focus_deadline_info" />
+        </receiver>
+
         <!-- Offline Pre-Deadline Task & Subtask Reminder Receiver -->
         <receiver
             android:name=".TaskReminderReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="de.lucabose.aufgabenliste.ACTION_FIRE_TASK_REMINDER" />
+                <action android:name="de.lucabose.aufgabenliste.ACTION_SNOOZE_TASK_REMINDER" />
+                <action android:name="de.lucabose.aufgabenliste.ACTION_COMPLETE_TASK_FROM_ALARM" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
@@ -135,6 +161,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 </manifest>

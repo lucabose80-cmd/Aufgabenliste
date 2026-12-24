@@ -8,5 +8,7 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_daily_overview"
+    android:previewImage="@drawable/widget_preview_daily_overview"
+    android:description="@string/widget_desc_daily_overview"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

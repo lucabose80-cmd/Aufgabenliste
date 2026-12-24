@@ -32,6 +32,7 @@ import DoneAllIcon from '@mui/icons-material/DoneAll';
 import WifiOffIcon from '@mui/icons-material/WifiOff';
 import CloseIcon from '@mui/icons-material/Close';
 import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
+import AlarmRoundedIcon from '@mui/icons-material/AlarmRounded';
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import ClearIcon from '@mui/icons-material/Clear';
 import TaskCreator from './TaskCreator';
@@ -1329,7 +1330,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
 });
 
 const TaskGrid = () => {
-  const { tasks, categories, getTodayDateString, reorderTasks, reorderCategories, resetHour, addTask, deleteTask, vacationMode, taskColumns, designStyle } = useTaskContext();
+  const { tasks, categories, getTodayDateString, reorderTasks, reorderCategories, resetHour, addTask, deleteTask, toggleTaskCompletion, toggleSubTask, vacationMode, taskColumns, designStyle } = useTaskContext();
   const currentDesign = designStyle || 'katalog';
   const [showCompleted, setShowCompleted] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -1339,6 +1340,7 @@ const TaskGrid = () => {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [quickAddText, setQuickAddText] = useState('');
   const [quickAddTime, setQuickAddTime] = useState('');
+  const [quickAddAlarmMode, setQuickAddAlarmMode] = useState(false);
   const [quickTimeAnchor, setQuickTimeAnchor] = useState(null);
   const lastNowSyncRef = useRef(nowMs);
 
@@ -1601,6 +1603,60 @@ const TaskGrid = () => {
     }
     return history;
   };
+  const urgentFocusItems = useMemo(() => {
+    if (vacationMode) return [];
+    const nowDate = new Date(nowMs);
+    const items = [];
+    tasks.forEach((t) => {
+      if (!t || t.isPaused) return;
+      if (t.type === 'specific-days' && Array.isArray(t.specificDays) && !t.specificDays.includes(dayOfWeek)) {
+        return;
+      }
+      const isMainDone = t.type === 'general'
+        ? (t.completedDates || []).length > 0
+        : ((t.completedDates || []).includes(today) || Boolean(t.isShared && t.completedByMap && t.completedByMap[today]));
+      if (isMainDone) return;
+
+      const mainStatus = getTimeStatusForToday(t.dueTime, false, nowDate, resetHour || 3);
+      if (mainStatus && (mainStatus.state === 'overdue' || (mainStatus.state === 'soon' && mainStatus.minutesLeft <= 30))) {
+        items.push({
+          key: `main-${t.id}`,
+          kind: 'main',
+          taskId: t.id,
+          subTaskId: null,
+          title: t.title || 'Aufgabe',
+          parentTitle: null,
+          dueTime: mainStatus.dueTime,
+          state: mainStatus.state,
+          minutesLeft: mainStatus.minutesLeft,
+          alarmMode: Boolean(t.alarmMode),
+        });
+      }
+
+      if (Array.isArray(t.subTasks)) {
+        t.subTasks.forEach((st) => {
+          if (!st || st.completed || !st.dueTime) return;
+          const stStatus = getTimeStatusForToday(st.dueTime, false, nowDate, resetHour || 3);
+          if (stStatus && (stStatus.state === 'overdue' || (stStatus.state === 'soon' && stStatus.minutesLeft <= 30))) {
+            items.push({
+              key: `sub-${t.id}-${st.id}`,
+              kind: 'subtask',
+              taskId: t.id,
+              subTaskId: st.id,
+              title: st.title || 'Unteraufgabe',
+              parentTitle: t.title || 'Aufgabe',
+              dueTime: stStatus.dueTime,
+              state: stStatus.state,
+              minutesLeft: stStatus.minutesLeft,
+              alarmMode: Boolean(t.alarmMode),
+            });
+          }
+        });
+      }
+    });
+    return items.sort((a, b) => a.minutesLeft - b.minutesLeft);
+  }, [tasks, today, dayOfWeek, nowMs, resetHour, vacationMode]);
+
   const handleQuickAdd = async (e) => {
     e.preventDefault();
     if (!quickAddText.trim()) return;
@@ -1620,9 +1676,11 @@ const TaskGrid = () => {
       specificDays: [],
       dueTime: cleanTime,
       reminderOffsets: cleanTime ? DEFAULT_REMINDER_OFFSETS : undefined,
+      alarmMode: cleanTime ? quickAddAlarmMode : false,
     });
     setQuickAddText('');
     setQuickAddTime('');
+    setQuickAddAlarmMode(false);
   };
 
   const sensors = useSensors(
@@ -1858,6 +1916,136 @@ const TaskGrid = () => {
           </Box>
         </Box>
       )}
+
+      {/* In-App Fokus-Banner for overdue or soon-due tasks */}
+      {!vacationMode && urgentFocusItems.length > 0 && (() => {
+        const topItem = urgentFocusItems[0];
+        const isOverdue = topItem.state === 'overdue';
+        const urgencyColor = isOverdue ? muiTheme.palette.error.main : muiTheme.palette.warning.main;
+        const statusText = isOverdue
+          ? `Überfällig seit ${Math.abs(topItem.minutesLeft)} Min · bis ${topItem.dueTime}`
+          : (topItem.minutesLeft <= 0
+            ? `Jetzt fällig · bis ${topItem.dueTime}`
+            : `Fällig in ${topItem.minutesLeft} Min · bis ${topItem.dueTime}`);
+        return (
+          <Box
+            sx={{
+              p: 1.75,
+              borderRadius: '16px',
+              bgcolor: alpha(urgencyColor, isDark ? 0.14 : 0.08),
+              border: '1.5px solid',
+              borderColor: alpha(urgencyColor, isDark ? 0.45 : 0.35),
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1.5,
+              flexWrap: 'wrap',
+              '@keyframes focusPulse': {
+                '0%': { opacity: 1, transform: 'scale(1)' },
+                '50%': { opacity: 0.45, transform: 'scale(1.25)' },
+                '100%': { opacity: 1, transform: 'scale(1)' },
+              },
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, flex: 1, minWidth: 180 }}>
+              <Box
+                sx={{
+                  width: 10,
+                  height: 10,
+                  mt: 0.65,
+                  borderRadius: '50%',
+                  bgcolor: urgencyColor,
+                  flexShrink: 0,
+                  animation: 'focusPulse 1.8s ease-in-out infinite',
+                }}
+              />
+              <Box sx={{ minWidth: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mb: 0.2 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 800,
+                      fontSize: '0.68rem',
+                      letterSpacing: '0.07em',
+                      textTransform: 'uppercase',
+                      color: urgencyColor,
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {statusText}
+                  </Typography>
+                  {topItem.alarmMode && (
+                    <Box
+                      sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 0.3,
+                        px: 0.65,
+                        py: 0.05,
+                        borderRadius: '6px',
+                        bgcolor: alpha(urgencyColor, 0.2),
+                        color: urgencyColor,
+                        fontSize: '0.62rem',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <AlarmRoundedIcon sx={{ fontSize: 11 }} />
+                      Wecker
+                    </Box>
+                  )}
+                  {urgentFocusItems.length > 1 && (
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem', fontWeight: 600 }}>
+                      +{urgentFocusItems.length - 1} weitere
+                    </Typography>
+                  )}
+                </Box>
+                <Typography
+                  variant="subtitle2"
+                  sx={{
+                    fontFamily: (t) => t.typography.h5.fontFamily,
+                    fontWeight: 700,
+                    fontSize: '1rem',
+                    lineHeight: 1.25,
+                    color: 'text.primary',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {topItem.title}
+                </Typography>
+                {topItem.parentTitle && (
+                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
+                    Teil von: {topItem.parentTitle}
+                  </Typography>
+                )}
+              </Box>
+            </Box>
+
+            <Button
+              size="small"
+              variant="contained"
+              color="success"
+              startIcon={<CheckIcon sx={{ fontSize: 16 }} />}
+              onClick={() => {
+                if (topItem.kind === 'subtask' && topItem.subTaskId) {
+                  toggleSubTask(topItem.taskId, topItem.subTaskId);
+                } else {
+                  toggleTaskCompletion(topItem.taskId);
+                }
+              }}
+              sx={{
+                borderRadius: '10px',
+                px: 1.75,
+                py: 0.65,
+                fontWeight: 700,
+                fontSize: '0.78rem',
+                flexShrink: 0,
+              }}
+            >
+              Erledigt
+            </Button>
+          </Box>
+        );
+      })()}
 
       {/* Editorial Quick-Add Bar */}
       <Box
@@ -2434,8 +2622,51 @@ const TaskGrid = () => {
           sx={{ '& .MuiOutlinedInput-root': { borderRadius: '12px' } }}
         />
 
+        <Box
+          onClick={() => setQuickAddAlarmMode((prev) => !prev)}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 1,
+            px: 1.25,
+            py: 0.75,
+            borderRadius: '10px',
+            cursor: 'pointer',
+            userSelect: 'none',
+            bgcolor: quickAddAlarmMode
+              ? alpha(muiTheme.palette.error.main, isDark ? 0.18 : 0.1)
+              : 'background.surfaceVariant',
+            border: '1px solid',
+            borderColor: quickAddAlarmMode
+              ? alpha(muiTheme.palette.error.main, 0.4)
+              : 'transparent',
+            transition: 'all 0.15s ease',
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <AlarmRoundedIcon sx={{ fontSize: 16, color: quickAddAlarmMode ? 'error.main' : 'text.secondary' }} />
+            <Typography
+              variant="caption"
+              fontWeight={700}
+              sx={{ fontSize: '0.74rem', color: quickAddAlarmMode ? 'error.main' : 'text.primary' }}
+            >
+              Wecker-Modus
+            </Typography>
+          </Box>
+          <Typography
+            variant="caption"
+            fontWeight={700}
+            sx={{ fontSize: '0.68rem', color: quickAddAlarmMode ? 'error.main' : 'text.secondary' }}
+          >
+            {quickAddAlarmMode ? 'AN' : 'AUS'}
+          </Typography>
+        </Box>
+
         <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', lineHeight: 1.35 }}>
-          Erinnert automatisch 2× vorher (1 Std. &amp; 15 Min.).
+          {quickAddAlarmMode
+            ? '1. Erinnerung normal · letzte als Vollbild-Wecker auf Android.'
+            : 'Erinnert automatisch 2× vorher (1 Std. & 15 Min.).'}
         </Typography>
       </Popover>
 

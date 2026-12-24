@@ -646,6 +646,7 @@ export const TaskProvider = ({ children }) => {
       hasTimer: false,
       dueTime: normalizeDueTime(taskData.dueTime),
       reminderOffsets: normalizeReminderOffsets(taskData.reminderOffsets),
+      alarmMode: Boolean(taskData.alarmMode),
       subTasks: normalizedSubTasks,
       completedDates: [],
       partialCompletions: {},
@@ -677,6 +678,9 @@ export const TaskProvider = ({ children }) => {
     }
     if ('reminderOffsets' in normalizedUpdates) {
       normalizedUpdates.reminderOffsets = normalizeReminderOffsets(normalizedUpdates.reminderOffsets);
+    }
+    if ('alarmMode' in normalizedUpdates) {
+      normalizedUpdates.alarmMode = Boolean(normalizedUpdates.alarmMode);
     }
     if (Array.isArray(normalizedUpdates.subTasks)) {
       normalizedUpdates.subTasks = normalizedUpdates.subTasks.map((st) => ({

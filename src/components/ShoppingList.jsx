@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   Box, Typography, TextField, Button, IconButton, Select, MenuItem,
   CircularProgress, Divider, Checkbox, Dialog, DialogTitle, DialogContent,
-  DialogActions, Chip, Avatar, Tooltip, Collapse, Paper, InputBase
+  DialogActions, Chip, Avatar, Tooltip, Collapse, Paper, InputBase, LinearProgress
 } from '@mui/material';
 import { useTheme, alpha } from '@mui/material/styles';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
@@ -22,6 +22,9 @@ import CheckIcon from '@mui/icons-material/Check';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import CloudOffIcon from '@mui/icons-material/CloudOff';
+import StorefrontIcon from '@mui/icons-material/Storefront';
+import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
+import CloseIcon from '@mui/icons-material/Close';
 import { startOfWeek, parseISO } from 'date-fns';
 import { normalizeDesignStyle } from '../utils/shelfStyles';
 import { syncNativeShopping } from '../utils/nativeBridge';
@@ -37,6 +40,34 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 
 const UNITS = ['x', 'kg', 'g', 'L', 'ml', 'Pkg.'];
+
+const UNIT_ALIAS_MAP = {
+  kg: 'kg',
+  g: 'g',
+  l: 'L',
+  ml: 'ml',
+  pkg: 'Pkg.',
+  'pkg.': 'Pkg.',
+  x: 'x',
+  '×': 'x',
+};
+
+const parseQuickShoppingInput = (rawText, currentQty = '1', currentUnit = 'x') => {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) return { text: '', quantity: currentQty, unit: currentUnit };
+  if (String(currentQty || '1').trim() !== '1' || currentUnit !== 'x') {
+    return { text: trimmed, quantity: currentQty, unit: currentUnit };
+  }
+  const match = /^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|pkg\.?|x|×)\s+(.+)$/i.exec(trimmed);
+  if (!match) {
+    return { text: trimmed, quantity: currentQty, unit: currentUnit };
+  }
+  const qty = match[1].replace(',', '.');
+  const unit = UNIT_ALIAS_MAP[match[2].toLowerCase()] || 'x';
+  const name = match[3].trim();
+  if (!name) return { text: trimmed, quantity: currentQty, unit: currentUnit };
+  return { text: name, quantity: qty, unit };
+};
 
 function SortableItem({ item, toggleItem, deleteItem, adjustQuantity, designStyle = 'katalog', accent, isOverlay = false }) {
   const theme = useTheme();
@@ -455,6 +486,152 @@ function CategorySection({ id, title, items, toggleItem, deleteItem, adjustQuant
   );
 }
 
+function InStoreItemCard({ item, toggleItem, adjustQuantity, accent }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const resolvedAccent = accent || theme.palette.primary.main;
+  const quantityLabel = item.quantity && item.quantity !== '1' && item.unit === 'x'
+    ? `${item.quantity}×`
+    : item.quantity && item.unit !== 'x'
+    ? `${item.quantity} ${item.unit}`
+    : '';
+
+  return (
+    <Box
+      onClick={() => toggleItem && toggleItem(item.id, item.completed)}
+      sx={{
+        minHeight: 60,
+        px: 1.75,
+        py: 1.15,
+        borderRadius: '16px',
+        bgcolor: 'background.paper',
+        border: '1px solid',
+        borderColor: 'divider',
+        borderLeft: '4px solid',
+        borderLeftColor: resolvedAccent,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1.5,
+        cursor: 'pointer',
+        userSelect: 'none',
+        transition: 'transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease',
+        '&:active': {
+          transform: 'scale(0.985)',
+          bgcolor: alpha(theme.palette.success.main, isDark ? 0.14 : 0.08),
+        },
+      }}
+    >
+      <Box
+        sx={{
+          width: 28,
+          height: 28,
+          borderRadius: '50%',
+          border: '2px solid',
+          borderColor: resolvedAccent,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+        }}
+      />
+
+      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.9, flexWrap: 'wrap' }}>
+        {quantityLabel && (
+          <Box
+            component="span"
+            sx={{
+              px: 0.9,
+              py: 0.2,
+              borderRadius: '8px',
+              bgcolor: alpha(resolvedAccent, isDark ? 0.22 : 0.12),
+              color: resolvedAccent,
+              fontSize: '0.8rem',
+              fontWeight: 800,
+              fontVariantNumeric: 'tabular-nums',
+              flexShrink: 0,
+            }}
+          >
+            {quantityLabel}
+          </Box>
+        )}
+        <Typography
+          variant="body1"
+          sx={{
+            fontSize: '1rem',
+            fontWeight: 600,
+            color: 'text.primary',
+            lineHeight: 1.25,
+            wordBreak: 'break-word',
+          }}
+        >
+          {item.text}
+        </Typography>
+      </Box>
+
+      {adjustQuantity && (
+        <Box
+          onClick={(e) => e.stopPropagation()}
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            borderRadius: '10px',
+            bgcolor: 'background.surfaceVariant',
+            border: '1px solid',
+            borderColor: 'divider',
+            p: 0.25,
+            flexShrink: 0,
+          }}
+        >
+          <Box
+            component="button"
+            type="button"
+            aria-label="Menge verringern"
+            onClick={() => adjustQuantity(item, -1)}
+            sx={{
+              border: 'none',
+              bgcolor: 'transparent',
+              color: 'text.secondary',
+              width: 30,
+              height: 30,
+              borderRadius: '8px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              fontSize: '1.05rem',
+              fontWeight: 700,
+            }}
+          >
+            −
+          </Box>
+          <Box
+            component="button"
+            type="button"
+            aria-label="Menge erhöhen"
+            onClick={() => adjustQuantity(item, 1)}
+            sx={{
+              border: 'none',
+              bgcolor: 'transparent',
+              color: 'primary.main',
+              width: 30,
+              height: 30,
+              borderRadius: '8px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              fontSize: '1.05rem',
+              fontWeight: 700,
+            }}
+          >
+            +
+          </Box>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
 const ShoppingList = () => {
   const { user } = useAuth();
   const { allUsersDB = [], userDisplayName, designStyle } = useTaskContext();
@@ -465,6 +642,51 @@ const ShoppingList = () => {
   const isBuchhandlung = currentDesign === 'buchhandlung';
 
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [inStoreMode, setInStoreMode] = useState(false);
+  const [inStoreAddExpanded, setInStoreAddExpanded] = useState(false);
+  const [wakeLockActive, setWakeLockActive] = useState(false);
+
+  useEffect(() => {
+    if (!inStoreMode) {
+      setWakeLockActive(false);
+      return undefined;
+    }
+    let cancelled = false;
+    let sentinel = null;
+    const requestWakeLock = async () => {
+      if (typeof navigator === 'undefined' || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') {
+        return;
+      }
+      try {
+        sentinel = await navigator.wakeLock.request('screen');
+        if (cancelled) {
+          sentinel.release().catch(() => {});
+          return;
+        }
+        setWakeLockActive(true);
+        sentinel.addEventListener('release', () => {
+          if (!cancelled) setWakeLockActive(false);
+        });
+      } catch {
+        if (!cancelled) setWakeLockActive(false);
+      }
+    };
+    const handleVisibility = () => {
+      if (!cancelled && document.visibilityState === 'visible') {
+        requestWakeLock();
+      }
+    };
+    requestWakeLock();
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (sentinel) {
+        sentinel.release().catch(() => {});
+      }
+      setWakeLockActive(false);
+    };
+  }, [inStoreMode]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -648,9 +870,12 @@ const ShoppingList = () => {
   const handleAddItem = (e) => {
     e.preventDefault();
     if (!newItemText.trim() || !user || !activeList) return;
-    addItemToList(newItemText, newQuantity, newUnit, newCategory);
+    const parsed = parseQuickShoppingInput(newItemText, newQuantity, newUnit);
+    addItemToList(parsed.text, parsed.quantity, parsed.unit, newCategory);
     setNewItemText('');
     setNewQuantity('1');
+    setNewUnit('x');
+    if (inStoreMode) setInStoreAddExpanded(false);
   };
 
   const toggleItem = (id, currentStatus) => {
@@ -847,8 +1072,17 @@ const ShoppingList = () => {
                 Einloggen um die Einkaufsliste zu nutzen.
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.84rem', maxWidth: 320 }}>
-                Gemeinsame Listen, Häufig-gekauft-Vorschläge und Widget-Synchronisation stehen nach der Anmeldung bereit.
+                Gemeinsame Listen, „Im Laden“-Modus (große Einhand-Zeilen &amp; Display bleibt an), Smart-Eingabe wie „2kg Äpfel“ und Widget-Sync stehen nach der Anmeldung bereit.
               </Typography>
+              <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', justifyContent: 'center', pt: 0.5 }}>
+                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, px: 1.05, py: 0.3, borderRadius: '8px', bgcolor: alpha(theme.palette.success.main, isDark ? 0.16 : 0.1), color: 'success.main', fontSize: '0.7rem', fontWeight: 700 }}>
+                  <StorefrontIcon sx={{ fontSize: 13 }} />
+                  Im Laden-Modus
+                </Box>
+                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, px: 1.05, py: 0.3, borderRadius: '8px', bgcolor: alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1), color: 'primary.main', fontSize: '0.7rem', fontWeight: 700 }}>
+                  2kg Äpfel → Smart
+                </Box>
+              </Box>
             </Box>
           </Box>
         </Box>
@@ -991,7 +1225,43 @@ const ShoppingList = () => {
           {allLists.map(l => <MenuItem key={l.id} value={l.id}>{l.name || 'Einkaufsliste'}</MenuItem>)}
         </Select>
 
-        {activeList && (isKatalog || isBuchhandlung) && (
+        {activeList && (
+          <Box
+            onClick={() => {
+              setInStoreMode((prev) => {
+                if (prev) setInStoreAddExpanded(false);
+                return !prev;
+              });
+            }}
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.55,
+              px: 1.15,
+              py: 0.45,
+              borderRadius: isKatalog ? '8px' : '10px',
+              cursor: 'pointer',
+              userSelect: 'none',
+              flexShrink: 0,
+              fontSize: '0.73rem',
+              fontWeight: 700,
+              bgcolor: inStoreMode
+                ? theme.palette.success.main
+                : alpha(theme.palette.primary.main, isDark ? 0.16 : 0.1),
+              color: inStoreMode ? (isDark ? '#171412' : '#FFFFFF') : 'primary.main',
+              border: '1px solid',
+              borderColor: inStoreMode
+                ? theme.palette.success.main
+                : alpha(theme.palette.primary.main, 0.3),
+              transition: 'all 0.16s ease',
+            }}
+          >
+            <StorefrontIcon sx={{ fontSize: 15 }} />
+            <span>{inStoreMode ? 'Im Laden' : 'Einkaufen'}</span>
+          </Box>
+        )}
+
+        {activeList && !inStoreMode && (isKatalog || isBuchhandlung) && (
           <Box
             sx={{
               px: 1,
@@ -1118,8 +1388,84 @@ const ShoppingList = () => {
         </Box>
       ) : (
         <>
-          {/* Schnell-Chips: Häufig gekauft */}
-          {(() => {
+          {/* Wagen-Fortschrittskarte („Im Wagen“) */}
+          {(totalOpenCount > 0 || completedItems.length > 0) && (() => {
+            const totalAll = totalOpenCount + completedItems.length;
+            const cartPct = totalAll === 0 ? 0 : Math.round((completedItems.length / totalAll) * 100);
+            const allInCart = totalOpenCount === 0 && completedItems.length > 0;
+            return (
+              <Box
+                sx={{
+                  mb: 2.25,
+                  p: inStoreMode ? 1.85 : 1.35,
+                  borderRadius: isKatalog ? '14px' : '16px',
+                  bgcolor: allInCart
+                    ? alpha(theme.palette.success.main, isDark ? 0.16 : 0.1)
+                    : 'background.paper',
+                  border: '1px solid',
+                  borderColor: allInCart ? alpha(theme.palette.success.main, 0.4) : 'divider',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 1,
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.9 }}>
+                    <Typography
+                      variant="subtitle2"
+                      sx={{
+                        fontFamily: (t) => t.typography.h5.fontFamily,
+                        fontWeight: 700,
+                        fontSize: inStoreMode ? '1.05rem' : '0.92rem',
+                        color: allInCart ? 'success.main' : 'text.primary',
+                      }}
+                    >
+                      {allInCart ? 'Alles im Wagen ✓' : `${completedItems.length} / ${totalAll} im Wagen`}
+                    </Typography>
+                    {inStoreMode && wakeLockActive && (
+                      <Box
+                        sx={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 0.4,
+                          px: 0.85,
+                          py: 0.18,
+                          borderRadius: '8px',
+                          bgcolor: alpha(theme.palette.warning.main, isDark ? 0.18 : 0.12),
+                          color: 'warning.main',
+                          fontSize: '0.67rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <LightModeOutlinedIcon sx={{ fontSize: 12 }} />
+                        Display bleibt an
+                      </Box>
+                    )}
+                  </Box>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 800,
+                      fontVariantNumeric: 'tabular-nums',
+                      color: allInCart ? 'success.main' : 'primary.main',
+                      fontSize: '0.78rem',
+                    }}
+                  >
+                    {cartPct}%
+                  </Typography>
+                </Box>
+                <LinearProgress
+                  variant="determinate"
+                  value={cartPct}
+                  color={allInCart ? 'success' : 'primary'}
+                  sx={{ height: inStoreMode ? 7 : 5, borderRadius: 9999 }}
+                />
+              </Box>
+            );
+          })()}
+
+          {/* Schnell-Chips: Häufig gekauft (Plan-Modus) */}
+          {!inStoreMode && (() => {
             const openTextSet = new Set(
               items.filter(i => !i.completed).map(i => (i.text || '').trim().toLowerCase())
             );
@@ -1199,53 +1545,136 @@ const ShoppingList = () => {
             );
           })()}
 
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragStart={(e) => setActiveDragId(e.active.id)}
-            onDragEnd={handleDragEnd}
-          >
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: isKatalog ? 2.25 : 3 }}>
-              <CategorySection
-                id="daily-container"
-                title="Täglicher Einkauf"
-                items={dailyItems}
-                toggleItem={toggleItem}
-                deleteItem={deleteItem}
-                adjustQuantity={adjustQuantity}
-                accent={theme.palette.primary.main}
-                designStyle={currentDesign}
-              />
-              <CategorySection
-                id="general-container"
-                title="Allgemein"
-                items={generalItems}
-                toggleItem={toggleItem}
-                deleteItem={deleteItem}
-                adjustQuantity={adjustQuantity}
-                accent={theme.palette.secondary.main}
-                designStyle={currentDesign}
-              />
-            </Box>
-
-            <DragOverlay>
-              {activeDragId && (
+          {inStoreMode ? (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.25 }}>
+              {totalOpenCount === 0 && (
                 <Box
                   sx={{
-                    bgcolor: 'background.paper',
-                    boxShadow: 6,
-                    borderRadius: isKatalog || isBuchhandlung ? '14px' : '16px',
+                    p: 3.5,
+                    borderRadius: '18px',
+                    bgcolor: alpha(theme.palette.success.main, isDark ? 0.12 : 0.08),
                     border: '1px solid',
-                    borderColor: 'primary.main',
-                    px: 1.5,
-                    py: 0.75,
+                    borderColor: alpha(theme.palette.success.main, 0.35),
+                    textAlign: 'center',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 1,
                   }}
                 >
-                  <SortableItem item={items.find(i => i.id === activeDragId)} designStyle={currentDesign} isOverlay />
+                  <CheckCircleIcon sx={{ fontSize: 38, color: 'success.main' }} />
+                  <Typography variant="h6" sx={{ fontFamily: (t) => t.typography.h5.fontFamily, fontWeight: 700 }}>
+                    Einkauf komplett!
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Alle Artikel liegen im Wagen. Unten kannst du jederzeit noch etwas spontan ergänzen.
+                  </Typography>
                 </Box>
               )}
-            </DragOverlay>
-          </DndContext>
+
+              {dailyItems.length > 0 && (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      px: 0.5,
+                      color: 'primary.main',
+                      fontWeight: 800,
+                      fontSize: '0.7rem',
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Täglicher Einkauf · {dailyItems.length}
+                  </Typography>
+                  {dailyItems.map((item) => (
+                    <InStoreItemCard
+                      key={item.id}
+                      item={item}
+                      toggleItem={toggleItem}
+                      adjustQuantity={adjustQuantity}
+                      accent={theme.palette.primary.main}
+                    />
+                  ))}
+                </Box>
+              )}
+
+              {generalItems.length > 0 && (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      px: 0.5,
+                      color: 'secondary.main',
+                      fontWeight: 800,
+                      fontSize: '0.7rem',
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Allgemein · {generalItems.length}
+                  </Typography>
+                  {generalItems.map((item) => (
+                    <InStoreItemCard
+                      key={item.id}
+                      item={item}
+                      toggleItem={toggleItem}
+                      adjustQuantity={adjustQuantity}
+                      accent={theme.palette.secondary.main}
+                    />
+                  ))}
+                </Box>
+              )}
+            </Box>
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragStart={(e) => setActiveDragId(e.active.id)}
+              onDragEnd={handleDragEnd}
+            >
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: isKatalog ? 2.25 : 3 }}>
+                <CategorySection
+                  id="daily-container"
+                  title="Täglicher Einkauf"
+                  items={dailyItems}
+                  toggleItem={toggleItem}
+                  deleteItem={deleteItem}
+                  adjustQuantity={adjustQuantity}
+                  accent={theme.palette.primary.main}
+                  designStyle={currentDesign}
+                />
+                <CategorySection
+                  id="general-container"
+                  title="Allgemein"
+                  items={generalItems}
+                  toggleItem={toggleItem}
+                  deleteItem={deleteItem}
+                  adjustQuantity={adjustQuantity}
+                  accent={theme.palette.secondary.main}
+                  designStyle={currentDesign}
+                />
+              </Box>
+
+              <DragOverlay>
+                {activeDragId && (
+                  <Box
+                    sx={{
+                      bgcolor: 'background.paper',
+                      boxShadow: 6,
+                      borderRadius: isKatalog || isBuchhandlung ? '14px' : '16px',
+                      border: '1px solid',
+                      borderColor: 'primary.main',
+                      px: 1.5,
+                      py: 0.75,
+                    }}
+                  >
+                    <SortableItem item={items.find(i => i.id === activeDragId)} designStyle={currentDesign} isOverlay />
+                  </Box>
+                )}
+              </DragOverlay>
+            </DndContext>
+          )}
 
           {/* Erledigte */}
           <Box sx={{ mt: 2.5 }}>
@@ -1345,8 +1774,39 @@ const ShoppingList = () => {
         </>
       )}
 
-      {/* ── Floating add bar ── */}
-      {activeList && (
+      {/* ── Floating add bar (collapses to pill in In-Store mode) ── */}
+      {activeList && inStoreMode && !inStoreAddExpanded && (
+        <Box
+          onClick={() => setInStoreAddExpanded(true)}
+          sx={{
+            position: 'fixed',
+            bottom: { xs: 86, sm: 90, md: 28 },
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 1200,
+            px: 2.25,
+            py: 1.1,
+            borderRadius: 9999,
+            bgcolor: 'primary.main',
+            color: 'primary.contrastText',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.75,
+            fontWeight: 700,
+            fontSize: '0.88rem',
+            cursor: 'pointer',
+            userSelect: 'none',
+            boxShadow: isDark ? '0 8px 24px rgba(0,0,0,0.55)' : '0 8px 20px rgba(38,31,26,0.22)',
+            transition: 'transform 0.14s ease',
+            '&:active': { transform: 'translateX(-50%) scale(0.96)' },
+          }}
+        >
+          <AddIcon sx={{ fontSize: 19 }} />
+          <span>Spontan hinzufügen</span>
+        </Box>
+      )}
+
+      {activeList && (!inStoreMode || inStoreAddExpanded) && (
         <Paper
           component="form"
           onSubmit={handleAddItem}
@@ -1360,9 +1820,9 @@ const ShoppingList = () => {
             maxWidth: 580,
             borderRadius: isKatalog ? '14px' : (isBuchhandlung ? '16px' : 9999),
             display: 'grid',
-            gridTemplateColumns: 'auto auto auto auto 1fr auto',
+            gridTemplateColumns: inStoreMode ? 'auto auto auto auto 1fr auto auto' : 'auto auto auto auto 1fr auto',
             alignItems: 'center',
-            gap: 1,
+            gap: 0.85,
             pl: isKatalog ? 1.75 : 2,
             pr: 0.75,
             py: 0.65,
@@ -1421,13 +1881,25 @@ const ShoppingList = () => {
 
           {/* 5. Item name */}
           <InputBase
-            placeholder="Artikel hinzufügen..."
+            placeholder="Artikel oder z.B. 2kg Äpfel..."
             value={newItemText}
             onChange={(e) => setNewItemText(e.target.value)}
+            autoFocus={inStoreMode && inStoreAddExpanded}
             autoComplete="off"
             fullWidth
             sx={{ minWidth: 0, input: { fontSize: '0.92rem' } }}
           />
+
+          {/* Optional close in In-Store mode */}
+          {inStoreMode && (
+            <IconButton
+              size="small"
+              onClick={() => setInStoreAddExpanded(false)}
+              sx={{ color: 'text.secondary', width: 30, height: 30 }}
+            >
+              <CloseIcon sx={{ fontSize: 17 }} />
+            </IconButton>
+          )}
 
           {/* 6. Submit */}
           <IconButton

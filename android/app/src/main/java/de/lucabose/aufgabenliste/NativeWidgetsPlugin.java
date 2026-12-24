@@ -81,6 +81,7 @@ public class NativeWidgetsPlugin extends Plugin {
         WidgetDataStore.saveTasks(ctx, tasksJson, doneToday, totalToday);
         TasksCompactWidgetProvider.refreshAll(ctx);
         DailyOverviewWidgetProvider.refreshAll(ctx);
+        FocusDeadlineWidgetProvider.refreshAll(ctx);
         call.resolve();
     }
 

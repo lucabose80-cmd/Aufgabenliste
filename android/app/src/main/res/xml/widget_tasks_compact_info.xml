@@ -6,5 +6,7 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_tasks_compact"
+    android:previewImage="@drawable/widget_preview_tasks_compact"
+    android:description="@string/widget_desc_tasks_compact"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

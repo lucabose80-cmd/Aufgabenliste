@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import {
   Box, Card, Typography, TextField, MenuItem, Button,
   IconButton, Stack, Select, FormControl, InputLabel, OutlinedInput, Chip,
-  Collapse, Tooltip
+  Collapse, Tooltip, Switch
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
@@ -15,6 +15,7 @@ import ClearIcon from '@mui/icons-material/Clear';
 import CloseIcon from '@mui/icons-material/Close';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
+import AlarmRoundedIcon from '@mui/icons-material/AlarmRounded';
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOutlined';
 import { isNativeAndroid, requestNativeNotificationPermission } from '../utils/nativeBridge';
@@ -66,6 +67,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
   const [reminderOffsets, setReminderOffsets] = useState(() =>
     normalizeReminderOffsets(initialTask?.reminderOffsets)
   );
+  const [alarmMode, setAlarmMode] = useState(Boolean(initialTask?.alarmMode));
   const [subTasks, setSubTasks] = useState(() => normalizeSubTasksList(initialTask?.subTasks));
   const [currentSubTask, setCurrentSubTask] = useState('');
   const [currentSubTaskTime, setCurrentSubTaskTime] = useState('');
@@ -112,6 +114,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
     setSpecificDays([]);
     setDueTime('');
     setReminderOffsets([...DEFAULT_REMINDER_OFFSETS]);
+    setAlarmMode(false);
     setSubTasks([]);
     setCurrentSubTask('');
     setCurrentSubTaskTime('');
@@ -191,6 +194,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
       specificDays,
       dueTime: cleanDueTime,
       reminderOffsets: normalizeReminderOffsets(reminderOffsets),
+      alarmMode: Boolean(alarmMode),
       subTasks: formattedSubTasks,
       isShared,
       members: newMembers,
@@ -220,6 +224,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
     setSpecificDays(task.specificDays || []);
     setDueTime(normalizeDueTime(task.dueTime) || '');
     setReminderOffsets(normalizeReminderOffsets(task.reminderOffsets));
+    setAlarmMode(Boolean(task.alarmMode));
     setSubTasks(normalizeSubTasksList(task.subTasks));
     setCurrentSubTask('');
     setCurrentSubTaskTime('');
@@ -516,6 +521,53 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                       );
                     })}
                   </Box>
+
+                  {reminderOffsets.length > 0 && (
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1.5,
+                        px: 1.5,
+                        py: 0.9,
+                        borderRadius: '12px',
+                        bgcolor: alarmMode
+                          ? alpha(muiTheme.palette.error.main, isDark ? 0.16 : 0.08)
+                          : 'background.paper',
+                        border: '1px solid',
+                        borderColor: alarmMode
+                          ? alpha(muiTheme.palette.error.main, 0.35)
+                          : 'divider',
+                        transition: 'all 0.18s ease',
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
+                        <AlarmRoundedIcon
+                          sx={{
+                            fontSize: 19,
+                            mt: 0.15,
+                            flexShrink: 0,
+                            color: alarmMode ? 'error.main' : 'text.secondary',
+                          }}
+                        />
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="caption" fontWeight={700} sx={{ display: 'block', fontSize: '0.78rem', color: alarmMode ? 'error.main' : 'text.primary' }}>
+                            Wecker-Modus (Vollbild-Alarm)
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.69rem', lineHeight: 1.3 }}>
+                            1. Erinnerung normal · letzte Erinnerung weckt auf Android als Vollbild-Wecker (mit Abhaken &amp; +10 Min).
+                          </Typography>
+                        </Box>
+                      </Box>
+                      <Switch
+                        size="small"
+                        color="error"
+                        checked={alarmMode}
+                        onChange={(e) => setAlarmMode(e.target.checked)}
+                      />
+                    </Box>
+                  )}
                 </Box>
               </Collapse>
             </Box>

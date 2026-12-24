@@ -4,4 +4,10 @@
     <string name="title_activity_main">Aufgabenliste</string>
     <string name="package_name">de.lucabose.aufgabenliste</string>
     <string name="custom_url_scheme">de.lucabose.aufgabenliste</string>
+    <string name="widget_desc_reading_timer">Lese-Timer mit Buchcover, Schnellstart und Buch-Umschalter</string>
+    <string name="widget_desc_tasks_compact">Offene Aufgaben mit Fortschritt und 1-Tap-Abhaken</string>
+    <string name="widget_desc_shopping">Einkaufsliste direkt auf dem Homescreen abhaken</string>
+    <string name="widget_desc_reading_stats">Buchfortschritt, Tagesziel und aktuelle Leseserie</string>
+    <string name="widget_desc_daily_overview">Aufgaben, Lesen und Einkauf auf einen Blick</string>
+    <string name="widget_desc_focus_deadline">Nächste Frist mit Uhrzeit und 1-Tap-Erledigen</string>
 </resources>

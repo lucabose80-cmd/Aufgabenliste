@@ -65,6 +65,7 @@ public class TaskReminderScheduler {
             String taskId = item.optString("taskId", "");
             String subTaskId = item.optString("subTaskId", "");
             boolean isFinal = item.optBoolean("isFinal", false);
+            boolean alarmMode = item.optBoolean("alarmMode", false);
 
             int reqCode = 50000 + Math.abs(id.hashCode() % 100000);
             while (usedCodes.contains(reqCode)) {
@@ -81,6 +82,7 @@ public class TaskReminderScheduler {
             intent.putExtra("task_id", taskId);
             intent.putExtra("subtask_id", subTaskId);
             intent.putExtra("is_final", isFinal);
+            intent.putExtra("alarm_mode", alarmMode);
             intent.putExtra("notification_id", reqCode);
 
             PendingIntent pending = PendingIntent.getBroadcast(
@@ -96,6 +98,45 @@ public class TaskReminderScheduler {
         }
 
         prefs(ctx).edit().putStringSet(KEY_ACTIVE_REQUEST_CODES, scheduledCodes).apply();
+    }
+
+    public static synchronized void scheduleSnoozeAlarm(
+            Context ctx,
+            String taskId,
+            String subTaskId,
+            String title,
+            String body,
+            String dueTime,
+            boolean alarmMode,
+            int minutes
+    ) {
+        if (ctx == null) return;
+        AlarmManager alarmManager = (AlarmManager) ctx.getApplicationContext().getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+
+        long triggerAtMs = System.currentTimeMillis() + Math.max(1, minutes) * 60_000L;
+        int reqCode = 160000 + (int) ((System.currentTimeMillis() / 1000L) % 30000);
+
+        Intent intent = new Intent(ctx.getApplicationContext(), TaskReminderReceiver.class);
+        intent.setAction(TaskReminderReceiver.ACTION_FIRE_REMINDER);
+        intent.putExtra("reminder_id", "snooze_" + reqCode);
+        intent.putExtra("title", title != null ? title : "Erinnerung");
+        intent.putExtra("body", body != null ? body : "");
+        intent.putExtra("due_time", dueTime != null ? dueTime : "");
+        intent.putExtra("task_id", taskId != null ? taskId : "");
+        intent.putExtra("subtask_id", subTaskId != null ? subTaskId : "");
+        intent.putExtra("is_final", true);
+        intent.putExtra("alarm_mode", alarmMode);
+        intent.putExtra("notification_id", reqCode);
+
+        PendingIntent pending = PendingIntent.getBroadcast(
+            ctx.getApplicationContext(),
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        scheduleAlarm(alarmManager, triggerAtMs, pending);
     }
 
     private static void scheduleAlarm(AlarmManager alarmManager, long triggerAtMs, PendingIntent pending) {

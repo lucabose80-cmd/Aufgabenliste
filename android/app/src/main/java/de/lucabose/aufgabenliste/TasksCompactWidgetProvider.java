@@ -65,6 +65,7 @@ public class TasksCompactWidgetProvider extends AppWidgetProvider {
                 WidgetDataStore.completeTaskOptimistically(context, taskId);
                 refreshAll(context);
                 DailyOverviewWidgetProvider.refreshAll(context);
+                FocusDeadlineWidgetProvider.refreshAll(context);
             }
         }
     }

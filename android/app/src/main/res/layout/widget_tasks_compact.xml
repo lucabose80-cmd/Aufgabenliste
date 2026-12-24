@@ -5,14 +5,14 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_dark"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="13dp">
 
     <!-- Editorial Paper Header -->
     <LinearLayout
         android:id="@+id/layout_tasks_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="6dp"
+        android:layout_marginBottom="7dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -24,18 +24,18 @@
             android:fontFamily="serif"
             android:text="Aufgaben"
             android:textColor="#F3ECE4"
-            android:textSize="14sp"
+            android:textSize="14.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_tasks_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/widget_btn_surface"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
+            android:background="@drawable/widget_pill_terracotta"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
             android:text="0 offen"
             android:textColor="#D9825B"
             android:textSize="10sp"
@@ -47,7 +47,7 @@
         android:id="@+id/pb_tasks_terracotta"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
+        android:layout_height="6dp"
         android:layout_marginBottom="8dp"
         android:max="100"
         android:progress="0"
@@ -58,7 +58,7 @@
         android:id="@+id/pb_tasks_sage"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
+        android:layout_height="6dp"
         android:layout_marginBottom="8dp"
         android:max="100"
         android:progress="100"

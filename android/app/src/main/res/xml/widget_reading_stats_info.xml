@@ -8,5 +8,7 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_reading_stats"
+    android:previewImage="@drawable/widget_preview_reading_stats"
+    android:description="@string/widget_desc_reading_stats"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />
