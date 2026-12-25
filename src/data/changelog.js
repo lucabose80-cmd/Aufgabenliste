@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.11.3';
+export const APP_VERSION = '2.11.4';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.4',
+    date: '25.12.2026',
+    title: 'Auto-Sync mit Kanji-Trainer & Bunpou-Trainer',
+    highlights: [
+      'Neue App-Verknüpfung in den Einstellungen: Über den gemeinsamen Sync-Code lassen sich Kanji-Trainer und Bunpou-Trainer direkt mit Aufgabenliste koppeln.',
+      'Tägliche Aufgaben können jetzt mit Kanji-Trainer, Bunpou-Trainer oder beiden verknüpft werden und zeigen den heutigen Live-Fortschritt direkt als klickbares Badge an.',
+      'Sobald dein Tagesziel in den verknüpften Apps erreicht ist, hakt sich die tägliche Aufgabe automatisch von selbst ab.',
+    ],
+  },
   {
     version: '2.11.3',
     date: '24.12.2026',

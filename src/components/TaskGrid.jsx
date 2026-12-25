@@ -38,7 +38,7 @@ import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import ClearIcon from '@mui/icons-material/Clear';
 import TaskCreator from './TaskCreator';
-import { isNativeAndroid, requestNativeNotificationPermission } from '../utils/nativeBridge';
+import { isNativeAndroid, requestNativeNotificationPermission, openExternalUrl } from '../utils/nativeBridge';
 import {
   DEFAULT_REMINDER_OFFSETS,
   QUICK_TIME_PRESETS,
@@ -49,6 +49,7 @@ import {
   computeReminderClockTimes,
 } from '../utils/taskReminders';
 import { getTaskCompletionRatioForDate, computeTaskConsistencyScore } from '../utils/taskScoring';
+import { normalizeSyncSource, evaluateSyncStatusForDate, getSyncSourceMeta } from '../utils/nihongoSync';
 
 const formatLocalYmd = (date) => {
   const y = date.getFullYear();
@@ -132,7 +133,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
     }
   };
 
-  const { toggleTaskCompletion, toggleSubTask, updateTask, categories, resetHour } = useTaskContext();
+  const { toggleTaskCompletion, toggleSubTask, updateTask, categories, resetHour, nihongoDailyStatus, nihongoSyncCode } = useTaskContext();
 
   const handleTouchEnd = () => {
     clearLongPress();
@@ -729,6 +730,50 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                   </Box>
                 </MuiTooltip>
               )}
+
+              {(() => {
+                const autoSyncSource = task.type !== 'general' ? normalizeSyncSource(task.autoSyncSource) : null;
+                if (!autoSyncSource) return null;
+                const autoSyncMeta = getSyncSourceMeta(autoSyncSource);
+                const autoSyncStatus = nihongoSyncCode
+                  ? evaluateSyncStatusForDate(nihongoDailyStatus, autoSyncSource, today)
+                  : null;
+                const pillLabel = autoSyncStatus ? autoSyncStatus.shortLabel : 'Sync-Code fehlt';
+                const tooltipTitle = autoSyncStatus
+                  ? `${autoSyncStatus.label}${autoSyncMeta?.url ? ' — tippen zum Öffnen' : ''}`
+                  : 'Bitte Sync-Code in den Einstellungen hinterlegen';
+                const paletteKey = autoSyncStatus?.completed
+                  ? 'success'
+                  : (!nihongoSyncCode ? 'warning' : 'primary');
+                return (
+                  <MuiTooltip title={tooltipTitle}>
+                    <Box
+                      component="span"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (autoSyncMeta?.url) openExternalUrl(autoSyncMeta.url);
+                      }}
+                      sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        px: 0.9,
+                        py: 0.15,
+                        borderRadius: 9999,
+                        fontSize: '0.7rem',
+                        fontWeight: 600,
+                        fontVariantNumeric: 'tabular-nums',
+                        cursor: autoSyncMeta?.url ? 'pointer' : 'default',
+                        color: `${paletteKey}.main`,
+                        bgcolor: (t) => alpha(t.palette[paletteKey].main, t.palette.mode === 'dark' ? 0.18 : 0.12),
+                        border: '1px solid',
+                        borderColor: (t) => alpha(t.palette[paletteKey].main, 0.3),
+                      }}
+                    >
+                      {pillLabel}
+                    </Box>
+                  </MuiTooltip>
+                );
+              })()}
 
               {isCompact && headerTimePill}
             </Box>

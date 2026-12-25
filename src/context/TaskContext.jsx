@@ -32,6 +32,16 @@ import { normalizeDueTime, normalizeReminderOffsets, buildUpcomingReminders } fr
 import { normalizeDesignStyle } from '../utils/shelfStyles';
 import { computeSubTaskRatio, withUpdatedPartialCompletion } from '../utils/taskScoring';
 import { fireSafeConfetti, resetSafeConfetti } from '../utils/safeConfetti';
+import {
+  NIHONGO_SYNC_CODE_KEY,
+  normalizeSyncSource,
+  normalizeSyncCode,
+  loadCachedNihongoStatus,
+  saveCachedNihongoStatus,
+  subscribeNihongoDailySync,
+  fetchNihongoDailySyncOnce,
+  evaluateSyncStatusForDate,
+} from '../utils/nihongoSync';
 
 const TaskContext = createContext();
 
@@ -125,6 +135,12 @@ export const TaskProvider = ({ children }) => {
   const [savedShelfShareId, setSavedShelfShareId] = useState(() => {
     return localStorage.getItem('savedShelfShareId') || null;
   });
+  const [nihongoSyncCode, setNihongoSyncCode] = useState(() => {
+    return normalizeSyncCode(localStorage.getItem(NIHONGO_SYNC_CODE_KEY) || '') || '';
+  });
+  const [nihongoDailyStatus, setNihongoDailyStatus] = useState(() => loadCachedNihongoStatus());
+  const [nihongoSyncState, setNihongoSyncState] = useState('idle');
+  const autoCompletedTodayRef = useRef(new Set());
   const [isLoading, setIsLoading] = useState(true);
 
   // Global Reading Timer (persisted in localStorage so offline reloads never lose progress)
@@ -438,6 +454,16 @@ export const TaskProvider = ({ children }) => {
           setSavedShelfShareId(cleanId);
           if (cleanId) localStorage.setItem('savedShelfShareId', cleanId);
         }
+        if (data.nihongoSyncCode !== undefined) {
+          const cleanCode = normalizeSyncCode(data.nihongoSyncCode || '') || '';
+          setNihongoSyncCode(cleanCode);
+          try {
+            if (cleanCode) localStorage.setItem(NIHONGO_SYNC_CODE_KEY, cleanCode);
+            else localStorage.removeItem(NIHONGO_SYNC_CODE_KEY);
+          } catch {
+            // ignore storage errors
+          }
+        }
       }
       setIsLoading(false);
     }, (err) => {
@@ -616,6 +642,7 @@ export const TaskProvider = ({ children }) => {
       dueTime: normalizeDueTime(taskData.dueTime),
       reminderOffsets: normalizeReminderOffsets(taskData.reminderOffsets),
       alarmMode: Boolean(taskData.alarmMode),
+      autoSyncSource: normalizeSyncSource(taskData.autoSyncSource),
       subTasks: normalizedSubTasks,
       completedDates: [],
       partialCompletions: {},
@@ -650,6 +677,9 @@ export const TaskProvider = ({ children }) => {
     }
     if ('alarmMode' in normalizedUpdates) {
       normalizedUpdates.alarmMode = Boolean(normalizedUpdates.alarmMode);
+    }
+    if ('autoSyncSource' in normalizedUpdates) {
+      normalizedUpdates.autoSyncSource = normalizeSyncSource(normalizedUpdates.autoSyncSource);
     }
     if (Array.isArray(normalizedUpdates.subTasks)) {
       normalizedUpdates.subTasks = normalizedUpdates.subTasks.map((st) => ({
@@ -2400,6 +2430,106 @@ export const TaskProvider = ({ children }) => {
     }
   };
 
+  const saveNihongoSyncCode = useCallback(async (rawCode) => {
+    const trimmed = String(rawCode || '').trim();
+    const clean = trimmed ? normalizeSyncCode(trimmed) : '';
+    if (trimmed && !clean) {
+      return { ok: false, error: 'Der Sync-Code muss 16–64 Zeichen (Buchstaben, Zahlen, _ oder -) haben.' };
+    }
+    setNihongoSyncCode(clean);
+    try {
+      if (clean) {
+        localStorage.setItem(NIHONGO_SYNC_CODE_KEY, clean);
+      } else {
+        localStorage.removeItem(NIHONGO_SYNC_CODE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (!clean) {
+      setNihongoDailyStatus(null);
+      saveCachedNihongoStatus(null);
+      setNihongoSyncState('idle');
+    }
+    if (user) {
+      commitFirestoreWrite(
+        setDoc(doc(db, 'users', user.uid, 'settings', 'general'), { nihongoSyncCode: clean || null }, { merge: true })
+      );
+    }
+    return { ok: true, code: clean };
+  }, [user]);
+
+  const refreshNihongoDailySync = useCallback(async (overrideCode) => {
+    const code = normalizeSyncCode(overrideCode !== undefined ? overrideCode : nihongoSyncCode);
+    if (!code) {
+      setNihongoSyncState('idle');
+      return { ok: false, status: 'idle' };
+    }
+    setNihongoSyncState('connecting');
+    try {
+      const { exists, data } = await fetchNihongoDailySyncOnce(code);
+      if (exists && data) {
+        setNihongoDailyStatus(data);
+        saveCachedNihongoStatus(data);
+        setNihongoSyncState('connected');
+        return { ok: true, status: 'connected', data };
+      }
+      setNihongoSyncState('not_found');
+      return { ok: false, status: 'not_found' };
+    } catch (err) {
+      console.warn('Nihongo sync fetch failed:', err);
+      setNihongoSyncState('error');
+      return { ok: false, status: 'error' };
+    }
+  }, [nihongoSyncCode]);
+
+  useEffect(() => {
+    if (!nihongoSyncCode) {
+      setNihongoSyncState('idle');
+      return undefined;
+    }
+    setNihongoSyncState('connecting');
+    const unsub = subscribeNihongoDailySync(
+      nihongoSyncCode,
+      (data) => {
+        if (data) {
+          setNihongoDailyStatus(data);
+          saveCachedNihongoStatus(data);
+          setNihongoSyncState('connected');
+        } else {
+          setNihongoSyncState('not_found');
+        }
+      },
+      (err) => {
+        console.warn('Nihongo sync listener error:', err);
+        setNihongoSyncState('error');
+      }
+    );
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [nihongoSyncCode]);
+
+  useEffect(() => {
+    if (!nihongoDailyStatus || !tasks.length) return;
+    for (const task of tasks) {
+      const source = normalizeSyncSource(task.autoSyncSource);
+      if (!source || task.type === 'general') continue;
+      const today = getTodayDateString(task);
+      const key = `${task.id}:${today}`;
+      if ((task.completedDates || []).includes(today)) {
+        autoCompletedTodayRef.current.add(key);
+        continue;
+      }
+      if (autoCompletedTodayRef.current.has(key)) continue;
+      const status = evaluateSyncStatusForDate(nihongoDailyStatus, source, today);
+      if (status.completed) {
+        autoCompletedTodayRef.current.add(key);
+        toggleTaskCompletion(task.id, today, { silent: true });
+      }
+    }
+  }, [nihongoDailyStatus, tasks, getTodayDateString, toggleTaskCompletion]);
+
   return (
     <TaskContext.Provider value={{
       tasks,
@@ -2493,6 +2623,11 @@ export const TaskProvider = ({ children }) => {
       pendingCompletionModal,
       triggerBookCompletionModal,
       dismissBookCompletionModal,
+      nihongoSyncCode,
+      saveNihongoSyncCode,
+      nihongoDailyStatus,
+      nihongoSyncState,
+      refreshNihongoDailySync,
     }}>
       {children}
     </TaskContext.Provider>

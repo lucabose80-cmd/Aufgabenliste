@@ -19,6 +19,7 @@ import SaveIcon from '@mui/icons-material/Save';
 import CategoriesManager from './CategoriesManager';
 import { isNativeAndroid, checkOtaUpdate, openExternalUrl } from '../utils/nativeBridge';
 import { checkForApkUpdate, getInstalledApkInfo } from '../utils/apkUpdateCheck';
+import { evaluateSyncStatusForDate } from '../utils/nihongoSync';
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../data/changelog';
 
 const COLORS = [
@@ -38,7 +39,9 @@ const Settings = () => {
     resetTaskStatistics, enableReadingFeature, taskColumns, saveTaskColumns,
     designStyle, saveDesignStyle,
     readingGoalBooksPerYear, readingGoalMinutesPerDay, saveReadingGoals,
-    tasks, categories, books, readingSessions
+    tasks, categories, books, readingSessions,
+    nihongoSyncCode, saveNihongoSyncCode, nihongoDailyStatus, nihongoSyncState, refreshNihongoDailySync,
+    getTodayDateString
   } = useTaskContext();
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
@@ -53,6 +56,11 @@ const Settings = () => {
   const [goalBooksInput, setGoalBooksInput] = useState(readingGoalBooksPerYear ? String(readingGoalBooksPerYear) : '');
   const [goalMinutesInput, setGoalMinutesInput] = useState(readingGoalMinutesPerDay ? String(readingGoalMinutesPerDay) : '');
   const [goalsSaved, setGoalsSaved] = useState(false);
+  const [syncCodeInput, setSyncCodeInput] = useState(nihongoSyncCode || '');
+  const [syncFeedback, setSyncFeedback] = useState('');
+  useEffect(() => {
+    setSyncCodeInput(nihongoSyncCode || '');
+  }, [nihongoSyncCode]);
 
   useEffect(() => {
     let active = true;
@@ -511,6 +519,105 @@ const Settings = () => {
               </Box>
             </Box>
           </>
+        )}
+      </Card>
+
+      {/* App-Verknüpfungen (Kanji & Bunpou) */}
+      <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px' }}>
+        <Typography variant="h5" fontWeight={600} sx={{ mb: 0.75 }}>
+          App-Verknüpfungen (Kanji &amp; Bunpou)
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Füge den Sync-Code aus den Einstellungen von Kanji-Trainer oder Bunpou-Trainer ein. Tägliche Aufgaben haken sich dann automatisch ab, sobald dein Tagesziel erreicht ist.
+        </Typography>
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.25, mb: 1.5 }}>
+          <TextField
+            fullWidth
+            size="small"
+            label="Aufgabenliste-Sync-Code"
+            placeholder="z. B. K9x2..."
+            value={syncCodeInput}
+            onChange={(e) => setSyncCodeInput(e.target.value)}
+          />
+          <Button
+            variant="contained"
+            onClick={async () => {
+              const res = await saveNihongoSyncCode(syncCodeInput);
+              if (!res.ok) {
+                setSyncFeedback(res.error || 'Ungültiger Code.');
+                return;
+              }
+              if (res.code) {
+                const check = await refreshNihongoDailySync(res.code);
+                setSyncFeedback(
+                  check.ok
+                    ? 'Verbunden! Heutiger Fortschritt geladen.'
+                    : check.status === 'not_found'
+                      ? 'Code gespeichert. Öffne Kanji- oder Bunpou-Trainer einmal mit Google-Login, damit erste Daten gesendet werden.'
+                      : 'Code gespeichert.'
+                );
+              } else {
+                setSyncFeedback('Verknüpfung getrennt.');
+              }
+            }}
+            sx={{ borderRadius: '10px', px: 2.5, whiteSpace: 'nowrap' }}
+          >
+            Verbinden
+          </Button>
+        </Box>
+        {nihongoSyncCode && (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: 1 }}>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={async () => {
+                const check = await refreshNihongoDailySync();
+                setSyncFeedback(check.ok ? 'Aktualisiert.' : 'Noch keine Daten gefunden.');
+              }}
+              sx={{ borderRadius: '8px' }}
+            >
+              Aktualisieren
+            </Button>
+            <Button
+              size="small"
+              color="error"
+              variant="text"
+              onClick={async () => {
+                await saveNihongoSyncCode('');
+                setSyncCodeInput('');
+                setSyncFeedback('Verknüpfung getrennt.');
+              }}
+            >
+              Trennen
+            </Button>
+            <Typography variant="caption" color="text.secondary">
+              Status:{' '}
+              {nihongoSyncState === 'connected'
+                ? 'Verbunden'
+                : nihongoSyncState === 'connecting'
+                  ? 'Verbindet…'
+                  : nihongoSyncState === 'not_found'
+                    ? 'Warte auf erste Daten'
+                    : nihongoSyncState === 'error'
+                      ? 'Fehler beim Laden'
+                      : 'Nicht verbunden'}
+            </Typography>
+          </Box>
+        )}
+        {nihongoDailyStatus && (() => {
+          const todayStr = getTodayDateString ? getTodayDateString() : new Date().toISOString().slice(0, 10);
+          const k = evaluateSyncStatusForDate(nihongoDailyStatus, 'kanji', todayStr);
+          const b = evaluateSyncStatusForDate(nihongoDailyStatus, 'bunpou', todayStr);
+          return (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              Heute: {k.shortLabel} · {b.shortLabel}
+            </Typography>
+          );
+        })()}
+        {syncFeedback && (
+          <Typography variant="caption" color={nihongoSyncState === 'error' ? 'error.main' : 'success.main'} fontWeight={600} sx={{ display: 'block', mt: 0.75 }}>
+            {syncFeedback}
+          </Typography>
         )}
       </Card>
 

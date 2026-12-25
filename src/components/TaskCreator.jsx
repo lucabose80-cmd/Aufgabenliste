@@ -30,6 +30,12 @@ import {
   formatOffsetShort,
 } from '../utils/taskReminders';
 
+import {
+  NIHONGO_SYNC_SOURCES,
+  normalizeSyncSource,
+  getSyncSourceMeta,
+} from '../utils/nihongoSync';
+
 const DAYS_OF_WEEK = [
   { id: 1, label: 'Mo' },
   { id: 2, label: 'Di' },
@@ -52,7 +58,7 @@ const normalizeSubTasksList = (rawList) => {
 };
 
 const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = false }) => {
-  const { addTask, updateTask, deleteTask, tasks, categories, allUsersDB, showSnackbar } = useTaskContext();
+  const { addTask, updateTask, deleteTask, tasks, categories, allUsersDB, showSnackbar, nihongoSyncCode } = useTaskContext();
   const { user } = useAuth();
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
@@ -68,6 +74,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
     normalizeReminderOffsets(initialTask?.reminderOffsets)
   );
   const [alarmMode, setAlarmMode] = useState(Boolean(initialTask?.alarmMode));
+  const [autoSyncSource, setAutoSyncSource] = useState(() => normalizeSyncSource(initialTask?.autoSyncSource));
   const [subTasks, setSubTasks] = useState(() => normalizeSubTasksList(initialTask?.subTasks));
   const [currentSubTask, setCurrentSubTask] = useState('');
   const [currentSubTaskTime, setCurrentSubTaskTime] = useState('');
@@ -115,6 +122,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
     setDueTime('');
     setReminderOffsets([...DEFAULT_REMINDER_OFFSETS]);
     setAlarmMode(false);
+    setAutoSyncSource(null);
     setSubTasks([]);
     setCurrentSubTask('');
     setCurrentSubTaskTime('');
@@ -195,6 +203,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
       dueTime: cleanDueTime,
       reminderOffsets: normalizeReminderOffsets(reminderOffsets),
       alarmMode: Boolean(alarmMode),
+      autoSyncSource: type !== 'general' ? normalizeSyncSource(autoSyncSource) : null,
       subTasks: formattedSubTasks,
       isShared,
       members: newMembers,
@@ -225,6 +234,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
     setDueTime(normalizeDueTime(task.dueTime) || '');
     setReminderOffsets(normalizeReminderOffsets(task.reminderOffsets));
     setAlarmMode(Boolean(task.alarmMode));
+    setAutoSyncSource(normalizeSyncSource(task.autoSyncSource));
     setSubTasks(normalizeSubTasksList(task.subTasks));
     setCurrentSubTask('');
     setCurrentSubTaskTime('');
@@ -366,6 +376,69 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                 </Box>
               )}
             </Box>
+
+            {type !== 'general' && (
+              <Box sx={sectionCardSx}>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                  <Typography variant="subtitle2" fontWeight={700} sx={{ fontSize: '0.88rem' }}>
+                    Auto-Sync mit App
+                  </Typography>
+                  <Box
+                    sx={{
+                      px: 0.9,
+                      py: 0.15,
+                      borderRadius: 9999,
+                      bgcolor: 'background.paper',
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      fontSize: '0.68rem',
+                      fontWeight: 600,
+                      color: 'text.secondary',
+                    }}
+                  >
+                    Optional
+                  </Box>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+                  {[{ id: null, label: 'Aus' }, ...NIHONGO_SYNC_SOURCES].map((opt) => {
+                    const active = (autoSyncSource || null) === opt.id;
+                    return (
+                      <Box
+                        key={opt.id || 'none'}
+                        onClick={() => {
+                          setAutoSyncSource(opt.id);
+                          if (!title.trim() && opt.id) {
+                            const meta = getSyncSourceMeta(opt.id);
+                            if (meta?.defaultTitle) setTitle(meta.defaultTitle);
+                          }
+                        }}
+                        sx={{
+                          px: 1.4,
+                          py: 0.55,
+                          borderRadius: 9999,
+                          cursor: 'pointer',
+                          userSelect: 'none',
+                          fontSize: '0.78rem',
+                          fontWeight: active ? 700 : 500,
+                          bgcolor: active ? 'primary.main' : 'background.paper',
+                          color: active ? 'primary.contrastText' : 'text.secondary',
+                          border: '1px solid',
+                          borderColor: active ? 'primary.main' : 'divider',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        {opt.label}
+                      </Box>
+                    );
+                  })}
+                </Box>
+                {autoSyncSource && !nihongoSyncCode && (
+                  <Typography variant="caption" color="warning.main" sx={{ fontSize: '0.74rem' }}>
+                    Hinweis: Hinterlege noch deinen Sync-Code in den Einstellungen unter „App-Verknüpfungen“.
+                  </Typography>
+                )}
+              </Box>
+            )}
 
             {/* Optional Time & 2x Reminder Section */}
             <Box sx={sectionCardSx}>
