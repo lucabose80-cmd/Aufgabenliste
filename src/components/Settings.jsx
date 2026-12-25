@@ -522,13 +522,13 @@ const Settings = () => {
         )}
       </Card>
 
-      {/* App-Verknüpfungen (Kanji & Bunpou) */}
+      {/* App-Verknüpfungen (Kanji, Bunpou & Italiano) */}
       <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px' }}>
         <Typography variant="h5" fontWeight={600} sx={{ mb: 0.75 }}>
-          App-Verknüpfungen (Kanji &amp; Bunpou)
+          App-Verknüpfungen (Kanji, Bunpou &amp; Italiano)
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Füge den Sync-Code aus den Einstellungen von Kanji-Trainer oder Bunpou-Trainer ein. Tägliche Aufgaben haken sich dann automatisch ab, sobald dein Tagesziel erreicht ist.
+          Füge den Sync-Code aus den Einstellungen von Kanji-Trainer, Bunpou-Trainer oder Italiano-Trainer ein. Tägliche Aufgaben haken sich dann automatisch ab, sobald dein Tagesziel erreicht ist.
         </Typography>
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.25, mb: 1.5 }}>
           <TextField
@@ -553,7 +553,7 @@ const Settings = () => {
                   check.ok
                     ? 'Verbunden! Heutiger Fortschritt geladen.'
                     : check.status === 'not_found'
-                      ? 'Code gespeichert. Öffne Kanji- oder Bunpou-Trainer einmal mit Google-Login, damit erste Daten gesendet werden.'
+                      ? 'Code gespeichert. Öffne Kanji-, Bunpou- oder Italiano-Trainer einmal mit Google-Login, damit erste Daten gesendet werden.'
                       : 'Code gespeichert.'
                 );
               } else {
@@ -608,9 +608,10 @@ const Settings = () => {
           const todayStr = getTodayDateString ? getTodayDateString() : new Date().toISOString().slice(0, 10);
           const k = evaluateSyncStatusForDate(nihongoDailyStatus, 'kanji', todayStr);
           const b = evaluateSyncStatusForDate(nihongoDailyStatus, 'bunpou', todayStr);
+          const it = evaluateSyncStatusForDate(nihongoDailyStatus, 'italiano', todayStr);
           return (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-              Heute: {k.shortLabel} · {b.shortLabel}
+              Heute: {k.shortLabel} · {b.shortLabel} · {it.shortLabel}
             </Typography>
           );
         })()}

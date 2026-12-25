@@ -37,6 +37,13 @@ export const NIHONGO_SYNC_SOURCES = [
     url: 'https://kanji-trainer-fawn.vercel.app',
   },
   {
+    id: 'italiano',
+    label: 'Italiano-Trainer',
+    shortLabel: 'Italiano',
+    defaultTitle: 'Italienisch-Training',
+    url: 'https://italiano-trainer-liart.vercel.app',
+  },
+  {
     id: 'reading',
     label: 'Lesezeit',
     shortLabel: 'Lesen',
@@ -56,7 +63,7 @@ function getNihongoDb() {
 }
 
 export function normalizeSyncSource(value) {
-  if (value === 'kanji' || value === 'bunpou' || value === 'both' || value === 'reading') return value;
+  if (value === 'kanji' || value === 'bunpou' || value === 'both' || value === 'italiano' || value === 'reading') return value;
   return null;
 }
 
@@ -154,69 +161,74 @@ export function evaluateSyncStatusForDate(syncData, source, todayStr) {
   const normalized = normalizeSyncSource(source);
   const k = readEntryForDate(syncData?.kanji, todayStr);
   const b = readEntryForDate(syncData?.bunpou, todayStr);
+  const it = readEntryForDate(syncData?.italiano, todayStr);
 
   const kText = k.goal ? `${k.done}/${k.goal}` : `${k.done}`;
   const bText = b.goal ? `${b.done}/${b.goal}` : `${b.done}`;
+  const itText = it.goal ? `${it.done}/${it.goal}` : `${it.done}`;
 
-  if (normalized === 'kanji') {
-    return {
-      completed: k.completed,
-      shortLabel: `Kanji ${kText}${k.completed ? ' ✓' : ''}`,
-      label: k.completed
-        ? `Kanji-Trainer heute erledigt (${kText})`
-        : `Kanji-Trainer heute: ${kText}`,
-      kanjiDone: k.done,
-      kanjiGoal: k.goal,
-      kanjiDoneToday: k.completed,
-      bunpouDone: b.done,
-      bunpouGoal: b.goal,
-      bunpouDoneToday: b.completed,
-    };
-  }
-
-  if (normalized === 'bunpou') {
-    return {
-      completed: b.completed,
-      shortLabel: `Bunpou ${bText}${b.completed ? ' ✓' : ''}`,
-      label: b.completed
-        ? `Bunpou-Trainer heute erledigt (${bText})`
-        : `Bunpou-Trainer heute: ${bText}`,
-      kanjiDone: k.done,
-      kanjiGoal: k.goal,
-      kanjiDoneToday: k.completed,
-      bunpouDone: b.done,
-      bunpouGoal: b.goal,
-      bunpouDoneToday: b.completed,
-    };
-  }
-
-  if (normalized === 'both') {
-    const completed = k.completed && b.completed;
-    return {
-      completed,
-      shortLabel: `Kanji ${kText} · Bunpou ${bText}${completed ? ' ✓' : ''}`,
-      label: completed
-        ? `Kanji & Bunpou heute erledigt (${kText} · ${bText})`
-        : `Heute: Kanji ${kText} · Bunpou ${bText}`,
-      kanjiDone: k.done,
-      kanjiGoal: k.goal,
-      kanjiDoneToday: k.completed,
-      bunpouDone: b.done,
-      bunpouGoal: b.goal,
-      bunpouDoneToday: b.completed,
-    };
-  }
-
-  return {
-    completed: false,
-    shortLabel: '',
-    label: '',
+  const base = {
     kanjiDone: k.done,
     kanjiGoal: k.goal,
     kanjiDoneToday: k.completed,
     bunpouDone: b.done,
     bunpouGoal: b.goal,
     bunpouDoneToday: b.completed,
+    italianoDone: it.done,
+    italianoGoal: it.goal,
+    italianoDoneToday: it.completed,
+  };
+
+  if (normalized === 'kanji') {
+    return {
+      ...base,
+      completed: k.completed,
+      shortLabel: `Kanji ${kText}${k.completed ? ' ✓' : ''}`,
+      label: k.completed
+        ? `Kanji-Trainer heute erledigt (${kText})`
+        : `Kanji-Trainer heute: ${kText}`,
+    };
+  }
+
+  if (normalized === 'bunpou') {
+    return {
+      ...base,
+      completed: b.completed,
+      shortLabel: `Bunpou ${bText}${b.completed ? ' ✓' : ''}`,
+      label: b.completed
+        ? `Bunpou-Trainer heute erledigt (${bText})`
+        : `Bunpou-Trainer heute: ${bText}`,
+    };
+  }
+
+  if (normalized === 'both') {
+    const completed = k.completed && b.completed;
+    return {
+      ...base,
+      completed,
+      shortLabel: `Kanji ${kText} · Bunpou ${bText}${completed ? ' ✓' : ''}`,
+      label: completed
+        ? `Kanji & Bunpou heute erledigt (${kText} · ${bText})`
+        : `Heute: Kanji ${kText} · Bunpou ${bText}`,
+    };
+  }
+
+  if (normalized === 'italiano') {
+    return {
+      ...base,
+      completed: it.completed,
+      shortLabel: `Italiano ${itText}${it.completed ? ' ✓' : ''}`,
+      label: it.completed
+        ? `Italiano-Trainer heute erledigt (${itText})`
+        : `Italiano-Trainer heute: ${itText}`,
+    };
+  }
+
+  return {
+    ...base,
+    completed: false,
+    shortLabel: '',
+    label: '',
   };
 }
 

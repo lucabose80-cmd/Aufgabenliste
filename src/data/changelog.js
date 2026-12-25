@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.11.5';
+export const APP_VERSION = '2.11.6';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.6',
+    date: '25.12.2026',
+    title: 'Auto-Sync für Italiano-Trainer',
+    highlights: [
+      'Tägliche Aufgaben lassen sich jetzt auch direkt mit dem Italiano-Trainer verknüpfen — über denselben Sync-Code wie Kanji- & Bunpou-Trainer.',
+      'Die Live-Fortschrittsanzeige in den Einstellungen und auf den Aufgaben-Karten zeigt jetzt auch deinen heutigen Italienisch-Fortschritt an.',
+    ],
+  },
   {
     version: '2.11.5',
     date: '25.12.2026',
