@@ -432,12 +432,17 @@ const Settings = () => {
             <Typography variant="body2" color="text.secondary">
               Um wie viel Uhr sollen deine täglichen Aufgaben zurückgesetzt werden?
             </Typography>
+            {nihongoSyncCode && (
+              <Typography variant="caption" color="primary.main" sx={{ display: 'block', mt: 0.5 }}>
+                Synchronisiert sich automatisch mit Kanji-, Bunpou- &amp; Italiano-Trainer.
+              </Typography>
+            )}
           </Box>
           <FormControl size="small" sx={{ minWidth: 150 }}>
             <InputLabel id="reset-hour-label">Uhrzeit</InputLabel>
             <Select
               labelId="reset-hour-label"
-              value={resetHour || 3}
+              value={resetHour ?? 3}
               label="Uhrzeit"
               onChange={handleResetHourChange}
             >

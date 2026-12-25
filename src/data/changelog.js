@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.11.6';
+export const APP_VERSION = '2.11.7';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.7',
+    date: '25.12.2026',
+    title: 'Gemeinsamer Tageswechsel (Reset-Zeit) über alle 4 Apps',
+    highlights: [
+      'Beidseitiger Echtzeit-Sync für den Tageswechsel: Änderst du die Reset-Uhrzeit in Aufgabenliste oder in Kanji-, Bunpou- bzw. Italiano-Trainer, übernehmen alle anderen Apps sie automatisch.',
+      'Fix für 00:00 Uhr als Tageswechsel-Uhrzeit (wird nicht mehr auf 03:00 Uhr zurückgesetzt).',
+    ],
+  },
   {
     version: '2.11.6',
     date: '25.12.2026',

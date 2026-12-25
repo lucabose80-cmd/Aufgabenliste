@@ -1,0 +1,94 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isValidSyncCode(syncCode) {
+      return syncCode is string && syncCode.matches('^[A-Za-z0-9_-]{16,64}$');
+    }
+
+    function isValidResetHour(h) {
+      return h is int && h >= 0 && h <= 23;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidDailySyncSettings(data) {
+      return data.keys().hasOnly(['ownerUid', 'resetHour', 'resetHourUpdatedAt', 'updatedAt']) &&
+             data.keys().hasAll(['ownerUid', 'resetHour', 'resetHourUpdatedAt', 'updatedAt']) &&
+             data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+             isValidResetHour(data.resetHour) &&
+             data.resetHourUpdatedAt is string && data.resetHourUpdatedAt.size() <= 40 &&
+             data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    // ===============================================================
+    // Existing App Rules (preserved from live thabit-tracker rules)
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /users/{userId}/{subcollection=**} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /shared_tasks/{taskId} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /shared_tasks/{taskId}/{subcollection=**} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /shared_lists/{listId} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /shared_lists/{listId}/{subcollection=**} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /shared_shelves/{shelfId} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /shared_shelves/{shelfId}/{subcollection=**} {
+      allow read, write: if request.auth != null;
+    }
+
+    // ===============================================================
+    // Capability-Token Daily Sync Settings
+    // ===============================================================
+
+    match /dailySyncSettings/{syncCode} {
+      allow get: if isValidSyncCode(syncCode);
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       isValidSyncCode(syncCode) &&
+                       request.resource.data.ownerUid == request.auth.uid &&
+                       isValidDailySyncSettings(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       isValidDailySyncSettings(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Default deny-all for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { format, subHours } from 'date-fns';
 import { useAuth } from './AuthContext';
 import { db, commitFirestoreWrite } from '../firebase';
-import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, getDocs, query, where, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, getDocs, query, where, arrayUnion, arrayRemove } from 'firebase/firestore';
 import {
   syncNativeBooks,
   syncNativeTasks,
@@ -116,7 +116,11 @@ export const TaskProvider = ({ children }) => {
   const [pinnedNavItems, setPinnedNavItems] = useState(['home', 'reading-speed', 'shopping']);
   const [dashboardOrder, setDashboardOrder] = useState(['tracker', 'highlights', 'chart', 'quickStats']);
   const [pastReviewOrder, setPastReviewOrder] = useState(['tasks', 'perfectDays', 'reading', 'speed', 'calories']);
-  const [resetHour, setResetHour] = useState(3);
+  const [resetHour, setResetHour] = useState(() => {
+    const saved = parseInt(localStorage.getItem('resetHour') || '', 10);
+    return Number.isFinite(saved) && saved >= 0 && saved <= 23 ? saved : 3;
+  });
+  const resetHourUpdatedAtRef = useRef(localStorage.getItem('resetHourUpdatedAt') || '');
   const [vacationMode, setVacationMode] = useState(false);
   const [enableReadingFeature, setEnableReadingFeature] = useState(false);
   const [taskColumns, setTaskColumns] = useState(() => {
@@ -344,7 +348,17 @@ export const TaskProvider = ({ children }) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
         if (data.displayName) setUserDisplayName(data.displayName);
-        if (data.resetHour !== undefined) setResetHour(data.resetHour);
+        if (data.resetHour !== undefined) {
+          const parsed = Math.round(Number(data.resetHour));
+          if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 23) {
+            setResetHour(parsed);
+            localStorage.setItem('resetHour', String(parsed));
+          }
+        }
+        if (typeof data.resetHourUpdatedAt === 'string' && data.resetHourUpdatedAt > resetHourUpdatedAtRef.current) {
+          resetHourUpdatedAtRef.current = data.resetHourUpdatedAt;
+          localStorage.setItem('resetHourUpdatedAt', data.resetHourUpdatedAt);
+        }
         if (data.vacationMode !== undefined) setVacationMode(data.vacationMode);
       } else {
         setUserDisplayName('');
@@ -551,7 +565,7 @@ export const TaskProvider = ({ children }) => {
           const needsReset = task.subTasks.some(st => st.completed);
           if (needsReset) {
             hasChanges = true;
-            const prevDate = task.lastResetDate || format(subHours(new Date(Date.now() - 86400000), resetHour || 3), 'yyyy-MM-dd');
+            const prevDate = task.lastResetDate || format(subHours(new Date(Date.now() - 86400000), resetHour ?? 3), 'yyyy-MM-dd');
             let nextPartials = task.partialCompletions && typeof task.partialCompletions === 'object'
               ? { ...task.partialCompletions }
               : {};
@@ -1898,9 +1912,31 @@ export const TaskProvider = ({ children }) => {
     if (newDashboardOrder) setDashboardOrder(newDashboardOrder);
     if (newPastReviewOrder) setPastReviewOrder(newPastReviewOrder);
     if (newResetHour !== undefined) {
-      setResetHour(newResetHour);
+      const cleanHour = Math.max(0, Math.min(23, Math.round(Number(newResetHour))));
+      const nowIso = new Date().toISOString();
+      resetHourUpdatedAtRef.current = nowIso;
+      localStorage.setItem('resetHour', String(cleanHour));
+      localStorage.setItem('resetHourUpdatedAt', nowIso);
+      setResetHour(cleanHour);
       if (user) {
-        commitFirestoreWrite(setDoc(doc(db, 'users', user.uid), { resetHour: newResetHour }, { merge: true }));
+        commitFirestoreWrite(
+          setDoc(doc(db, 'users', user.uid), { resetHour: cleanHour, resetHourUpdatedAt: nowIso }, { merge: true })
+        );
+        const validCode = normalizeSyncCode(nihongoSyncCode);
+        if (validCode) {
+          commitFirestoreWrite(
+            setDoc(
+              doc(db, 'dailySyncSettings', validCode),
+              {
+                ownerUid: user.uid,
+                resetHour: cleanHour,
+                resetHourUpdatedAt: nowIso,
+                updatedAt: nowIso,
+              },
+              { merge: true }
+            )
+          );
+        }
       }
     }
     if (newEnableReadingFeature !== undefined) {
@@ -2017,7 +2053,7 @@ export const TaskProvider = ({ children }) => {
   // Sync open tasks & today's progress to Compact Tasks + Daily Overview Android Widgets
   useEffect(() => {
     const today = getTodayDateString();
-    const todayDayOfWeek = subHours(new Date(), resetHour || 3).getDay();
+    const todayDayOfWeek = subHours(new Date(), resetHour ?? 3).getDay();
     let doneToday = 0;
     let totalToday = 0;
     const openTodayTasks = [];
@@ -2502,6 +2538,32 @@ export const TaskProvider = ({ children }) => {
           setNihongoDailyStatus(data);
           saveCachedNihongoStatus(data);
           setNihongoSyncState('connected');
+          if (
+            typeof data.resetHour === 'number' &&
+            data.resetHour >= 0 &&
+            data.resetHour <= 23 &&
+            typeof data.resetHourUpdatedAt === 'string' &&
+            data.resetHourUpdatedAt > resetHourUpdatedAtRef.current
+          ) {
+            const cleanHour = Math.round(data.resetHour);
+            resetHourUpdatedAtRef.current = data.resetHourUpdatedAt;
+            try {
+              localStorage.setItem('resetHour', String(cleanHour));
+              localStorage.setItem('resetHourUpdatedAt', data.resetHourUpdatedAt);
+            } catch {
+              // ignore storage errors
+            }
+            setResetHour(cleanHour);
+            if (user) {
+              commitFirestoreWrite(
+                setDoc(
+                  doc(db, 'users', user.uid),
+                  { resetHour: cleanHour, resetHourUpdatedAt: data.resetHourUpdatedAt },
+                  { merge: true }
+                )
+              );
+            }
+          }
         } else {
           setNihongoSyncState('not_found');
         }
@@ -2514,7 +2576,41 @@ export const TaskProvider = ({ children }) => {
     return () => {
       if (typeof unsub === 'function') unsub();
     };
-  }, [nihongoSyncCode]);
+  }, [nihongoSyncCode, user]);
+
+  useEffect(() => {
+    const validCode = normalizeSyncCode(nihongoSyncCode);
+    if (!user?.uid || !validCode) return undefined;
+    let cancelled = false;
+    getDoc(doc(db, 'dailySyncSettings', validCode))
+      .then((snap) => {
+        if (cancelled || snap.exists()) return;
+        const cleanHour = Number.isFinite(resetHour) ? resetHour : 3;
+        const nowIso = resetHourUpdatedAtRef.current || new Date().toISOString();
+        resetHourUpdatedAtRef.current = nowIso;
+        try {
+          localStorage.setItem('resetHourUpdatedAt', nowIso);
+        } catch {
+          // ignore
+        }
+        commitFirestoreWrite(
+          setDoc(
+            doc(db, 'dailySyncSettings', validCode),
+            {
+              ownerUid: user.uid,
+              resetHour: cleanHour,
+              resetHourUpdatedAt: nowIso,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          )
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, nihongoSyncCode, resetHour]);
 
   const openAppTab = useCallback((tab) => {
     setPendingOpenTab(tab);
