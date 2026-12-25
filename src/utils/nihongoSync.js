@@ -36,6 +36,13 @@ export const NIHONGO_SYNC_SOURCES = [
     defaultTitle: 'Japanisch-Training (Kanji & Bunpou)',
     url: 'https://kanji-trainer-fawn.vercel.app',
   },
+  {
+    id: 'reading',
+    label: 'Lesezeit',
+    shortLabel: 'Lesen',
+    defaultTitle: 'Täglich lesen',
+    internalTab: 'reading-speed',
+  },
 ];
 
 let nihongoDbInstance = null;
@@ -49,8 +56,15 @@ function getNihongoDb() {
 }
 
 export function normalizeSyncSource(value) {
-  if (value === 'kanji' || value === 'bunpou' || value === 'both') return value;
+  if (value === 'kanji' || value === 'bunpou' || value === 'both' || value === 'reading') return value;
   return null;
+}
+
+export function normalizeAutoSyncTargetMinutes(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Math.round(Number(value));
+  if (!Number.isFinite(num) || num < 1 || num > 1440) return null;
+  return num;
 }
 
 export function normalizeSyncCode(raw) {
@@ -203,5 +217,52 @@ export function evaluateSyncStatusForDate(syncData, source, todayStr) {
     bunpouDone: b.done,
     bunpouGoal: b.goal,
     bunpouDoneToday: b.completed,
+  };
+}
+
+export function evaluateReadingSyncForDate(readingSessions, todayStr, options = {}) {
+  const list = Array.isArray(readingSessions) ? readingSessions : [];
+  const todaySec = list.reduce((acc, s) => {
+    if (s?.date && String(s.date).slice(0, 10) === todayStr) {
+      return acc + (Number(s.timeSpent) || 0);
+    }
+    return acc;
+  }, 0);
+  const doneMinutes = Math.floor(todaySec / 60);
+  const goal =
+    normalizeAutoSyncTargetMinutes(options.targetMinutes) ||
+    normalizeAutoSyncTargetMinutes(options.globalGoalMinutes) ||
+    null;
+
+  if (goal) {
+    const completed = todaySec >= goal * 60;
+    return {
+      completed,
+      shortLabel: `Lesen ${doneMinutes}/${goal} Min${completed ? ' ✓' : ''}`,
+      label: completed
+        ? `Leseziel heute erreicht (${doneMinutes}/${goal} Min)`
+        : `Heute gelesen: ${doneMinutes}/${goal} Min`,
+      doneMinutes,
+      goalMinutes: goal,
+      todaySec,
+    };
+  }
+
+  const completed = todaySec > 0;
+  return {
+    completed,
+    shortLabel:
+      doneMinutes > 0
+        ? `Lesen ${doneMinutes} Min ✓`
+        : todaySec > 0
+          ? 'Lesen <1 Min ✓'
+          : 'Lesen 0 Min',
+    label:
+      todaySec > 0
+        ? `Heute gelesen (${Math.max(1, doneMinutes)} Min)`
+        : 'Heute noch keine Lese-Session gespeichert',
+    doneMinutes,
+    goalMinutes: null,
+    todaySec,
   };
 }

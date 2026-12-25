@@ -49,7 +49,7 @@ import {
   computeReminderClockTimes,
 } from '../utils/taskReminders';
 import { getTaskCompletionRatioForDate, computeTaskConsistencyScore } from '../utils/taskScoring';
-import { normalizeSyncSource, evaluateSyncStatusForDate, getSyncSourceMeta } from '../utils/nihongoSync';
+import { normalizeSyncSource, evaluateSyncStatusForDate, evaluateReadingSyncForDate, getSyncSourceMeta } from '../utils/nihongoSync';
 
 const formatLocalYmd = (date) => {
   const y = date.getFullYear();
@@ -133,7 +133,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
     }
   };
 
-  const { toggleTaskCompletion, toggleSubTask, updateTask, categories, resetHour, nihongoDailyStatus, nihongoSyncCode } = useTaskContext();
+  const { toggleTaskCompletion, toggleSubTask, updateTask, categories, resetHour, nihongoDailyStatus, nihongoSyncCode, readingSessions, readingGoalMinutesPerDay, openAppTab } = useTaskContext();
 
   const handleTouchEnd = () => {
     clearLongPress();
@@ -734,6 +734,41 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
               {(() => {
                 const autoSyncSource = task.type !== 'general' ? normalizeSyncSource(task.autoSyncSource) : null;
                 if (!autoSyncSource) return null;
+                if (autoSyncSource === 'reading') {
+                  const readingStatus = evaluateReadingSyncForDate(readingSessions, today, {
+                    targetMinutes: task.autoSyncTargetMinutes,
+                    globalGoalMinutes: readingGoalMinutesPerDay,
+                  });
+                  const paletteKey = readingStatus.completed ? 'success' : 'primary';
+                  return (
+                    <MuiTooltip title={`${readingStatus.label} — tippen zum Lesen`}>
+                      <Box
+                        component="span"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openAppTab('reading-speed');
+                        }}
+                        sx={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          px: 0.9,
+                          py: 0.15,
+                          borderRadius: 9999,
+                          fontSize: '0.7rem',
+                          fontWeight: 600,
+                          fontVariantNumeric: 'tabular-nums',
+                          cursor: 'pointer',
+                          color: `${paletteKey}.main`,
+                          bgcolor: (t) => alpha(t.palette[paletteKey].main, t.palette.mode === 'dark' ? 0.18 : 0.12),
+                          border: '1px solid',
+                          borderColor: (t) => alpha(t.palette[paletteKey].main, 0.3),
+                        }}
+                      >
+                        {readingStatus.shortLabel}
+                      </Box>
+                    </MuiTooltip>
+                  );
+                }
                 const autoSyncMeta = getSyncSourceMeta(autoSyncSource);
                 const autoSyncStatus = nihongoSyncCode
                   ? evaluateSyncStatusForDate(nihongoDailyStatus, autoSyncSource, today)

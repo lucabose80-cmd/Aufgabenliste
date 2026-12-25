@@ -33,6 +33,7 @@ import {
 import {
   NIHONGO_SYNC_SOURCES,
   normalizeSyncSource,
+  normalizeAutoSyncTargetMinutes,
   getSyncSourceMeta,
 } from '../utils/nihongoSync';
 
@@ -58,7 +59,7 @@ const normalizeSubTasksList = (rawList) => {
 };
 
 const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = false }) => {
-  const { addTask, updateTask, deleteTask, tasks, categories, allUsersDB, showSnackbar, nihongoSyncCode } = useTaskContext();
+  const { addTask, updateTask, deleteTask, tasks, categories, allUsersDB, showSnackbar, nihongoSyncCode, readingGoalMinutesPerDay } = useTaskContext();
   const { user } = useAuth();
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
@@ -75,6 +76,9 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
   );
   const [alarmMode, setAlarmMode] = useState(Boolean(initialTask?.alarmMode));
   const [autoSyncSource, setAutoSyncSource] = useState(() => normalizeSyncSource(initialTask?.autoSyncSource));
+  const [autoSyncTargetMinutes, setAutoSyncTargetMinutes] = useState(() =>
+    initialTask?.autoSyncTargetMinutes ? String(initialTask.autoSyncTargetMinutes) : ''
+  );
   const [subTasks, setSubTasks] = useState(() => normalizeSubTasksList(initialTask?.subTasks));
   const [currentSubTask, setCurrentSubTask] = useState('');
   const [currentSubTaskTime, setCurrentSubTaskTime] = useState('');
@@ -123,6 +127,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
     setReminderOffsets([...DEFAULT_REMINDER_OFFSETS]);
     setAlarmMode(false);
     setAutoSyncSource(null);
+    setAutoSyncTargetMinutes('');
     setSubTasks([]);
     setCurrentSubTask('');
     setCurrentSubTaskTime('');
@@ -204,6 +209,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
       reminderOffsets: normalizeReminderOffsets(reminderOffsets),
       alarmMode: Boolean(alarmMode),
       autoSyncSource: type !== 'general' ? normalizeSyncSource(autoSyncSource) : null,
+      autoSyncTargetMinutes: type !== 'general' && autoSyncSource === 'reading' ? normalizeAutoSyncTargetMinutes(autoSyncTargetMinutes) : null,
       subTasks: formattedSubTasks,
       isShared,
       members: newMembers,
@@ -235,6 +241,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
     setReminderOffsets(normalizeReminderOffsets(task.reminderOffsets));
     setAlarmMode(Boolean(task.alarmMode));
     setAutoSyncSource(normalizeSyncSource(task.autoSyncSource));
+    setAutoSyncTargetMinutes(task.autoSyncTargetMinutes ? String(task.autoSyncTargetMinutes) : '');
     setSubTasks(normalizeSubTasksList(task.subTasks));
     setCurrentSubTask('');
     setCurrentSubTaskTime('');
@@ -432,10 +439,29 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                     );
                   })}
                 </Box>
-                {autoSyncSource && !nihongoSyncCode && (
+                {autoSyncSource && autoSyncSource !== 'reading' && !nihongoSyncCode && (
                   <Typography variant="caption" color="warning.main" sx={{ fontSize: '0.74rem' }}>
                     Hinweis: Hinterlege noch deinen Sync-Code in den Einstellungen unter „App-Verknüpfungen“.
                   </Typography>
+                )}
+                {autoSyncSource === 'reading' && (
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 0.5 }}>
+                    <TextField
+                      size="small"
+                      type="number"
+                      label="Minuten-Ziel (optional)"
+                      placeholder={readingGoalMinutesPerDay ? `Standard: ${readingGoalMinutesPerDay} Min` : 'z. B. 20'}
+                      inputProps={{ min: 1, max: 1440 }}
+                      value={autoSyncTargetMinutes}
+                      onChange={(e) => setAutoSyncTargetMinutes(e.target.value)}
+                      sx={{ maxWidth: 240, '& .MuiOutlinedInput-root': { bgcolor: 'background.paper', borderRadius: '12px' } }}
+                    />
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.74rem' }}>
+                      {readingGoalMinutesPerDay
+                        ? `Leer lassen = nutzt dein globales Lese-Tagesziel (${readingGoalMinutesPerDay} Min).`
+                        : 'Leer lassen = erledigt sich nach jeder heute gespeicherten Lese-Session.'}
+                    </Typography>
+                  </Box>
                 )}
               </Box>
             )}

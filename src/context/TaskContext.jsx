@@ -35,12 +35,14 @@ import { fireSafeConfetti, resetSafeConfetti } from '../utils/safeConfetti';
 import {
   NIHONGO_SYNC_CODE_KEY,
   normalizeSyncSource,
+  normalizeAutoSyncTargetMinutes,
   normalizeSyncCode,
   loadCachedNihongoStatus,
   saveCachedNihongoStatus,
   subscribeNihongoDailySync,
   fetchNihongoDailySyncOnce,
   evaluateSyncStatusForDate,
+  evaluateReadingSyncForDate,
 } from '../utils/nihongoSync';
 
 const TaskContext = createContext();
@@ -643,6 +645,7 @@ export const TaskProvider = ({ children }) => {
       reminderOffsets: normalizeReminderOffsets(taskData.reminderOffsets),
       alarmMode: Boolean(taskData.alarmMode),
       autoSyncSource: normalizeSyncSource(taskData.autoSyncSource),
+      autoSyncTargetMinutes: normalizeAutoSyncTargetMinutes(taskData.autoSyncTargetMinutes),
       subTasks: normalizedSubTasks,
       completedDates: [],
       partialCompletions: {},
@@ -680,6 +683,9 @@ export const TaskProvider = ({ children }) => {
     }
     if ('autoSyncSource' in normalizedUpdates) {
       normalizedUpdates.autoSyncSource = normalizeSyncSource(normalizedUpdates.autoSyncSource);
+    }
+    if ('autoSyncTargetMinutes' in normalizedUpdates) {
+      normalizedUpdates.autoSyncTargetMinutes = normalizeAutoSyncTargetMinutes(normalizedUpdates.autoSyncTargetMinutes);
     }
     if (Array.isArray(normalizedUpdates.subTasks)) {
       normalizedUpdates.subTasks = normalizedUpdates.subTasks.map((st) => ({
@@ -2510,8 +2516,12 @@ export const TaskProvider = ({ children }) => {
     };
   }, [nihongoSyncCode]);
 
+  const openAppTab = useCallback((tab) => {
+    setPendingOpenTab(tab);
+  }, []);
+
   useEffect(() => {
-    if (!nihongoDailyStatus || !tasks.length) return;
+    if (!tasks.length) return;
     for (const task of tasks) {
       const source = normalizeSyncSource(task.autoSyncSource);
       if (!source || task.type === 'general') continue;
@@ -2522,13 +2532,23 @@ export const TaskProvider = ({ children }) => {
         continue;
       }
       if (autoCompletedTodayRef.current.has(key)) continue;
-      const status = evaluateSyncStatusForDate(nihongoDailyStatus, source, today);
+
+      let status;
+      if (source === 'reading') {
+        status = evaluateReadingSyncForDate(readingSessions, today, {
+          targetMinutes: task.autoSyncTargetMinutes,
+          globalGoalMinutes: readingGoalMinutesPerDay,
+        });
+      } else {
+        if (!nihongoDailyStatus) continue;
+        status = evaluateSyncStatusForDate(nihongoDailyStatus, source, today);
+      }
       if (status.completed) {
         autoCompletedTodayRef.current.add(key);
         toggleTaskCompletion(task.id, today, { silent: true });
       }
     }
-  }, [nihongoDailyStatus, tasks, getTodayDateString, toggleTaskCompletion]);
+  }, [nihongoDailyStatus, readingSessions, readingGoalMinutesPerDay, tasks, getTodayDateString, toggleTaskCompletion]);
 
   return (
     <TaskContext.Provider value={{
@@ -2628,6 +2648,7 @@ export const TaskProvider = ({ children }) => {
       nihongoDailyStatus,
       nihongoSyncState,
       refreshNihongoDailySync,
+      openAppTab,
     }}>
       {children}
     </TaskContext.Provider>

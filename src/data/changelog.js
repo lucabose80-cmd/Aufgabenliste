@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.11.4';
+export const APP_VERSION = '2.11.5';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.5',
+    date: '25.12.2026',
+    title: 'Auto-Sync für tägliche Lesezeit',
+    highlights: [
+      'Tägliche Aufgaben lassen sich jetzt direkt mit deiner Lesezeit verknüpfen — komplett offline ohne Sync-Code.',
+      'Nutzt automatisch dein globales Lese-Tagesziel aus den Einstellungen oder optional ein eigenes Minuten-Ziel pro Aufgabe.',
+      'Das Live-Badge (z. B. „Lesen 18/30 Min“) springt per Tipp direkt in den Lesen-Tab und hakt die Aufgabe bei erreichtem Ziel automatisch ab.',
+    ],
+  },
   {
     version: '2.11.4',
     date: '25.12.2026',
