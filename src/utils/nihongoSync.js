@@ -144,12 +144,22 @@ export async function fetchNihongoDailySyncOnce(syncCode) {
   return { exists: true, data };
 }
 
-function readEntryForDate(entry, todayStr) {
+function getLocalCalendarTodayStr(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function readEntryForDate(entry, todayStr, calendarTodayStr = getLocalCalendarTodayStr()) {
   if (!entry || typeof entry !== 'object') {
     return { done: 0, goal: null, completed: false, streakDays: 0 };
   }
   const goal = Number.isFinite(entry.goal) && entry.goal > 0 ? Math.round(entry.goal) : null;
-  if (entry.date !== todayStr) {
+  const matchesDay =
+    entry.date === todayStr ||
+    (calendarTodayStr > todayStr && entry.date === calendarTodayStr);
+  if (!matchesDay) {
     return { done: 0, goal, completed: false, streakDays: Number(entry.streakDays) || 0 };
   }
   const done = Number.isFinite(entry.answered) && entry.answered >= 0 ? Math.round(entry.answered) : 0;
@@ -159,9 +169,10 @@ function readEntryForDate(entry, todayStr) {
 
 export function evaluateSyncStatusForDate(syncData, source, todayStr) {
   const normalized = normalizeSyncSource(source);
-  const k = readEntryForDate(syncData?.kanji, todayStr);
-  const b = readEntryForDate(syncData?.bunpou, todayStr);
-  const it = readEntryForDate(syncData?.italiano, todayStr);
+  const calendarTodayStr = getLocalCalendarTodayStr();
+  const k = readEntryForDate(syncData?.kanji, todayStr, calendarTodayStr);
+  const b = readEntryForDate(syncData?.bunpou, todayStr, calendarTodayStr);
+  const it = readEntryForDate(syncData?.italiano, todayStr, calendarTodayStr);
 
   const kText = k.goal ? `${k.done}/${k.goal}` : `${k.done}`;
   const bText = b.goal ? `${b.done}/${b.goal}` : `${b.done}`;
