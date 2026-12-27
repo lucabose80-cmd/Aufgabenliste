@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { format, subHours } from 'date-fns';
 import { useAuth } from './AuthContext';
 import { db, commitFirestoreWrite } from '../firebase';
-import { collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, getDocs, query, where, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, getDocs, query, where, arrayUnion, arrayRemove, serverTimestamp } from 'firebase/firestore';
 import {
   syncNativeBooks,
   syncNativeTasks,
@@ -30,6 +30,8 @@ import { normalizeCategories, normalizeTags } from '../utils/bookCategories';
 import { fetchBookGenresAndTags } from '../utils/bookCoverApi';
 import { normalizeDueTime, normalizeReminderOffsets, buildUpcomingReminders } from '../utils/taskReminders';
 import { normalizeDesignStyle } from '../utils/shelfStyles';
+import { buildProfile, publishProfile, subscribeProfile } from '../utils/userDirectory';
+import { requestPush } from '../utils/pushApi';
 import { computeSubTaskRatio, withUpdatedPartialCompletion } from '../utils/taskScoring';
 import { fireSafeConfetti, resetSafeConfetti } from '../utils/safeConfetti';
 import {
@@ -103,7 +105,10 @@ export const TaskProvider = ({ children }) => {
   const [books, setBooks] = useState([]);
   const [calorieLogs, setCalorieLogs] = useState([]);
   const [calorieGoal, setCalorieGoal] = useState(2000);
-  const [allUsersDB, setAllUsersDB] = useState([]);
+  // People this user shares something with or has invited before (never all users)
+  const [contacts, setContacts] = useState([]);
+  const [listMemberKey, setListMemberKey] = useState('');
+  const [profilesByUid, setProfilesByUid] = useState({});
 
   // Invitations
   const [pendingTasks, setPendingTasks] = useState([]);
@@ -343,10 +348,16 @@ export const TaskProvider = ({ children }) => {
       setIsLoading(false);
     }, fallbackMs);
 
+    let publishedProfile = '';
     const userProfileRef = doc(db, 'users', user.uid);
     const unsubscribeUserProfile = onSnapshot(userProfileRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
+        const profile = buildProfile(user, data);
+        if (JSON.stringify(profile) !== publishedProfile) {
+          publishedProfile = JSON.stringify(profile);
+          publishProfile(user.uid, profile);
+        }
         if (data.displayName) setUserDisplayName(data.displayName);
         if (data.resetHour !== undefined) {
           const parsed = Math.round(Number(data.resetHour));
@@ -365,10 +376,10 @@ export const TaskProvider = ({ children }) => {
       }
     }, snapErr('userProfile'));
 
-    const usersRef = collection(db, 'users');
-    const unsubscribeUsers = onSnapshot(usersRef, (snapshot) => {
-      setAllUsersDB(snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() })));
-    }, snapErr('users'));
+    const contactsRef = collection(db, 'users', user.uid, 'contacts');
+    const unsubscribeContacts = onSnapshot(contactsRef, (snapshot) => {
+      setContacts(snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id })));
+    }, snapErr('contacts'));
 
     const tasksRef = collection(db, 'users', user.uid, 'tasks');
     const unsubscribeTasks = onSnapshot(tasksRef, (snapshot) => {
@@ -389,6 +400,12 @@ export const TaskProvider = ({ children }) => {
     }, snapErr('pendingTasks'));
 
     const sharedListsRef = collection(db, 'shared_lists');
+    const qMyLists = query(sharedListsRef, where('members', 'array-contains', user.uid));
+    const unsubscribeListMembers = onSnapshot(qMyLists, (snapshot) => {
+      const uids = snapshot.docs.flatMap(doc => [...(doc.data().members || []), ...(doc.data().pendingMembers || [])]);
+      setListMemberKey([...new Set(uids)].sort().join(','));
+    }, snapErr('listMembers'));
+
     const qPendingLists = query(sharedListsRef, where('pendingMembers', 'array-contains', user.uid));
     const unsubscribePendingLists = onSnapshot(qPendingLists, (snapshot) => {
       setPendingLists(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
@@ -524,7 +541,8 @@ export const TaskProvider = ({ children }) => {
     return () => {
       clearTimeout(loadingFallbackTimer);
       unsubscribeUserProfile();
-      unsubscribeUsers();
+      unsubscribeContacts();
+      unsubscribeListMembers();
       unsubscribeTasks();
       unsubscribeSharedTasks();
       unsubscribePendingTasks();
@@ -537,12 +555,36 @@ export const TaskProvider = ({ children }) => {
     };
   }, [user]);
 
+  const knownUidKey = useMemo(() => {
+    if (!user) return '';
+    const uids = [
+      ...contacts.map(c => c.uid),
+      ...listMemberKey.split(','),
+      ...sharedTasks.flatMap(t => [...(t.members || []), ...(t.pendingMembers || [])]),
+    ];
+    return [...new Set(uids)].filter(uid => uid && uid !== user.uid).sort().join(',');
+  }, [user, contacts, listMemberKey, sharedTasks]);
+
+  useEffect(() => {
+    if (!knownUidKey) return undefined;
+    const unsubs = knownUidKey.split(',').map(uid => subscribeProfile(uid, (profile) => {
+      setProfilesByUid(prev => ({ ...prev, [uid]: profile }));
+    }));
+    return () => unsubs.forEach(unsub => unsub());
+  }, [knownUidKey]);
+
+  const knownUsers = useMemo(() => (knownUidKey ? knownUidKey.split(',') : []).map(uid => ({
+    uid,
+    displayName: profilesByUid[uid]?.displayName || contacts.find(c => c.uid === uid)?.email || 'Unbekannter Nutzer',
+    resetHour: profilesByUid[uid]?.resetHour,
+  })), [knownUidKey, profilesByUid, contacts]);
+
   const getTodayDateString = (task = null) => {
     let effectiveResetHour = resetHour;
-    if (task && task.isShared && task.members && allUsersDB.length > 0) {
+    if (task && task.isShared && task.members && knownUsers.length > 0) {
       let maxHour = resetHour;
       task.members.forEach(memberId => {
-        const memberUser = allUsersDB.find(u => u.uid === memberId);
+        const memberUser = knownUsers.find(u => u.uid === memberId);
         if (memberUser && memberUser.resetHour !== undefined) {
           if (memberUser.resetHour > maxHour) {
             maxHour = memberUser.resetHour;
@@ -631,12 +673,18 @@ export const TaskProvider = ({ children }) => {
     }
   };
 
-  const deleteTaskFromFirestore = (taskId, isShared = false) => {
+  const deleteTaskFromFirestore = (task) => {
     if (!user) return;
-    if (isShared) {
-      commitFirestoreWrite(deleteDoc(doc(db, 'shared_tasks', taskId)));
+    if (task.isShared) {
+      // The receipt allows undoing the deletion with all members and lets the server notify them
+      commitFirestoreWrite(setDoc(doc(db, 'shared_task_receipts', task.id), {
+        members: task.members || [],
+        title: String(task.title || '').slice(0, 200),
+        createdAt: serverTimestamp(),
+      }));
+      commitFirestoreWrite(deleteDoc(doc(db, 'shared_tasks', task.id)));
     } else {
-      commitFirestoreWrite(deleteDoc(doc(db, 'users', user.uid, 'tasks', taskId)));
+      commitFirestoreWrite(deleteDoc(doc(db, 'users', user.uid, 'tasks', task.id)));
     }
   };
 
@@ -726,7 +774,7 @@ export const TaskProvider = ({ children }) => {
         setSharedTasks(prev => prev.filter(t => t.id !== id));
         setPersonalTasks(prev => (prev.some(t => t.id === id) ? prev.map(t => t.id === id ? updatedTask : t) : [...prev, updatedTask]));
       }
-      deleteTaskFromFirestore(task.id, task.isShared);
+      deleteTaskFromFirestore(task);
     } else if (updatedTask.isShared) {
       setSharedTasks(prev => prev.map(t => t.id === id ? updatedTask : t));
     } else {
@@ -812,7 +860,7 @@ export const TaskProvider = ({ children }) => {
     } else {
       setPersonalTasks(prev => prev.filter(t => t.id !== taskId));
     }
-    deleteTaskFromFirestore(taskId, task.isShared);
+    deleteTaskFromFirestore(task);
   };
 
   const toggleSubTask = async (taskId, subTaskId) => {
@@ -996,17 +1044,8 @@ export const TaskProvider = ({ children }) => {
       });
       if (!silent) fireSafeConfetti();
       if (task.isShared && task.members && user && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        const otherMembers = task.members.filter(m => m !== user.uid);
-        if (otherMembers.length > 0) {
-          fetch('/api/notify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userIds: otherMembers,
-              title: "Aufgabe erledigt",
-              body: `${userDisplayName || user.email || 'Jemand'} hat die Aufgabe "${task.title}" abgeschlossen.`
-            })
-          }).catch(err => console.error(err));
+        if (task.members.some(m => m !== user.uid)) {
+          requestPush(user, '/api/notify', { taskId: task.id });
         }
       }
       return;
@@ -1074,17 +1113,8 @@ export const TaskProvider = ({ children }) => {
       if (!silent) fireSafeConfetti();
 
       if (task.isShared && task.members && user && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        const otherMembers = task.members.filter(m => m !== user.uid);
-        if (otherMembers.length > 0) {
-          fetch('/api/notify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userIds: otherMembers,
-              title: "Aufgabe erledigt",
-              body: `${myName} hat die Aufgabe "${task.title}" abgeschlossen.`
-            })
-          }).catch(err => console.error("Error sending notification:", err));
+        if (task.members.some(m => m !== user.uid)) {
+          requestPush(user, '/api/notify', { taskId: task.id });
         }
       }
     }
@@ -2716,7 +2746,7 @@ export const TaskProvider = ({ children }) => {
       clearPendingOpenTab,
       widgetSelectedBookId,
       setWidgetSelectedBookId,
-      allUsersDB,
+      knownUsers,
       userDisplayName,
       resetHour,
       vacationMode,

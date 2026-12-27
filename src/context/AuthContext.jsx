@@ -7,6 +7,7 @@ import {
   signOut, 
   onAuthStateChanged 
 } from 'firebase/auth';
+import { publishEmailEntry } from '../utils/userDirectory';
 
 const AuthContext = createContext();
 
@@ -28,6 +29,7 @@ export const AuthProvider = ({ children }) => {
             uid: currentUser.uid
           }, { merge: true })
         );
+        publishEmailEntry(currentUser);
       }
     });
     return unsubscribe;

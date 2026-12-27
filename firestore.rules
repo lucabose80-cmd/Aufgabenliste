@@ -32,40 +32,158 @@ service cloud.firestore {
              data.updatedAt is string && data.updatedAt.size() <= 40;
     }
 
-    // ===============================================================
-    // Existing App Rules (preserved from live thabit-tracker rules)
-    // ===============================================================
-
-    match /users/{userId} {
-      allow read, write: if request.auth != null;
+    function isValidProfile(data) {
+      return data.keys().hasOnly(['displayName', 'resetHour', 'updatedAt']) &&
+             data.keys().hasAll(['displayName', 'updatedAt']) &&
+             data.displayName is string && data.displayName.size() <= 80 &&
+             (!('resetHour' in data) || isValidResetHour(data.resetHour)) &&
+             data.updatedAt is string && data.updatedAt.size() <= 40;
     }
 
-    match /users/{userId}/{subcollection=**} {
-      allow read, write: if request.auth != null;
+    // ---- Shared documents (tasks, lists) ----------------------------
+
+    function membersOf(data) {
+      return data.get('members', []);
     }
+
+    function pendingOf(data) {
+      return data.get('pendingMembers', []);
+    }
+
+    function hasValidMemberLists(data) {
+      return membersOf(data) is list && membersOf(data).size() <= 50 &&
+             pendingOf(data) is list && pendingOf(data).size() <= 50;
+    }
+
+    function isMember(data) {
+      return isAuthenticated() && request.auth.uid in membersOf(data);
+    }
+
+    function isPending(data) {
+      return isAuthenticated() && request.auth.uid in pendingOf(data);
+    }
+
+    // Members may edit, invite (pendingMembers), leave and remove others, but nobody
+    // can be made a full member by somebody else: that needs their own acceptance.
+    function isMemberEdit() {
+      return isMember(resource.data) &&
+             hasValidMemberLists(request.resource.data) &&
+             membersOf(resource.data).hasAll(membersOf(request.resource.data));
+    }
+
+    // Invited users may only answer their own invitation.
+    function isInvitationAnswer() {
+      let me = [request.auth.uid].toSet();
+      let oldMembers = membersOf(resource.data).toSet();
+      let newMembers = membersOf(request.resource.data).toSet();
+      return isPending(resource.data) &&
+             hasValidMemberLists(request.resource.data) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'pendingMembers']) &&
+             pendingOf(request.resource.data).toSet() == pendingOf(resource.data).toSet().difference(me) &&
+             (newMembers == oldMembers || newMembers == oldMembers.union(me));
+    }
+
+    // ===============================================================
+    // Private user data: owner only (profile, tasks, books, calories, ...)
+    // ===============================================================
+
+    match /users/{userId}/{document=**} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ===============================================================
+    // Finding other users without exposing private data
+    // ===============================================================
+
+    // Display name and reset hour, readable for whoever already knows the uid.
+    match /profiles/{userId} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create, update: if isAuthenticated() && request.auth.uid == userId &&
+                               isValidProfile(request.resource.data);
+      allow delete: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Exact e-mail address -> uid, used for invitations. Cannot be listed.
+    match /emailIndex/{email} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create, update: if isAuthenticated() &&
+                               request.auth.token.email.lower() == email &&
+                               request.resource.data.keys().hasOnly(['uid']) &&
+                               request.resource.data.uid == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Shared tasks and shopping lists: members and invited users only
+    // ===============================================================
 
     match /shared_tasks/{taskId} {
-      allow read, write: if request.auth != null;
+      function receipt() {
+        return get(/databases/$(database)/documents/shared_task_receipts/$(taskId)).data;
+      }
+
+      allow get: if isMember(resource.data) || isPending(resource.data);
+      allow list: if isAuthenticated() &&
+                     (request.auth.uid in resource.data.members ||
+                      request.auth.uid in resource.data.pendingMembers);
+      // Undoing a deletion may restore the previous members (see receipt below).
+      allow create: if isMember(request.resource.data) &&
+                       hasValidMemberLists(request.resource.data) &&
+                       (membersOf(request.resource.data).toSet() == [request.auth.uid].toSet() ||
+                        (request.auth.uid in receipt().members &&
+                         receipt().members.hasAll(membersOf(request.resource.data))));
+      allow update: if isMemberEdit() || isInvitationAnswer();
+      allow delete: if isMember(resource.data);
     }
 
-    match /shared_tasks/{taskId}/{subcollection=**} {
-      allow read, write: if request.auth != null;
+    // Written by a member right before a shared task is deleted. Lets the server notify the
+    // other members and lets a member undo the deletion. Only readable by the server.
+    match /shared_task_receipts/{taskId} {
+      function task() {
+        return get(/databases/$(database)/documents/shared_tasks/$(taskId)).data;
+      }
+
+      allow read, delete: if false;
+      allow create, update: if isAuthenticated() &&
+                               request.resource.data.keys().hasOnly(['members', 'title', 'createdAt']) &&
+                               request.resource.data.title is string &&
+                               request.resource.data.title.size() <= 200 &&
+                               request.resource.data.createdAt == request.time &&
+                               request.auth.uid in task().members &&
+                               request.resource.data.members is list &&
+                               request.resource.data.members.toSet() == task().members.toSet();
     }
 
     match /shared_lists/{listId} {
-      allow read, write: if request.auth != null;
+      allow get: if isMember(resource.data) || isPending(resource.data);
+      allow list: if isAuthenticated() &&
+                     (request.auth.uid in resource.data.members ||
+                      request.auth.uid in resource.data.pendingMembers);
+      allow create: if isMember(request.resource.data) &&
+                       hasValidMemberLists(request.resource.data) &&
+                       membersOf(request.resource.data).toSet() == [request.auth.uid].toSet();
+      allow update: if isMemberEdit() || isInvitationAnswer();
+      allow delete: if isMember(resource.data);
+
+      match /items/{itemId} {
+        allow read, write: if isMember(get(/databases/$(database)/documents/shared_lists/$(listId)).data);
+      }
     }
 
-    match /shared_lists/{listId}/{subcollection=**} {
-      allow read, write: if request.auth != null;
-    }
+    // ===============================================================
+    // Shared bookshelves: the random id is the share link
+    // ===============================================================
 
     match /shared_shelves/{shelfId} {
-      allow read, write: if request.auth != null;
-    }
-
-    match /shared_shelves/{shelfId}/{subcollection=**} {
-      allow read, write: if request.auth != null;
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
     }
 
     // ===============================================================

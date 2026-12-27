@@ -1,6 +1,7 @@
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
+import { getFirestore } from 'firebase-admin/firestore';
+import { getCaller, getDisplayName, isValidDocId, shorten } from './_lib/auth.js';
+import { sendPushToUsers } from './_lib/push.js';
 
 // Initialize Firebase Admin (Only once)
 if (getApps().length === 0) {
@@ -13,87 +14,42 @@ if (getApps().length === 0) {
   });
 }
 
-const INVALID_TOKEN_CODES = new Set([
-  'messaging/registration-token-not-registered',
-  'messaging/invalid-registration-token',
-]);
-
-function isInvalidFcmTokenError(err) {
-  const code = err?.code || err?.errorInfo?.code || '';
-  if (INVALID_TOKEN_CODES.has(code)) return true;
-  const msg = String(err?.message || '');
-  return /device unregistered|not registered|invalid registration token|requested entity was not found/i.test(msg);
-}
-
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
   try {
-    const { userIds, title, body } = req.body;
+    const caller = await getCaller(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
 
-    if (!userIds || !title || !body) {
+    const taskId = req.body?.taskId;
+    if (!isValidDocId(taskId)) {
       return res.status(400).json({ error: "Missing data" });
     }
 
+    // One-off tasks are deleted on completion; the receipt then still names the members.
     const db = getFirestore();
-    const messaging = getMessaging();
-
-    let sentCount = 0;
-    let cleanedTokens = 0;
-
-    for (const uid of userIds) {
-      const userDoc = await db.collection('users').doc(uid).get();
-      if (!userDoc.exists) continue;
-
-      const fcmToken = userDoc.data().fcmToken;
-      if (!fcmToken) continue;
-
-      try {
-        await messaging.send({
-          token: fcmToken,
-          notification: {
-            title: title,
-            body: body
-          },
-          webpush: {
-            notification: {
-              icon: "https://aufgabenliste-beta.vercel.app/pwa-192x192.png"
-            }
-          },
-          android: {
-            priority: "high",
-            notification: {
-              channelId: "default",
-              visibility: "public"
-            }
-          },
-          apns: {
-            payload: {
-              aps: {
-                sound: "default"
-              }
-            }
-          }
-        });
-        sentCount++;
-      } catch (e) {
-        console.error("Error sending to " + uid, e?.code || 'unknown', e?.message || e);
-        if (isInvalidFcmTokenError(e)) {
-          try {
-            await userDoc.ref.update({ fcmToken: FieldValue.delete() });
-            cleanedTokens++;
-          } catch (cleanupErr) {
-            console.error(`Failed to delete stale fcmToken for user ${uid}:`, cleanupErr);
-          }
-        }
-      }
+    let taskSnap = await db.collection('shared_tasks').doc(taskId).get();
+    if (!taskSnap.exists) {
+      taskSnap = await db.collection('shared_task_receipts').doc(taskId).get();
+    }
+    const members = taskSnap.data()?.members;
+    if (!Array.isArray(members) || !members.includes(caller.uid)) {
+      return res.status(403).json({ error: "Not a member of this task" });
     }
 
-    return res.status(200).json({ success: true, sent: sentCount, cleanedTokens });
+    const name = await getDisplayName(caller);
+    const result = await sendPushToUsers(members.filter((uid) => uid !== caller.uid), {
+      title: "Aufgabe erledigt",
+      body: `${name} hat die Aufgabe "${shorten(taskSnap.data().title)}" abgeschlossen.`,
+    });
+
+    return res.status(200).json({ success: true, ...result });
   } catch (error) {
     console.error("Notify Error:", error);
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: "Internal server error" });
   }
 }

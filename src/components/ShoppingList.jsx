@@ -29,6 +29,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import { startOfWeek, parseISO } from 'date-fns';
 import { normalizeDesignStyle } from '../utils/shelfStyles';
 import { syncNativeShopping } from '../utils/nativeBridge';
+import { requestPush } from '../utils/pushApi';
+import InviteByEmail from './InviteByEmail';
 
 import {
   DndContext, closestCenter, KeyboardSensor, PointerSensor,
@@ -635,7 +637,7 @@ function InStoreItemCard({ item, toggleItem, adjustQuantity, accent }) {
 
 const ShoppingList = () => {
   const { user } = useAuth();
-  const { allUsersDB = [], userDisplayName, designStyle } = useTaskContext();
+  const { knownUsers = [], showSnackbar, userDisplayName, designStyle } = useTaskContext();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const currentDesign = normalizeDesignStyle(designStyle);
@@ -762,7 +764,11 @@ const ShoppingList = () => {
   useEffect(() => {
     if (!user || !activeListId) return undefined;
     const q = query(collection(db, 'shared_lists', activeListId, 'items'), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => {
+    let unsub = () => {};
+    let retryTimer = null;
+    let retries = 0;
+    const subscribe = () => onSnapshot(q, (snap) => {
+      retries = 0;
       const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
       const loaded = [];
       snap.docs.forEach(d => {
@@ -776,12 +782,24 @@ const ShoppingList = () => {
       setItems(loaded);
       setIsListLoading(false);
     }, (err) => {
-      console.warn('ShoppingList items snapshot warning:', err);
       setIsListLoading(false);
+      // A list that was just created or joined exists locally before the server knows the
+      // membership, so the first read can be refused.
+      if (err?.code === 'permission-denied' && retries < 6) {
+        retryTimer = setTimeout(() => { unsub = subscribe(); }, 500 * 2 ** retries);
+        retries += 1;
+        return;
+      }
+      console.warn('ShoppingList items snapshot warning:', err);
     });
+    unsub = subscribe();
+    return () => {
+      clearTimeout(retryTimer);
+      unsub();
+    };
   }, [user, activeListId]);
 
-  const invitableUsers = (allUsersDB || []).filter(u => u.uid !== user?.uid && !activeList?.members?.includes(u.uid));
+  const invitableUsers = knownUsers.filter(u => u.uid !== user?.uid && !activeList?.members?.includes(u.uid));
   const effectiveInviteUid = selectedUserToInvite && invitableUsers.some(u => u.uid === selectedUserToInvite)
     ? selectedUserToInvite
     : (invitableUsers[0]?.uid || '');
@@ -802,12 +820,13 @@ const ShoppingList = () => {
     setNewListName('');
   };
 
-  const handleInviteUser = () => {
-    if (!effectiveInviteUid || !activeList) return;
+  const inviteUser = (uid) => {
+    if (!uid || !activeList || activeList.members?.includes(uid)) return;
     commitFirestoreWrite(
-      updateDoc(doc(db, 'shared_lists', activeList.id), { pendingMembers: arrayUnion(effectiveInviteUid) })
+      updateDoc(doc(db, 'shared_lists', activeList.id), { pendingMembers: arrayUnion(uid) })
     );
     setSelectedUserToInvite('');
+    showSnackbar('Einladung gesendet!');
   };
 
   const handleLeaveList = () => {
@@ -822,8 +841,7 @@ const ShoppingList = () => {
   const addItemToList = (text, quantity = '1', unit = 'x', category = 'daily') => {
     const cleanText = (text || '').trim();
     if (!cleanText || !user || !activeList) return;
-    const me = (allUsersDB || []).find(u => u.uid === user.uid);
-    const myName = userDisplayName || me?.displayName || user.displayName || user.email;
+    const myName = userDisplayName || user.displayName || user.email;
     const catItems = items.filter(i => (i.category || 'daily') === category);
     const maxOrder = catItems.reduce((m, i) => Math.max(m, i.order || 0), 0);
     const id = uuidv4();
@@ -881,15 +899,14 @@ const ShoppingList = () => {
 
   const toggleItem = (id, currentStatus) => {
     if (!user || !activeList) return;
-    const me = (allUsersDB || []).find(u => u.uid === user.uid);
-    const myName = userDisplayName || me?.displayName || user.displayName || user.email || 'Unbekannt';
+    const myName = userDisplayName || user.displayName || user.email || 'Unbekannt';
     const updateData = { completed: !currentStatus };
     if (!currentStatus) {
       updateData.completedAt = new Date().toISOString();
       updateData.completedBy = myName;
       const remaining = items.filter(i => !i.completed && i.id !== id);
       if (remaining.length === 0 && items.length > 0 && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        fetch('/api/shopping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ listName: activeList.name, completedByUid: user.uid }) }).catch(() => {});
+        requestPush(user, '/api/shopping', { listId: activeList.id });
       }
     } else {
       updateData.completedAt = null;
@@ -1391,8 +1408,8 @@ const ShoppingList = () => {
           {/* Members */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             {activeList?.members?.map(uid => {
-              const u = allUsersDB.find(x => x.uid === uid);
-              const label = uid === user.uid ? 'Du' : (u?.displayName || u?.email || '?');
+              const u = knownUsers.find(x => x.uid === uid);
+              const label = uid === user.uid ? 'Du' : (u?.displayName || '?');
               return (
                 <Chip
                   key={uid}
@@ -1412,13 +1429,14 @@ const ShoppingList = () => {
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
               <PersonAddIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
               <Select value={effectiveInviteUid} onChange={(e) => setSelectedUserToInvite(e.target.value)} size="small" sx={{ flex: 1, fontSize: '0.85rem' }}>
-                {invitableUsers.map(u => <MenuItem key={u.uid} value={u.uid}>{u.displayName || u.email}</MenuItem>)}
+                {invitableUsers.map(u => <MenuItem key={u.uid} value={u.uid}>{u.displayName}</MenuItem>)}
               </Select>
-              <Button variant="contained" size="small" onClick={handleInviteUser} sx={{ whiteSpace: 'nowrap', borderRadius: isKatalog || isBuchhandlung ? '10px' : undefined }}>
+              <Button variant="contained" size="small" onClick={() => inviteUser(effectiveInviteUid)} sx={{ whiteSpace: 'nowrap', borderRadius: isKatalog || isBuchhandlung ? '10px' : undefined }}>
                 Einladen
               </Button>
             </Box>
           )}
+          <InviteByEmail onFound={inviteUser} />
 
           <Button variant="text" color="error" size="small" onClick={handleLeaveList} sx={{ alignSelf: 'flex-start', fontSize: '0.78rem', px: 1 }}>
             Liste verlassen
