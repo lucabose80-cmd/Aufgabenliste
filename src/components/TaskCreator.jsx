@@ -18,6 +18,7 @@ import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
 import AlarmRoundedIcon from '@mui/icons-material/AlarmRounded';
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOutlined';
+import InviteByEmail from './InviteByEmail';
 import { isNativeAndroid, requestNativeNotificationPermission } from '../utils/nativeBridge';
 import {
   DEFAULT_REMINDER_OFFSETS,
@@ -59,7 +60,7 @@ const normalizeSubTasksList = (rawList) => {
 };
 
 const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = false }) => {
-  const { addTask, updateTask, deleteTask, tasks, categories, allUsersDB, showSnackbar, nihongoSyncCode, readingGoalMinutesPerDay } = useTaskContext();
+  const { addTask, updateTask, deleteTask, tasks, categories, knownUsers, showSnackbar, nihongoSyncCode, readingGoalMinutesPerDay } = useTaskContext();
   const { user } = useAuth();
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
@@ -93,8 +94,8 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
   });
 
   const allUsers = useMemo(
-    () => (allUsersDB || []).filter((u) => u.uid && u.uid !== user?.uid),
-    [allUsersDB, user?.uid]
+    () => (knownUsers || []).filter((u) => u.uid !== user?.uid),
+    [knownUsers, user?.uid]
   );
 
   const cleanDueTime = normalizeDueTime(dueTime);
@@ -885,33 +886,41 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                 </Box>
 
                 {isShared && (
-                  <FormControl fullWidth size="small" sx={{ bgcolor: 'background.paper', borderRadius: '12px' }}>
-                    <InputLabel>Nutzer auswählen</InputLabel>
-                    <Select
-                      multiple
-                      value={selectedMembers}
-                      onChange={(e) =>
-                        setSelectedMembers(
-                          typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value
-                        )
-                      }
-                      input={<OutlinedInput label="Nutzer auswählen" />}
-                      renderValue={(selected) => (
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                          {selected.map((value) => {
-                            const usr = allUsers.find((u) => u.uid === value);
-                            return <Chip key={value} label={usr ? (usr.displayName || usr.email) : value} size="small" />;
-                          })}
-                        </Box>
-                      )}
-                    >
-                      {allUsers.map((u) => (
-                        <MenuItem key={u.uid} value={u.uid}>
-                          {u.displayName || u.email}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
+                  <Stack spacing={1.25}>
+                    {allUsers.length > 0 && (
+                      <FormControl fullWidth size="small" sx={{ bgcolor: 'background.paper', borderRadius: '12px' }}>
+                        <InputLabel>Nutzer auswählen</InputLabel>
+                        <Select
+                          multiple
+                          value={selectedMembers}
+                          onChange={(e) =>
+                            setSelectedMembers(
+                              typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value
+                            )
+                          }
+                          input={<OutlinedInput label="Nutzer auswählen" />}
+                          renderValue={(selected) => (
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                              {selected.map((value) => {
+                                const usr = allUsers.find((u) => u.uid === value);
+                                return <Chip key={value} label={usr ? usr.displayName : 'Unbekannter Nutzer'} size="small" />;
+                              })}
+                            </Box>
+                          )}
+                        >
+                          {allUsers.map((u) => (
+                            <MenuItem key={u.uid} value={u.uid}>
+                              {u.displayName}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    )}
+                    <InviteByEmail
+                      buttonLabel="Hinzufügen"
+                      onFound={(uid) => setSelectedMembers((prev) => (prev.includes(uid) ? prev : [...prev, uid]))}
+                    />
+                  </Stack>
                 )}
               </Box>
             )}

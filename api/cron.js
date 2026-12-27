@@ -1,6 +1,8 @@
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
+import { hasCronSecret } from './_lib/auth.js';
+import { isInvalidFcmTokenError } from './_lib/push.js';
 
 // Initialize Firebase Admin (Only once)
 if (getApps().length === 0) {
@@ -13,23 +15,10 @@ if (getApps().length === 0) {
   });
 }
 
-const INVALID_TOKEN_CODES = new Set([
-  'messaging/registration-token-not-registered',
-  'messaging/invalid-registration-token',
-]);
-
-function isInvalidFcmTokenError(err) {
-  const code = err?.code || err?.errorInfo?.code || '';
-  if (INVALID_TOKEN_CODES.has(code)) return true;
-  const msg = String(err?.message || '');
-  return /device unregistered|not registered|invalid registration token|requested entity was not found/i.test(msg);
-}
-
 export default async function handler(req, res) {
   try {
-    // 1. Passwort Prüfung
-    const authHeader = req.headers.authorization;
-    if (authHeader !== `Bearer mein_cron_passwort_123`) {
+    // 1. Passwort Prüfung (CRON_SECRET liegt nur in den Vercel-Einstellungen)
+    if (!hasCronSecret(req)) {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
@@ -151,9 +140,18 @@ export default async function handler(req, res) {
       }
     }
 
+    // 6. Alte Lösch-Belege geteilter Aufgaben aufräumen
+    try {
+      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
+      const oldReceipts = await db.collection('shared_task_receipts').where('createdAt', '<', cutoff).limit(200).get();
+      await Promise.all(oldReceipts.docs.map((d) => d.ref.delete()));
+    } catch (receiptErr) {
+      console.error("Cron receipt cleanup error:", receiptErr);
+    }
+
     return res.status(200).json({ success: true, sent: notificationsSent, cleanedTokens, failed });
   } catch (error) {
     console.error("Cron Error:", error);
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: "Internal server error" });
   }
 }

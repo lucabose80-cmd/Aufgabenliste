@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.11.7';
+export const APP_VERSION = '2.11.8';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.8',
+    date: '27.12.2026',
+    title: 'Besserer Schutz deiner Daten',
+    highlights: [
+      'Aufgaben, Bücher, Kalorien und E-Mail-Adresse kann nur noch dein eigenes Konto lesen. Geteilte Aufgaben und Einkaufslisten sehen nur Mitglieder und Eingeladene.',
+      'Neue Personen lädst du jetzt über ihre E-Mail-Adresse ein. Danach stehen sie dir wie gewohnt zur Auswahl.',
+      'Push-Nachrichten zu erledigten Aufgaben und Einkäufen gehen nur noch an die Mitglieder der Aufgabe oder Liste.',
+    ],
+  },
   {
     version: '2.11.7',
     date: '25.12.2026',
