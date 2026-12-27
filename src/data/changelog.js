@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.11.8';
+export const APP_VERSION = '2.11.9';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.11.9',
+    date: '27.12.2026',
+    title: 'Prozente für jeden Unterpunkt',
+    highlights: [
+      'Bei Aufgaben mit Unterpunkten steht jetzt neben jedem Unterpunkt klein, wie zuverlässig du ihn in den letzten 30 Tagen geschafft hast. Die Serie bleibt bei der ganzen Aufgabe.',
+      'Frühere Tage, an denen nur ein Teil erledigt war, zählen bei den Unterpunkten nicht mit, weil damals nicht gespeichert wurde, welcher es war.',
+    ],
+  },
   {
     version: '2.11.8',
     date: '27.12.2026',
