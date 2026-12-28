@@ -70,7 +70,7 @@ function MainApp() {
 
   useEffect(() => {
     if (!pendingOpenTab || isLoading) return;
-    const allowed = ['home', 'shopping', 'settings', ...(enableReadingFeature !== false ? ['reading-speed'] : [])];
+    const allowed = ['home', 'shopping', 'settings', 'past-review', ...(enableReadingFeature !== false ? ['reading-speed'] : [])];
     if (allowed.includes(pendingOpenTab)) {
       setCurrentView(pendingOpenTab);
     }
@@ -258,9 +258,9 @@ function MainApp() {
 
   const NAV_CONFIG = {
     'home': { label: 'Aufgaben', icon: <AssignmentIcon /> },
-    'shopping': { label: 'Shopping', icon: <ShoppingCartIcon /> },
+    'shopping': { label: 'Einkaufsliste', icon: <ShoppingCartIcon /> },
     ...(enableReadingFeature !== false ? { 'reading-speed': { label: 'Lesen', icon: <MenuBookIcon /> } } : {}),
-    'settings': { label: 'Settings', icon: <SettingsIcon /> },
+    'settings': { label: 'Einstellungen', icon: <SettingsIcon /> },
   };
 
   useEffect(() => {
@@ -301,7 +301,7 @@ function MainApp() {
       case 'categories': return 'Kategorien verwalten';
       case 'settings': return 'Einstellungen';
       case 'shopping': return 'Einkaufsliste';
-      default: return 'TaskMaster';
+      default: return 'Aufgabenliste';
     }
   };
 

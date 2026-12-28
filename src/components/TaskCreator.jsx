@@ -59,23 +59,24 @@ const normalizeSubTasksList = (rawList) => {
   }));
 };
 
-const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = false }) => {
+const TaskCreatorInner = ({ initialTask = null, draft = null, onClose = null, isOverlay = false }) => {
   const { addTask, updateTask, deleteTask, tasks, categories, knownUsers, showSnackbar, nihongoSyncCode, readingGoalMinutesPerDay } = useTaskContext();
   const { user } = useAuth();
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
 
   const [editingTaskId, setEditingTaskId] = useState(initialTask?.id || null);
-  const [title, setTitle] = useState(initialTask?.title || '');
+  const [title, setTitle] = useState(initialTask?.title || draft?.title || '');
   const [categoryId, setCategoryId] = useState(initialTask?.categoryId || categories[0]?.id || '1');
   const [type, setType] = useState(initialTask?.type || 'daily');
   const [targetCount, setTargetCount] = useState(initialTask?.targetCount || 1);
   const [specificDays, setSpecificDays] = useState(() => initialTask?.specificDays || []);
-  const [dueTime, setDueTime] = useState(() => normalizeDueTime(initialTask?.dueTime) || '');
+  const [showDaysError, setShowDaysError] = useState(false);
+  const [dueTime, setDueTime] = useState(() => normalizeDueTime(initialTask?.dueTime || draft?.dueTime) || '');
   const [reminderOffsets, setReminderOffsets] = useState(() =>
     normalizeReminderOffsets(initialTask?.reminderOffsets)
   );
-  const [alarmMode, setAlarmMode] = useState(Boolean(initialTask?.alarmMode));
+  const [alarmMode, setAlarmMode] = useState(Boolean(initialTask?.alarmMode || draft?.alarmMode));
   const [autoSyncSource, setAutoSyncSource] = useState(() => normalizeSyncSource(initialTask?.autoSyncSource));
   const [autoSyncTargetMinutes, setAutoSyncTargetMinutes] = useState(() =>
     initialTask?.autoSyncTargetMinutes ? String(initialTask.autoSyncTargetMinutes) : ''
@@ -124,6 +125,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
     setType('daily');
     setTargetCount(1);
     setSpecificDays([]);
+    setShowDaysError(false);
     setDueTime('');
     setReminderOffsets([...DEFAULT_REMINDER_OFFSETS]);
     setAlarmMode(false);
@@ -139,24 +141,28 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
   };
 
   const handleToggleDay = (dayId) => {
+    setShowDaysError(false);
     setSpecificDays((prev) =>
       prev.includes(dayId) ? prev.filter((d) => d !== dayId) : [...prev, dayId]
     );
   };
 
-  const handleAddSubTask = () => {
+  // The subtask in the input field, or null when nothing was typed
+  const buildTypedSubTask = () => {
     const trimmed = currentSubTask.trim();
-    if (!trimmed) return;
-    const subDue = normalizeDueTime(currentSubTaskTime) || '';
-    setSubTasks((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        title: trimmed,
-        completed: false,
-        dueTime: subDue,
-      },
-    ]);
+    if (!trimmed) return null;
+    return {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      title: trimmed,
+      completed: false,
+      dueTime: normalizeDueTime(currentSubTaskTime) || '',
+    };
+  };
+
+  const handleAddSubTask = () => {
+    const typedSubTask = buildTypedSubTask();
+    if (!typedSubTask) return;
+    setSubTasks((prev) => [...prev, typedSubTask]);
     setCurrentSubTask('');
     setCurrentSubTaskTime('');
     setShowNewSubTime(false);
@@ -175,8 +181,13 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (type === 'specific-days' && specificDays.length === 0) {
+      setShowDaysError(true);
+      return;
+    }
 
-    const formattedSubTasks = subTasks
+    const typedSubTask = buildTypedSubTask();
+    const formattedSubTasks = [...subTasks, ...(typedSubTask ? [typedSubTask] : [])]
       .map((st) => ({
         id: st.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         title: (st.title || '').trim(),
@@ -381,6 +392,11 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
                       );
                     })}
                   </Box>
+                  {showDaysError && (
+                    <Typography variant="caption" color="error" role="alert" sx={{ display: 'block', mt: 0.85, fontWeight: 600 }}>
+                      Wähle mindestens einen Tag aus.
+                    </Typography>
+                  )}
                 </Box>
               )}
             </Box>
@@ -1140,7 +1156,7 @@ const TaskCreatorInner = ({ initialTask = null, onClose = null, isOverlay = fals
   );
 };
 
-const TaskCreator = ({ initialEditTaskId = null, onClose = null, isOverlay = false }) => {
+const TaskCreator = ({ initialEditTaskId = null, draft = null, onClose = null, isOverlay = false }) => {
   const { tasks } = useTaskContext();
   const initialTask = useMemo(
     () => (initialEditTaskId ? tasks.find((t) => t.id === initialEditTaskId) || null : null),
@@ -1151,6 +1167,7 @@ const TaskCreator = ({ initialEditTaskId = null, onClose = null, isOverlay = fal
     <TaskCreatorInner
       key={`${initialEditTaskId || 'create'}-${initialTask ? 'loaded' : 'new'}`}
       initialTask={initialTask}
+      draft={draft}
       onClose={onClose}
       isOverlay={isOverlay}
     />

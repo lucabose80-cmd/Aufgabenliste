@@ -1,6 +1,6 @@
 import { memo, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useTaskContext } from '../context/TaskContext';
-import { format, subDays, subHours, isSameWeek } from 'date-fns';
+import { eachDayOfInterval, endOfMonth, format, isSameWeek, min, parseISO, startOfMonth, subDays, subMonths } from 'date-fns';
 import { de } from 'date-fns/locale';
 import {
   DndContext,
@@ -37,6 +37,7 @@ import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsAc
 import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import ClearIcon from '@mui/icons-material/Clear';
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import TaskCreator from './TaskCreator';
 import { isNativeAndroid, requestNativeNotificationPermission, openExternalUrl } from '../utils/nativeBridge';
 import {
@@ -44,21 +45,19 @@ import {
   QUICK_TIME_PRESETS,
   normalizeDueTime,
   normalizeReminderOffsets,
+  formatOffsetShort,
+  getDueTimeSetAt,
   getTimeStatusForToday,
   getNextOpenSubTaskTime,
   computeReminderClockTimes,
 } from '../utils/taskReminders';
-import { getTaskCompletionRatioForDate, computeTaskConsistencyScore, computeSubTaskConsistencyScore } from '../utils/taskScoring';
+import { computeTaskConsistencyScore, computeSubTaskConsistencyScore } from '../utils/taskScoring';
+import { getLogicalNow } from '../utils/logicalDay';
+import { computeTaskStreak, isTaskDoneOnDate, isTaskDueOnDay } from '../utils/taskSchedule';
+import { computeDayProgress, computePeriodScore, getScoreBadge, isPerfectDay } from '../utils/routineScore';
 import { normalizeSyncSource, evaluateSyncStatusForDate, evaluateReadingSyncForDate, getSyncSourceMeta } from '../utils/nihongoSync';
 
-const formatLocalYmd = (date) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
-
-const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onEdit, onDelete, setGlobalEditMode, isCompact = false, designStyle = 'katalog', isLastInGroup = false }) => {
+const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelete, setGlobalEditMode, isCompact = false, designStyle = 'katalog', isLastInGroup = false }) => {
   const timerRef = useRef(null);
   const touchStartRef = useRef(null);
   const longPressedRef = useRef(false);
@@ -133,7 +132,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
     }
   };
 
-  const { toggleTaskCompletion, toggleSubTask, updateTask, categories, resetHour, nihongoDailyStatus, nihongoSyncCode, readingSessions, readingGoalMinutesPerDay, openAppTab } = useTaskContext();
+  const { toggleTaskCompletion, toggleSubTask, updateTask, categories, resetHour, nihongoDailyStatus, nihongoSyncCode, readingSessions, readingGoalMinutesPerDay, openAppTab, vacationPeriods } = useTaskContext();
 
   const handleTouchEnd = () => {
     clearLongPress();
@@ -166,7 +165,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
   const style = {
     transform: dndTransform + (swipeOffset ? ` translateX(${swipeOffset}px)` : ''),
     transition: isDragging ? transition : (swipeOffset ? 'none' : 'transform 0.2s'),
-    opacity: isDragging ? 0.5 : ((task.isCompleted || isWrongDay) ? 0.5 : 1),
+    opacity: isDragging ? 0.5 : 1,
     position: 'relative',
     zIndex: isDragging ? 999 : 1,
   };
@@ -187,7 +186,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
 
   const getXTimesCompletionsThisWeek = () => {
     if (task.type !== 'x-times' || !task.completedDates) return 0;
-    const now = subHours(new Date(), resetHour || 3);
+    const now = getLogicalNow(resetHour);
     return task.completedDates.filter(dateStr => {
       const [year, month, day] = dateStr.split('-');
       const date = new Date(year, month - 1, day);
@@ -209,103 +208,12 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
     }
   };
 
-  const streak = useMemo(() => {
-    if (task.type === 'general') return 0;
-    const completedDates = task.completedDates || [];
-    if (completedDates.length === 0) return 0;
-
-    const completedSet = new Set(completedDates);
-    let count = 0;
-    const parts = String(today || '').split('-').map(Number);
-    const now = parts.length === 3 ? new Date(parts[0], parts[1] - 1, parts[2]) : new Date();
-    const todayStr = formatLocalYmd(now);
-    const createdStr = task.createdAt ? formatLocalYmd(new Date(task.createdAt)) : null;
-
-    if (task.type === 'daily' || task.type === 'specific-days') {
-      let checkDate = now;
-      const specificDays = Array.isArray(task.specificDays) ? task.specificDays : [];
-      const isScheduled = (d) => {
-        if (task.type === 'daily') return true;
-        if (task.type === 'specific-days') return specificDays.includes(d.getDay());
-        return false;
-      };
-
-      while (true) {
-        const dateStr = formatLocalYmd(checkDate);
-        const completed = completedSet.has(dateStr);
-        const scheduled = isScheduled(checkDate);
-
-        if (scheduled) {
-          if (completed) {
-            count++;
-          } else {
-            if (dateStr === todayStr) {
-              // Grace period
-            } else {
-              break;
-            }
-          }
-        } else {
-          if (completed) {
-            count++;
-          }
-        }
-
-        checkDate = subDays(checkDate, 1);
-
-        if (createdStr && formatLocalYmd(checkDate) < createdStr) {
-          break;
-        } else if (count > 3650) {
-          break;
-        }
-      }
-    } else if (task.type === 'weekly' || task.type === 'x-times') {
-      const target = task.type === 'weekly' ? 1 : (task.targetCount || 1);
-      const day = now.getDay();
-      const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-      let currentMonday = new Date(now.getFullYear(), now.getMonth(), diff);
-      currentMonday.setHours(0, 0, 0, 0);
-
-      let isCurrentWeek = true;
-
-      while (true) {
-        let weekCount = 0;
-        for (let i = 0; i < 7; i++) {
-          const dStr = formatLocalYmd(
-            new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + i)
-          );
-          if (completedSet.has(dStr)) weekCount++;
-        }
-
-        if (weekCount >= target) {
-          count++;
-        } else {
-          if (isCurrentWeek) {
-            // Grace period: week is not over yet
-          } else {
-            break;
-          }
-        }
-
-        isCurrentWeek = false;
-        currentMonday = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() - 7);
-
-        if (createdStr) {
-          const sundayStr = formatLocalYmd(
-            new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() + 6)
-          );
-          if (sundayStr < createdStr) break;
-        } else if (count > 520) {
-          break;
-        }
-      }
-    }
-    return count;
-  }, [task.type, task.completedDates, task.createdAt, task.specificDays, task.targetCount, today]);
+  const streak = useMemo(() => computeTaskStreak(task, today, vacationPeriods), [task, today, vacationPeriods]);
+  const isWeeklyStreak = task.type === 'weekly' || task.type === 'x-times';
 
   const { consistencyScore, tooltipDays } = useMemo(
-    () => computeTaskConsistencyScore(task, today),
-    [task, today]
+    () => computeTaskConsistencyScore(task, today, vacationPeriods),
+    [task, today, vacationPeriods]
   );
 
   const muiTheme = useTheme();
@@ -342,10 +250,10 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
 
   const nowDate = new Date(nowMs);
   const reminderOffsets = normalizeReminderOffsets(task.reminderOffsets);
-  const mainTimeStatus = getTimeStatusForToday(task.dueTime, isCompleted, nowDate, resetHour);
+  const mainTimeStatus = getTimeStatusForToday(task.dueTime, isCompleted, nowDate, resetHour, getDueTimeSetAt(task));
   const nextSubTime = !mainTimeStatus ? getNextOpenSubTaskTime(task, resetHour) : null;
   const subSummaryStatus = nextSubTime
-    ? getTimeStatusForToday(nextSubTime.earliestDueTime, isCompleted, nowDate, resetHour)
+    ? getTimeStatusForToday(nextSubTime.earliestDueTime, isCompleted, nowDate, resetHour, getDueTimeSetAt(task, nextSubTime.subTask))
     : null;
 
   const activeTimeDisplay = mainTimeStatus
@@ -396,7 +304,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
   })() : null;
 
   const renderSubTaskScore = (st) => {
-    const { consistencyScore: subScore, tooltipDays: subDays } = computeSubTaskConsistencyScore(task, st, today);
+    const { consistencyScore: subScore, tooltipDays: subDays } = computeSubTaskConsistencyScore(task, st, today, vacationPeriods);
     if (subScore === null) return null;
     return (
       <MuiTooltip title={`Zuverlässigkeit dieses Unterpunkts (${subDays === 1 ? 'letzter Tag' : `letzte ${subDays} Tage`})`}>
@@ -419,7 +327,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
   const renderSubTimePill = (st) => {
     const subTime = normalizeDueTime(st?.dueTime);
     if (!subTime) return null;
-    const subStatus = getTimeStatusForToday(subTime, st.completed || isCompleted, nowDate, resetHour);
+    const subStatus = getTimeStatusForToday(subTime, st.completed || isCompleted, nowDate, resetHour, getDueTimeSetAt(task, st));
     const colors = getTimeBadgeStyle(subStatus?.state);
     const remClockTimes = computeReminderClockTimes(subTime, reminderOffsets);
     const tooltipText = remClockTimes.length > 0
@@ -699,7 +607,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
               </Box>
 
               {streak > 0 && (
-                <MuiTooltip title={`${streak} ${(task.type === 'weekly' || task.type === 'x-times') ? 'Wochen' : 'Tage'} in Folge!`}>
+                <MuiTooltip title={`${streak} ${isWeeklyStreak ? (streak === 1 ? 'Woche' : 'Wochen') : (streak === 1 ? 'Tag' : 'Tage')} in Folge!`}>
                   <Box
                     component="span"
                     sx={{
@@ -711,13 +619,13 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    · {streak} {(task.type === 'weekly' || task.type === 'x-times') ? 'Wo.' : 'Tage'}
+                    · {streak} {isWeeklyStreak ? 'Wo.' : (streak === 1 ? 'Tag' : 'Tage')}
                   </Box>
                 </MuiTooltip>
               )}
 
               {consistencyScore !== null && (
-                <MuiTooltip title={`Zuverlässigkeit der letzten ${tooltipDays} Tage${totalSubTasksCount > 0 ? ' (inkl. Unterpunkte)' : ''}`}>
+                <MuiTooltip title={`Zuverlässigkeit ${tooltipDays === 1 ? 'des letzten Tages' : `der letzten ${tooltipDays} Tage`}${totalSubTasksCount > 0 ? ' (inkl. Unterpunkte)' : ''}`}>
                   <Box
                     component="span"
                     sx={{
@@ -866,10 +774,12 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
 
             {totalSubTasksCount > 0 && (
               <Box sx={{ mt: 1.15 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.45 }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', fontWeight: 500 }}>
-                    Teilaufgaben
-                  </Typography>
+                <Box sx={{ display: 'flex', justifyContent: isCompact ? 'flex-end' : 'space-between', alignItems: 'center', mb: 0.45 }}>
+                  {!isCompact && (
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', fontWeight: 500 }}>
+                      Teilaufgaben
+                    </Typography>
+                  )}
                   <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                     {completedSubTasksCount}/{totalSubTasksCount} · {progressPercentage}%
                   </Typography>
@@ -879,24 +789,24 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
             )}
           </Box>
           
-          {(task.subTasks.length > 0 || task.type !== 'general') && (
-            <IconButton
-              onClick={() => setExpanded(!expanded)}
-              size="small"
-              sx={{
-                mt: -0.25,
-                p: isCompact ? { xs: 0.25, sm: 0.5 } : 0.5,
-                color: 'text.secondary',
-                transform: (!isCompact && expanded) ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.22s ease, background-color 0.2s ease',
-              }}
-            >
-              <ExpandMoreIcon fontSize="small" />
-            </IconButton>
-          )}
+          <IconButton
+            onClick={() => setExpanded(!expanded)}
+            size="small"
+            aria-label={expanded ? 'Details schließen' : 'Details öffnen'}
+            aria-expanded={expanded}
+            sx={{
+              mt: -0.25,
+              p: isCompact ? { xs: 0.25, sm: 0.5 } : 0.5,
+              color: 'text.secondary',
+              transform: (!isCompact && expanded) ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 0.22s ease, background-color 0.2s ease',
+            }}
+          >
+            <ExpandMoreIcon fontSize="small" />
+          </IconButton>
         </Box>
 
-        {!isCompact && (task.subTasks.length > 0 || task.type !== 'general') && (
+        {!isCompact && (
           <Collapse in={expanded} timeout={220}>
             <Box
               sx={{
@@ -1003,7 +913,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                     onTouchMove={(e) => e.stopPropagation()}
                   >
                     {[6, 5, 4, 3, 2, 1, 0].map(daysAgo => {
-                      const baseDate = subHours(new Date(), resetHour || 3);
+                      const baseDate = getLogicalNow(resetHour);
                       const d = subDays(baseDate, daysAgo);
                       const dateStr = format(d, 'yyyy-MM-dd');
                       const isDone = (task.completedDates || []).includes(dateStr);
@@ -1075,6 +985,15 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                   </Box>
                 </Box>
               )}
+
+              <Button
+                size="small"
+                startIcon={<EditIcon fontSize="small" />}
+                onClick={() => onEdit(task)}
+                sx={{ alignSelf: 'flex-start', borderRadius: '10px', color: 'text.secondary', px: 1.25 }}
+              >
+                Bearbeiten
+              </Button>
             </Box>
           </Collapse>
         )}
@@ -1332,7 +1251,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                       </Typography>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 0.5, overflowX: 'auto' }}>
                         {[6, 5, 4, 3, 2, 1, 0].map(daysAgo => {
-                          const baseDate = subHours(new Date(), resetHour || 3);
+                          const baseDate = getLogicalNow(resetHour);
                           const d = subDays(baseDate, daysAgo);
                           const dateStr = format(d, 'yyyy-MM-dd');
                           const isDone = (task.completedDates || []).includes(dateStr);
@@ -1435,12 +1354,14 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
 });
 
 const TaskGrid = () => {
-  const { tasks, categories, getTodayDateString, reorderTasks, reorderCategories, resetHour, addTask, deleteTask, toggleTaskCompletion, toggleSubTask, vacationMode, taskColumns, designStyle } = useTaskContext();
+  const { tasks, categories, getTodayDateString, reorderTasks, reorderCategories, resetHour, addTask, deleteTask, toggleTaskCompletion, toggleSubTask, vacationMode, vacationPeriods, openAppTab, taskColumns, designStyle } = useTaskContext();
   const currentDesign = designStyle || 'katalog';
   const [showCompleted, setShowCompleted] = useState(false);
+  const [showNotDue, setShowNotDue] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [taskToEdit, setTaskToEdit] = useState(null);
-  const [isCreatingNew, setIsCreatingNew] = useState(false);
+  // Prefilled values while the dialog for a new task is open, otherwise null
+  const [newTaskDraft, setNewTaskDraft] = useState(null);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [quickAddText, setQuickAddText] = useState('');
@@ -1486,7 +1407,7 @@ const TaskGrid = () => {
     };
   }, []);
 
-  const displayGroups = categories.map(cat => ({
+  const displayGroups = [...categories].sort((a, b) => (a.order || 0) - (b.order || 0)).map(cat => ({
     id: cat.id,
     label: cat.name,
     color: cat.color
@@ -1495,7 +1416,6 @@ const TaskGrid = () => {
   displayGroups.push({ id: 'uncategorized', label: 'Ohne Kategorie', color: 'text.secondary' });
 
   const today = getTodayDateString();
-  const dayOfWeek = subHours(new Date(), resetHour || 3).getDay();
 
   const [collapsedCategories, setCollapsedCategories] = useState(() => {
     try {
@@ -1513,24 +1433,24 @@ const TaskGrid = () => {
     });
   };
 
-  const { activeTasks, doneTasks } = useMemo(() => {
-    const mappedTasks = tasks.map(t => {
+  const { activeTasks, doneTasks, notDueTasks } = useMemo(() => {
+    const todayDate = parseISO(today);
+    const active = [];
+    const done = [];
+    const notDue = [];
+    [...tasks].sort((a, b) => (a.order || 0) - (b.order || 0)).forEach(t => {
       const cat = categories.find(c => c.id === t.categoryId);
-      const isWrongDay = t.type === 'specific-days' && !(t.specificDays || []).includes(dayOfWeek);
-      const isCompletedToday = (t.completedDates || []).includes(today) || (t.isShared && t.completedByMap && t.completedByMap[today]);
-      return { ...t, categoryColor: cat ? cat.color : undefined, isWrongDay, isCompletedToday };
+      const task = { ...t, categoryColor: cat ? cat.color : undefined };
+      if (isTaskDoneOnDate(t, today)) {
+        if (t.type !== 'general') done.push(task);
+      } else if (isTaskDueOnDay(t, todayDate)) {
+        active.push(task);
+      } else {
+        notDue.push(task);
+      }
     });
-
-    const active = mappedTasks
-      .filter(t => !t.isWrongDay && !t.isCompletedToday)
-      .sort((a, b) => (a.order || 0) - (b.order || 0));
-
-    const done = mappedTasks
-      .filter(t => !(t.type === 'general' && (t.completedDates || []).length > 0) && t.isCompletedToday)
-      .sort((a, b) => (a.order || 0) - (b.order || 0));
-
-    return { activeTasks: active, doneTasks: done };
-  }, [tasks, categories, today, dayOfWeek]);
+    return { activeTasks: active, doneTasks: done, notDueTasks: notDue };
+  }, [tasks, categories, today]);
 
   const [taskSortMode, setTaskSortMode] = useState(() => {
     try {
@@ -1560,13 +1480,13 @@ const TaskGrid = () => {
     activeTasks.forEach((task) => {
       const candidates = [];
       if (task.dueTime) {
-        const st = getTimeStatusForToday(task.dueTime, false, nowDate, resetHour || 3);
+        const st = getTimeStatusForToday(task.dueTime, false, nowDate, resetHour, getDueTimeSetAt(task));
         if (st) candidates.push(st);
       }
       if (Array.isArray(task.subTasks)) {
         task.subTasks.forEach((sub) => {
           if (!sub || sub.completed || !sub.dueTime) return;
-          const st = getTimeStatusForToday(sub.dueTime, false, nowDate, resetHour || 3);
+          const st = getTimeStatusForToday(sub.dueTime, false, nowDate, resetHour, getDueTimeSetAt(task, sub));
           if (st) candidates.push(st);
         });
       }
@@ -1596,117 +1516,29 @@ const TaskGrid = () => {
     ].filter((sec) => sec.items.length > 0);
   }, [activeTasks, nowMs, resetHour]);
 
-  const { totalTasks, completedTasks, partialProgressSum, hasPartialCredit } = useMemo(() => {
-    const allForToday = tasks.filter(
-      t => (t.type !== 'general' || t.isShared) && t.type !== 'weekly' && t.type !== 'x-times' && (t.type !== 'specific-days' || (t.specificDays && t.specificDays.includes(dayOfWeek)))
-    );
-    let doneCount = 0;
-    let progressSum = 0;
-    allForToday.forEach((t) => {
-      const ratio = getTaskCompletionRatioForDate(t, today, today);
-      progressSum += ratio;
-      if (ratio >= 1) doneCount += 1;
-    });
-    return {
-      totalTasks: allForToday.length,
-      completedTasks: doneCount,
-      partialProgressSum: progressSum,
-      hasPartialCredit: progressSum > doneCount,
-    };
-  }, [tasks, today, dayOfWeek]);
-
-  const progressPercent = totalTasks === 0
-    ? 0
-    : (completedTasks === totalTasks ? 100 : Math.min(99, Math.round((partialProgressSum / totalTasks) * 100)));
+  const { total: totalTasks, done: completedTasks, percent: progressPercent, hasPartialCredit } = useMemo(
+    () => computeDayProgress(tasks, parseISO(today), today),
+    [tasks, today]
+  );
 
   const { perfectDays, allPerfect } = useMemo(() => {
-    const parts = String(today || '').split('-').map(Number);
-    const baseDate = parts.length === 3
-      ? new Date(parts[0], parts[1] - 1, parts[2])
-      : new Date();
-    const createdById = new Map();
-    tasks.forEach(t => {
-      if (t.createdAt) {
-        const parsed = new Date(t.createdAt);
-        if (!Number.isNaN(parsed.getTime())) {
-          createdById.set(t.id, formatLocalYmd(parsed));
-        }
-      }
-    });
-
     const days = [6, 5, 4, 3, 2, 1, 0].map(daysAgo => {
-      const d = subDays(baseDate, daysAgo);
-      const dateStr = formatLocalYmd(d);
-      const dayLabel = format(d, 'EE', { locale: de }).replace('.', '');
-      const dow = d.getDay();
-
-      const trackable = tasks.filter(t => {
-        if ((!t.isShared && t.type === 'general') || t.type === 'weekly' || t.type === 'x-times') return false;
-        const createdStr = createdById.get(t.id);
-        if (createdStr && dateStr < createdStr) return false;
-        if (t.type === 'specific-days' && t.specificDays && !t.specificDays.includes(dow)) return false;
-        return true;
-      });
-
-      if (trackable.length === 0) return { dateStr, dayLabel, perfect: false };
-      const isPerfect = trackable.every(
-        t => (t.completedDates || []).includes(dateStr) || (t.isShared && t.completedByMap && t.completedByMap[dateStr])
-      );
-      return { dateStr, dayLabel, perfect: isPerfect };
+      const day = subDays(parseISO(today), daysAgo);
+      return {
+        dateStr: format(day, 'yyyy-MM-dd'),
+        dayLabel: format(day, 'EE', { locale: de }).replace('.', ''),
+        perfect: isPerfectDay(tasks, day, today, vacationPeriods),
+      };
     });
-
     return { perfectDays: days, allPerfect: days.every(d => d.perfect) };
-  }, [tasks, today]);
+  }, [tasks, today, vacationPeriods]);
 
   const { monthScore, badgeInfo } = useMemo(() => {
-    let possibleCompletions = 0;
-    let actualCompletions = 0;
-    const parts = String(today || '').split('-').map(Number);
-    const baseDate = parts.length === 3
-      ? new Date(parts[0], parts[1] - 1, parts[2])
-      : new Date();
-
-    const trackableBase = tasks
-      .filter(t => !(!t.isShared && t.type === 'general') && t.type !== 'weekly' && t.type !== 'x-times')
-      .map(t => {
-        let createdStr = null;
-        if (t.createdAt) {
-          const parsed = new Date(t.createdAt);
-          if (!Number.isNaN(parsed.getTime())) {
-            createdStr = formatLocalYmd(parsed);
-          }
-        }
-        return {
-          task: t,
-          createdStr,
-        };
-      });
-
-    for (let i = 0; i < 30; i++) {
-      const d = subDays(baseDate, i);
-      const dateStr = formatLocalYmd(d);
-      const dow = d.getDay();
-
-      trackableBase.forEach(({ task: t, createdStr }) => {
-        if (createdStr && dateStr < createdStr) return;
-        if (t.type === 'specific-days' && t.specificDays && !t.specificDays.includes(dow)) return;
-        possibleCompletions++;
-        actualCompletions += getTaskCompletionRatioForDate(t, dateStr, today);
-      });
-    }
-
-    if (possibleCompletions === 0) {
-      return { monthScore: null, badgeInfo: null };
-    }
-    const score = Math.round((actualCompletions / possibleCompletions) * 100);
-    let badge;
-    if (score >= 90) badge = { label: 'S-Tier', color: '#ffd700', icon: '🌟' };
-    else if (score >= 75) badge = { label: 'Gold', color: '#ffb347', icon: '🏆' };
-    else if (score >= 50) badge = { label: 'Silber', color: '#c0c0c0', icon: '🥈' };
-    else badge = { label: 'Bronze', color: '#cd7f32', icon: '🥉' };
-
-    return { monthScore: score, badgeInfo: badge };
-  }, [tasks, today]);
+    const todayDate = parseISO(today);
+    const last30Days = eachDayOfInterval({ start: subDays(todayDate, 29), end: todayDate });
+    const score = computePeriodScore(tasks, last30Days, today, vacationPeriods);
+    return { monthScore: score, badgeInfo: score === null ? null : getScoreBadge(score) };
+  }, [tasks, today, vacationPeriods]);
 
   const handleEditTask = useCallback((t) => setTaskToEdit(t), []);
   const handleDeleteTask = useCallback((t) => {
@@ -1718,59 +1550,19 @@ const TaskGrid = () => {
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
 
   const getHistoricalMonths = () => {
-    const history = [];
-    const baseDate = subHours(new Date(), resetHour || 3);
-    const currentYear = baseDate.getFullYear();
-    const currentMonth = baseDate.getMonth();
-
-    for (let i = 0; i < 12; i++) {
-      let m = currentMonth - i;
-      let y = currentYear;
-      if (m < 0) {
-        m += 12;
-        y -= 1;
-      }
-
-      const daysInMonth = new Date(y, m + 1, 0).getDate();
-      let possibleCompletions = 0;
-      let actualCompletions = 0;
-
-      for (let day = 1; day <= daysInMonth; day++) {
-        const d = new Date(y, m, day);
-        if (d > baseDate) continue;
-
-        const dateStr = formatLocalYmd(d);
-        const dow = d.getDay();
-
-        const trackable = tasks.filter(t => {
-          if ((!t.isShared && t.type === 'general') || t.type === 'weekly' || t.type === 'x-times') return false;
-          if (t.createdAt && dateStr < formatLocalYmd(new Date(t.createdAt))) return false;
-          if (t.type === 'specific-days' && t.specificDays && !t.specificDays.includes(dow)) return false;
-          return true;
-        });
-
-        possibleCompletions += trackable.length;
-        trackable.forEach(t => {
-          actualCompletions += getTaskCompletionRatioForDate(t, dateStr, today);
-        });
-      }
-
-      if (possibleCompletions > 0) {
-        const score = Math.round((actualCompletions / possibleCompletions) * 100);
-        let badge = { label: 'Bronze', color: '#cd7f32', icon: '🥉' };
-        if (score >= 90) badge = { label: 'S-Tier', color: '#ffd700', icon: '🌟' };
-        else if (score >= 75) badge = { label: 'Gold', color: '#ffb347', icon: '🏆' };
-        else if (score >= 50) badge = { label: 'Silber', color: '#c0c0c0', icon: '🥈' };
-
-        history.push({
-          id: `${y}-${m}`,
-          monthName: format(new Date(y, m, 1), 'MMMM yyyy', { locale: de }),
-          score,
-          badge
-        });
-      }
-    }
-    return history;
+    const todayDate = parseISO(today);
+    return [...Array(12)].flatMap((_, monthsAgo) => {
+      const monthStart = startOfMonth(subMonths(todayDate, monthsAgo));
+      const days = eachDayOfInterval({ start: monthStart, end: min([endOfMonth(monthStart), todayDate]) });
+      const score = computePeriodScore(tasks, days, today, vacationPeriods);
+      if (score === null) return [];
+      return [{
+        id: format(monthStart, 'yyyy-MM'),
+        monthName: `${format(monthStart, 'MMMM yyyy', { locale: de })}${monthsAgo === 0 ? ' (bis heute)' : ''}`,
+        score,
+        badge: getScoreBadge(score),
+      }];
+    });
   };
   const [dismissedFocusState, setDismissedFocusState] = useState(() => {
     try {
@@ -1809,15 +1601,12 @@ const TaskGrid = () => {
     const items = [];
     tasks.forEach((t) => {
       if (!t || t.isPaused) return;
-      if (t.type === 'specific-days' && Array.isArray(t.specificDays) && !t.specificDays.includes(dayOfWeek)) {
-        return;
-      }
       const isMainDone = t.type === 'general'
-        ? (t.completedDates || []).length > 0
-        : ((t.completedDates || []).includes(today) || Boolean(t.isShared && t.completedByMap && t.completedByMap[today]));
-      if (isMainDone) return;
+        ? t.completedDates.length > 0
+        : isTaskDoneOnDate(t, today);
+      if (isMainDone || !isTaskDueOnDay(t, parseISO(today))) return;
 
-      const mainStatus = getTimeStatusForToday(t.dueTime, false, nowDate, resetHour || 3);
+      const mainStatus = getTimeStatusForToday(t.dueTime, false, nowDate, resetHour, getDueTimeSetAt(t));
       if (mainStatus && (mainStatus.state === 'overdue' || (mainStatus.state === 'soon' && mainStatus.minutesLeft <= 30))) {
         const key = `main-${t.id}`;
         if (!dismissedFocusKeys.includes(key)) {
@@ -1839,7 +1628,7 @@ const TaskGrid = () => {
       if (Array.isArray(t.subTasks)) {
         t.subTasks.forEach((st) => {
           if (!st || st.completed || !st.dueTime) return;
-          const stStatus = getTimeStatusForToday(st.dueTime, false, nowDate, resetHour || 3);
+          const stStatus = getTimeStatusForToday(st.dueTime, false, nowDate, resetHour, getDueTimeSetAt(t, st));
           if (stStatus && (stStatus.state === 'overdue' || (stStatus.state === 'soon' && stStatus.minutesLeft <= 30))) {
             const key = `sub-${t.id}-${st.id}`;
             if (!dismissedFocusKeys.includes(key)) {
@@ -1861,7 +1650,7 @@ const TaskGrid = () => {
       }
     });
     return items.sort((a, b) => a.minutesLeft - b.minutesLeft);
-  }, [tasks, today, dayOfWeek, nowMs, resetHour, vacationMode, dismissedFocusKeys]);
+  }, [tasks, today, nowMs, resetHour, vacationMode, dismissedFocusKeys]);
 
   const dismissAllFocusItems = useCallback(() => {
     const keysToAdd = urgentFocusItems.map((it) => it.key);
@@ -1879,9 +1668,20 @@ const TaskGrid = () => {
     });
   }, [today, urgentFocusItems]);
 
+  // Takes over what was already typed into the quick-add bar
+  const openTaskCreator = () => {
+    setNewTaskDraft({ title: quickAddText.trim(), dueTime: quickAddTime, alarmMode: quickAddAlarmMode });
+    setQuickAddText('');
+    setQuickAddTime('');
+    setQuickAddAlarmMode(false);
+  };
+
   const handleQuickAdd = async (e) => {
     e.preventDefault();
-    if (!quickAddText.trim()) return;
+    if (!quickAddText.trim()) {
+      openTaskCreator();
+      return;
+    }
     const cleanTime = normalizeDueTime(quickAddTime);
     if (cleanTime) {
       if (isNativeAndroid()) {
@@ -1925,7 +1725,7 @@ const TaskGrid = () => {
 
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
-  const formattedToday = format(subHours(new Date(), resetHour || 3), 'EEEE, d. MMMM', { locale: de });
+  const formattedToday = format(getLogicalNow(resetHour), 'EEEE, d. MMMM', { locale: de });
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, position: 'relative' }}>
@@ -1987,7 +1787,7 @@ const TaskGrid = () => {
               color="primary"
               size="small"
               startIcon={<AddIcon fontSize="small" />}
-              onClick={() => setIsCreatingNew(true)}
+              onClick={openTaskCreator}
               sx={{ borderRadius: '10px' }}
             >
               Neue Aufgabe
@@ -2114,7 +1914,7 @@ const TaskGrid = () => {
                   onClick={() => setHistoryModalOpen(true)}
                   size="small"
                   icon={<span style={{ fontSize: '13px', marginLeft: 8 }}>{badgeInfo.icon}</span>}
-                  label={`${monthScore}% ${badgeInfo.label}`}
+                  label={`30 Tage: ${monthScore}% ${badgeInfo.label}`}
                   sx={{
                     height: 28,
                     px: 0.5,
@@ -2146,10 +1946,10 @@ const TaskGrid = () => {
 
         const formatStatus = (item) => (
           item.state === 'overdue'
-            ? `Überfällig seit ${Math.abs(item.minutesLeft)} Min · bis ${item.dueTime}`
+            ? `Überfällig seit ${formatOffsetShort(Math.abs(item.minutesLeft))} · bis ${item.dueTime}`
             : (item.minutesLeft <= 0
               ? `Jetzt fällig · bis ${item.dueTime}`
-              : `Fällig in ${item.minutesLeft} Min · bis ${item.dueTime}`)
+              : `Fällig in ${item.minutesLeft} Min. · bis ${item.dueTime}`)
         );
 
         const handleCompleteFocus = (item) => {
@@ -2581,6 +2381,15 @@ const TaskGrid = () => {
         </IconButton>
       </Box>
 
+      <Button
+        size="small"
+        startIcon={<TuneRoundedIcon fontSize="small" />}
+        onClick={openTaskCreator}
+        sx={{ alignSelf: 'flex-start', mt: -2, borderRadius: '10px', color: 'text.secondary', px: 1.25 }}
+      >
+        Neue Routine mit Details anlegen
+      </Button>
+
       {/* Sort Mode Switch: Gruppen vs. Zeitplan */}
       {!vacationMode && activeTasks.length > 0 && (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mt: -0.5, mb: -0.5 }}>
@@ -2836,7 +2645,6 @@ const TaskGrid = () => {
                                 task={task}
                                 today={today}
                                 nowMs={hasAnyTimedField ? nowMs : 0}
-                                isWrongDay={task.isWrongDay}
                                 isEditMode={isEditMode}
                                 isCompact={taskColumns === 2}
                                 designStyle={currentDesign}
@@ -2858,22 +2666,14 @@ const TaskGrid = () => {
         ) : (
           <>
             {displayGroups
-              .sort((a, b) => {
-                if (a.id === 'uncategorized') return 1;
-                if (b.id === 'uncategorized') return -1;
-                const catA = categories.find(c => c.id === a.id);
-                const catB = categories.find(c => c.id === b.id);
-                return (catA?.order || 0) - (catB?.order || 0);
-              })
-              .map((group, groupIndex, arr) => {
-                const catTasks = activeTasks.filter(t => {
-                  if (group.id === 'uncategorized') {
-                    return !categories.find(c => c.id === t.categoryId);
-                  }
-                  return t.categoryId === group.id;
-                });
-                if (catTasks.length === 0) return null;
-
+              .map((group) => ({
+                ...group,
+                catTasks: activeTasks.filter(t => (group.id === 'uncategorized'
+                  ? !categories.some(c => c.id === t.categoryId)
+                  : t.categoryId === group.id)),
+              }))
+              .filter((group) => group.catTasks.length > 0)
+              .map(({ catTasks, ...group }, groupIndex, arr) => {
                 const isFirstCat = groupIndex === 0;
                 const isLastCat = groupIndex === arr.length - 1 || (groupIndex === arr.length - 2 && arr[arr.length - 1].id === 'uncategorized');
                 const isCollapsed = !!collapsedCategories[group.id];
@@ -3019,6 +2819,7 @@ const TaskGrid = () => {
                           <IconButton
                             size="small"
                             disabled={isFirstCat}
+                            aria-label={`${group.label} nach oben`}
                             onClick={() => {
                               const prevCat = arr[groupIndex - 1];
                               if (prevCat) reorderCategories(group.id, prevCat.id);
@@ -3030,6 +2831,7 @@ const TaskGrid = () => {
                           <IconButton
                             size="small"
                             disabled={isLastCat}
+                            aria-label={`${group.label} nach unten`}
                             onClick={() => {
                               const nextCat = arr[groupIndex + 1];
                               if (nextCat && nextCat.id !== 'uncategorized') reorderCategories(group.id, nextCat.id);
@@ -3077,7 +2879,6 @@ const TaskGrid = () => {
                                   task={task}
                                   today={today}
                                   nowMs={hasAnyTimedField ? nowMs : 0}
-                                  isWrongDay={task.isWrongDay}
                                   isEditMode={isEditMode}
                                   isCompact={taskColumns === 2}
                                   designStyle={currentDesign}
@@ -3147,10 +2948,13 @@ const TaskGrid = () => {
         </Card>
       )}
 
-      {!vacationMode && doneTasks.length > 0 && (
-        <Box sx={{ mt: 1 }}>
+      {!vacationMode && [
+        { label: 'Heute erledigt', sectionTasks: doneTasks, isOpen: showCompleted, setIsOpen: setShowCompleted },
+        { label: 'Heute nicht dran', sectionTasks: notDueTasks, isOpen: showNotDue, setIsOpen: setShowNotDue },
+      ].filter((section) => section.sectionTasks.length > 0).map(({ label, sectionTasks, isOpen, setIsOpen }) => (
+        <Box key={label} sx={{ mt: 1 }}>
           <Box
-            onClick={() => setShowCompleted(!showCompleted)}
+            onClick={() => setIsOpen(!isOpen)}
             sx={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -3172,17 +2976,17 @@ const TaskGrid = () => {
             <ExpandMoreIcon
               fontSize="small"
               sx={{
-                transform: showCompleted ? 'rotate(180deg)' : 'rotate(0deg)',
+                transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                 transition: 'transform 0.2s ease',
               }}
             />
             <Typography variant="body2" fontWeight={600}>
-              Heute erledigt ({doneTasks.length})
+              {label} ({sectionTasks.length})
             </Typography>
           </Box>
-          <Collapse in={showCompleted} timeout={220}>
+          <Collapse in={isOpen} timeout={220}>
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={() => {}}>
-              <SortableContext items={doneTasks.map(t => t.id)} strategy={rectSortingStrategy}>
+              <SortableContext items={sectionTasks.map(t => t.id)} strategy={rectSortingStrategy}>
                 <Box
                   sx={
                     taskColumns === 2
@@ -3201,7 +3005,7 @@ const TaskGrid = () => {
                         }
                   }
                 >
-                  {doneTasks.map(task => {
+                  {sectionTasks.map(task => {
                     const hasAnyTimedField = Boolean(task.dueTime || (task.subTasks || []).some((st) => st?.dueTime));
                     return (
                       <SortableTaskItem
@@ -3209,7 +3013,6 @@ const TaskGrid = () => {
                         task={task}
                         today={today}
                         nowMs={hasAnyTimedField ? nowMs : 0}
-                        isWrongDay={false}
                         isEditMode={isEditMode}
                         isCompact={taskColumns === 2}
                         setGlobalEditMode={setIsEditMode}
@@ -3223,7 +3026,7 @@ const TaskGrid = () => {
             </DndContext>
           </Collapse>
         </Box>
-      )}
+      ))}
 
       <Popover
         open={Boolean(quickTimeAnchor)}
@@ -3373,11 +3176,12 @@ const TaskGrid = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isCreatingNew} onClose={() => setIsCreatingNew(false)} maxWidth="sm" fullWidth>
+      <Dialog open={Boolean(newTaskDraft)} onClose={() => setNewTaskDraft(null)} maxWidth="sm" fullWidth>
         <DialogContent sx={{ p: 0 }}>
-          {isCreatingNew && (
+          {newTaskDraft && (
             <TaskCreator
-              onClose={() => setIsCreatingNew(false)}
+              draft={newTaskDraft}
+              onClose={() => setNewTaskDraft(null)}
               isOverlay={true}
             />
           )}
@@ -3391,7 +3195,7 @@ const TaskGrid = () => {
               Trophäen-Wand
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Deine Leistung der vergangenen Kalendermonate
+              Deine Leistung in diesem und den vergangenen Kalendermonaten
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
@@ -3425,14 +3229,17 @@ const TaskGrid = () => {
             ))}
             {getHistoricalMonths().length === 0 && (
               <Typography textAlign="center" color="text.secondary" sx={{ py: 4 }}>
-                Noch keine abgeschlossenen Monate vorhanden.
+                Noch keine Routinen vorhanden, die gezählt werden.
               </Typography>
             )}
           </Box>
+          <Button fullWidth sx={{ mt: 2.5, borderRadius: 9999 }} onClick={() => openAppTab('past-review')}>
+            Monate und Jahre vergleichen
+          </Button>
           <Button
             fullWidth
             variant="outlined"
-            sx={{ mt: 3, borderRadius: 9999 }}
+            sx={{ mt: 1, borderRadius: 9999 }}
             onClick={() => setHistoryModalOpen(false)}
           >
             Schließen

@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import { Box, Card, Typography, Grid, ToggleButtonGroup, ToggleButton, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
-import { startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, isWithinInterval, parseISO, startOfWeek, endOfWeek, format, eachDayOfInterval, isAfter, addMonths, subHours, startOfDay } from 'date-fns';
+import { startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, isWithinInterval, parseISO, startOfWeek, format, eachDayOfInterval, addMonths, min } from 'date-fns';
 import { de } from 'date-fns/locale';
+import { isPerfectDay } from '../utils/routineScore';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
 import RemoveIcon from '@mui/icons-material/Remove';
@@ -26,7 +27,7 @@ const SortableCard = ({ id, children, md }) => {
   };
 
   return (
-    <Grid item xs={12} md={md} ref={setNodeRef} style={style}>
+    <Grid size={{ xs: 12, md }} ref={setNodeRef} style={style}>
       <Box sx={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
         <Box 
           {...attributes} 
@@ -42,42 +43,40 @@ const SortableCard = ({ id, children, md }) => {
 };
 
 const PastReview = () => {
-  const { tasks, readingSessions, calorieLogs, pastReviewOrder, saveSettings, theme, accentColor, shoppingListId, pinnedNavItems, dashboardOrder, resetHour } = useTaskContext();
+  const { tasks, readingSessions, calorieLogs, pastReviewOrder, saveSettings, theme, accentColor, shoppingListId, pinnedNavItems, dashboardOrder, getTodayDateString, vacationPeriods, enableReadingFeature } = useTaskContext();
   const [timeframe, setTimeframe] = useState('month');
 
-  const todayDate = subHours(new Date(), resetHour || 3);
-  const today = startOfDay(todayDate);
+  const todayStr = getTodayDateString();
+  const today = useMemo(() => parseISO(todayStr), [todayStr]);
 
-  const minDateStr = useMemo(() => {
-    let min = today.toISOString().split('T')[0];
-    tasks.forEach(t => {
-      if (t.createdAt && t.createdAt.substring(0,10) < min) min = t.createdAt.substring(0,10);
-      (t.completedDates || []).forEach(d => { if (d < min) min = d; });
-    });
-    readingSessions.forEach(s => { if (s.date < min) min = s.date; });
-    calorieLogs.forEach(l => { if (l.date < min) min = l.date; });
-    return min;
+  const firstDate = useMemo(() => {
+    const recorded = [
+      ...tasks.map(t => new Date(t.createdAt)),
+      ...tasks.flatMap(t => t.completedDates).map(d => parseISO(d)),
+      ...[...readingSessions, ...calorieLogs].map(entry => parseISO(entry.date || '')),
+    ].filter(d => !Number.isNaN(d.getTime()));
+    return min([today, ...recorded]);
   }, [tasks, readingSessions, calorieLogs, today]);
 
   const availableMonths = useMemo(() => {
-    const minD = parseISO(minDateStr);
     const m = [];
-    let curr = startOfMonth(minD);
+    // The previous month is always there to compare with
+    let curr = min([startOfMonth(firstDate), startOfMonth(subMonths(today, 1))]);
     const e = startOfMonth(today);
     while (curr <= e) {
       m.push(curr);
       curr = addMonths(curr, 1);
     }
     return m.reverse();
-  }, [minDateStr, today]);
+  }, [firstDate, today]);
 
   const availableYears = useMemo(() => {
-    const minY = parseISO(minDateStr).getFullYear();
     const eY = today.getFullYear();
+    const minY = Math.min(firstDate.getFullYear(), eY - 1);
     const y = [];
     for (let i = eY; i >= minY; i--) y.push(i);
     return y;
-  }, [minDateStr, today]);
+  }, [firstDate, today]);
 
   const [selMonth1, setSelMonth1] = useState(format(startOfMonth(today), 'yyyy-MM-dd'));
   const [selMonth2, setSelMonth2] = useState(format(startOfMonth(subMonths(today, 1)), 'yyyy-MM-dd'));
@@ -142,58 +141,11 @@ const PastReview = () => {
     const currentSpeed = currentReadingSeconds > 0 ? Math.round(currentReading / (currentReadingSeconds / 3600)) : 0;
     const pastSpeed = pastReadingSeconds > 0 ? Math.round(pastReading / (pastReadingSeconds / 3600)) : 0;
 
-    const trackableTasks = tasks.filter(t => t.type !== 'general');
-    
     const countPerfectDays = (start, end) => {
-      let perfectDaysCount = 0;
-      const days = eachDayOfInterval({ start, end });
-      days.forEach(day => {
-        if (isAfter(day, today)) return;
-        
-        const dateStr = format(day, 'yyyy-MM-dd');
-        const dayOfWeek = day.getDay();
-        
-        let tasksShouldBeDone = 0;
-        let tasksActuallyDone = 0;
-        
-        trackableTasks.forEach(task => {
-          let shouldDo = false;
-          
-          if (task.type === 'daily') shouldDo = true;
-          if (task.type === 'specific-days' && task.specificDays.includes(dayOfWeek)) shouldDo = true;
-          
-          if (task.type === 'x-times' || task.type === 'weekly') {
-            const isDoneToday = (task.completedDates || []).includes(dateStr);
-            if (isDoneToday) {
-              shouldDo = true;
-            } else {
-              const weekEnd = endOfWeek(day, { weekStartsOn: 1 });
-              const isGracePeriodOver = today >= weekEnd;
-              if (isGracePeriodOver) {
-                const weekStart = startOfWeek(day, { weekStartsOn: 1 });
-                let count = 0;
-                (task.completedDates || []).forEach(d => {
-                  const dDate = parseISO(d);
-                  if (dDate >= weekStart && dDate <= weekEnd) count++;
-                });
-                if (count < task.targetCount) {
-                  shouldDo = true;
-                }
-              }
-            }
-          }
-          
-          if (shouldDo) {
-            tasksShouldBeDone++;
-            if ((task.completedDates || []).includes(dateStr)) tasksActuallyDone++;
-          }
-        });
-        
-        if (tasksShouldBeDone > 0 && tasksActuallyDone === tasksShouldBeDone) {
-          perfectDaysCount++;
-        }
-      });
-      return perfectDaysCount;
+      if (start > today) return 0;
+      return eachDayOfInterval({ start, end: min([end, today]) })
+        .filter(day => isPerfectDay(tasks, day, todayStr, vacationPeriods))
+        .length;
     };
 
     const currentPerfectDays = countPerfectDays(currentStart, currentEnd);
@@ -220,15 +172,15 @@ const PastReview = () => {
     const pastCalories = calcSuccessfulWeeks(pastStart, pastEnd, calorieLogs);
 
     return {
-      currentPeriodName: timeframe === 'month' ? format(currentStart, 'MMMM', { locale: de }) : format(currentStart, 'yyyy'),
-      pastPeriodName: timeframe === 'month' ? format(pastStart, 'MMMM', { locale: de }) : format(pastStart, 'yyyy'),
+      currentPeriodName: timeframe === 'month' ? format(currentStart, 'MMMM yyyy', { locale: de }) : format(currentStart, 'yyyy'),
+      pastPeriodName: timeframe === 'month' ? format(pastStart, 'MMMM yyyy', { locale: de }) : format(pastStart, 'yyyy'),
       tasks: { current: currentTasks, past: pastTasks },
       reading: { current: currentReading, past: pastReading },
       calories: { current: currentCalories, past: pastCalories },
       speed: { current: currentSpeed, past: pastSpeed },
       perfectDays: { current: currentPerfectDays, past: pastPerfectDays }
     };
-  }, [tasks, readingSessions, calorieLogs, timeframe, selMonth1, selMonth2, selYear1, selYear2]);
+  }, [tasks, readingSessions, calorieLogs, timeframe, selMonth1, selMonth2, selYear1, selYear2, today, todayStr, vacationPeriods]);
 
   const renderTrend = (current, past, unit = '') => {
     let diff = current - past;
@@ -275,18 +227,24 @@ const PastReview = () => {
     }
   };
 
+  const isCardVisible = (id) => {
+    if (id === 'reading' || id === 'speed') return enableReadingFeature;
+    if (id === 'calories') return calorieLogs.length > 0;
+    return true;
+  };
+
   const renderCard = (id) => {
     switch (id) {
       case 'tasks':
         return (
           <SortableCard key="tasks" id="tasks" md={4}>
-            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: 4 }}>
+            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: '18px' }}>
               <Typography variant="subtitle1" color="text.secondary" gutterBottom>Aufgaben erledigt</Typography>
               <Typography variant="h2" fontWeight="bold" color="primary.main" sx={{ mb: 1 }}>
                 {stats.tasks.current}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Letzter {timeframe === 'month' ? 'Monat' : 'Jahr'}: {stats.tasks.past}
+                {stats.pastPeriodName}: {stats.tasks.past}
               </Typography>
               {renderTrend(stats.tasks.current, stats.tasks.past)}
             </Card>
@@ -295,28 +253,28 @@ const PastReview = () => {
       case 'perfectDays':
         return (
           <SortableCard key="perfectDays" id="perfectDays" md={4}>
-            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: 4 }}>
+            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: '18px' }}>
               <Typography variant="subtitle1" color="text.secondary" gutterBottom>Perfekte Tage</Typography>
               <Typography variant="h2" fontWeight="bold" color="success.main" sx={{ mb: 1 }}>
                 {stats.perfectDays.current}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Letzter {timeframe === 'month' ? 'Monat' : 'Jahr'}: {stats.perfectDays.past}
+                {stats.pastPeriodName}: {stats.perfectDays.past}
               </Typography>
-              {renderTrend(stats.perfectDays.current, stats.perfectDays.past, 'Tage')}
+              {renderTrend(stats.perfectDays.current, stats.perfectDays.past, Math.abs(stats.perfectDays.current - stats.perfectDays.past) === 1 ? 'Tag' : 'Tage')}
             </Card>
           </SortableCard>
         );
       case 'reading':
         return (
           <SortableCard key="reading" id="reading" md={4}>
-            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: 4 }}>
+            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: '18px' }}>
               <Typography variant="subtitle1" color="text.secondary" gutterBottom>Seiten gelesen</Typography>
               <Typography variant="h2" fontWeight="bold" color="secondary.main" sx={{ mb: 1 }}>
                 {stats.reading.current}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Letzter {timeframe === 'month' ? 'Monat' : 'Jahr'}: {stats.reading.past}
+                {stats.pastPeriodName}: {stats.reading.past}
               </Typography>
               {renderTrend(stats.reading.current, stats.reading.past, 'Seiten')}
             </Card>
@@ -325,13 +283,13 @@ const PastReview = () => {
       case 'speed':
         return (
           <SortableCard key="speed" id="speed" md={6}>
-            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: 4 }}>
+            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: '18px' }}>
               <Typography variant="subtitle1" color="text.secondary" gutterBottom>Lesegeschwindigkeit (Ø)</Typography>
               <Typography variant="h2" fontWeight="bold" color="info.main" sx={{ mb: 1 }}>
                 {stats.speed.current} <Typography component="span" variant="h5" color="text.secondary">S./h</Typography>
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Letzter {timeframe === 'month' ? 'Monat' : 'Jahr'}: {stats.speed.past} S./h
+                {stats.pastPeriodName}: {stats.speed.past} S./h
               </Typography>
               {renderTrend(stats.speed.current, stats.speed.past, 'S./h')}
             </Card>
@@ -340,13 +298,13 @@ const PastReview = () => {
       case 'calories':
         return (
           <SortableCard key="calories" id="calories" md={6}>
-            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: 4 }}>
-              <Typography variant="subtitle1" color="text.secondary" gutterBottom>Kalorienziel Wochen</Typography>
+            <Card sx={{ p: 4, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', borderRadius: '18px' }}>
+              <Typography variant="subtitle1" color="text.secondary" gutterBottom>Wochen im Kalorienziel</Typography>
               <Typography variant="h2" fontWeight="bold" color="error.main" sx={{ mb: 1 }}>
                 {stats.calories.current}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Letzter {timeframe === 'month' ? 'Monat' : 'Jahr'}: {stats.calories.past}
+                {stats.pastPeriodName}: {stats.calories.past}
               </Typography>
               {renderTrend(stats.calories.current, stats.calories.past, 'Wochen')}
             </Card>
@@ -417,14 +375,14 @@ const PastReview = () => {
         )}
       </Box>
 
-      <Typography variant="h5" fontWeight="bold" textAlign="center" color="text.secondary" gutterBottom>
+      <Typography variant="h5" color="text.secondary" gutterBottom sx={{ fontWeight: 700, textAlign: 'center' }}>
         {stats.currentPeriodName} vs. {stats.pastPeriodName}
       </Typography>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={pastReviewOrder} strategy={rectSortingStrategy}>
-          <Grid container spacing={3} alignItems="stretch">
-            {pastReviewOrder.map(id => renderCard(id))}
+          <Grid container spacing={3} sx={{ alignItems: 'stretch' }}>
+            {pastReviewOrder.filter(isCardVisible).map(id => renderCard(id))}
           </Grid>
         </SortableContext>
       </DndContext>

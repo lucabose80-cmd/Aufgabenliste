@@ -1043,23 +1043,6 @@ const ShoppingList = () => {
                   Einkaufsliste · Katalog
                 </Typography>
               </Box>
-              <Box
-                sx={{
-                  px: 0.9,
-                  py: 0.15,
-                  borderRadius: '6px',
-                  bgcolor: 'background.paper',
-                  border: '1px solid',
-                  borderColor: 'divider',
-                  color: 'text.secondary',
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  letterSpacing: '0.04em',
-                  textTransform: 'uppercase',
-                }}
-              >
-                Synchron
-              </Box>
             </Box>
             <Box sx={{ px: 3, py: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1.5 }}>
               <Box

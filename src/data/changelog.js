@@ -1,6 +1,20 @@
-export const APP_VERSION = '2.11.9';
+export const APP_VERSION = '2.12.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.12.0',
+    date: '28.12.2026',
+    title: 'Urlaub, Tageswechsel und viele Korrekturen',
+    highlights: [
+      'Der Urlaubsmodus schützt deine Serien jetzt wirklich: Urlaubstage zählen weder bei Serien noch bei Prozentwerten und Monatswertung als verpasst.',
+      'Beim Tageswechsel gilt in Aufgabenliste, Kanji-, Bunpou- und Italiano-Trainer immer die zuletzt gewählte Uhrzeit. 0 Uhr wird überall richtig gerechnet, und eine offene App springt von selbst auf den neuen Tag.',
+      'Erreichte Wochenziele und Aufgaben für andere Tage stehen unter „Heute nicht dran“ und lassen sich dort bearbeiten.',
+      'Neue Routinen legst du direkt über „Neue Routine mit Details anlegen“ an. „Bearbeiten“ findest du in jeder aufgeklappten Aufgabe.',
+      'Backups lassen sich wieder einspielen und enthalten auch Einkaufslisten. Über die Trophäen-Wand vergleichst du Monate und Jahre.',
+      'Neu bei der Anmeldung: „Passwort vergessen?“. Wer ohne Konto angefangen hat, nimmt auch Bücher und Lesezeiten ins Konto mit.',
+      'Dazu viele kleinere Korrekturen bei Unterpunkten, Fälligkeiten, Kategorien, Bücherregal und Beschriftungen.',
+    ],
+  },
   {
     version: '2.11.9',
     date: '27.12.2026',

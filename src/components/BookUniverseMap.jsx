@@ -418,7 +418,7 @@ const CoverShelfTile = ({ item, onSelect, isDark, compactGrid = false, flushOnSh
           <Box
             sx={{
               position: 'absolute',
-              bottom: 5,
+              bottom: item.languages.length > 0 ? 22 : 5,
               left: 5,
               px: 0.55,
               py: 0.1,
@@ -662,9 +662,8 @@ const CoverShelfTile = ({ item, onSelect, isDark, compactGrid = false, flushOnSh
                 borderRadius: '6px',
                 bgcolor: 'rgba(23, 20, 18, 0.86)',
                 backdropFilter: 'blur(6px)',
-                color: 'secondary.main',
-                border: '1px solid',
-                borderColor: (t) => alpha(t.palette.secondary.main, 0.5),
+                color: '#E2B164',
+                border: '1px solid rgba(226, 177, 100, 0.5)',
                 fontSize: '0.58rem',
                 fontWeight: 700,
                 letterSpacing: '0.03em',
@@ -683,7 +682,7 @@ const CoverShelfTile = ({ item, onSelect, isDark, compactGrid = false, flushOnSh
             <Box
               sx={{
                 position: 'absolute',
-                bottom: 6,
+                bottom: item.languages.length > 0 ? 28 : 6,
                 left: 6,
                 px: 0.6,
                 py: 0.1,

@@ -1,5 +1,18 @@
 import React from 'react';
 
+// Removes the stored app files only. Tasks, books and settings live elsewhere and stay.
+const clearAppCacheAndReload = async () => {
+  try {
+    const registrations = (await navigator.serviceWorker?.getRegistrations()) || [];
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+    const cacheNames = window.caches ? await caches.keys() : [];
+    await Promise.all(cacheNames.map((name) => caches.delete(name)));
+  } catch (err) {
+    console.warn('Clearing the app cache failed:', err);
+  }
+  window.location.reload();
+};
+
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -14,16 +27,10 @@ class ErrorBoundary extends React.Component {
     if (this.state.hasError) {
       return (
         <div style={{ padding: 20, color: 'red', fontFamily: 'sans-serif' }}>
-          <h2>Ein Fehler ist aufgetreten! (Crash)</h2>
+          <h2>Ein Fehler ist aufgetreten</h2>
+          <p>Deine Daten bleiben erhalten.</p>
           <pre>{this.state.error && this.state.error.toString()}</pre>
-          <button onClick={() => {
-            navigator.serviceWorker.getRegistrations().then(function(registrations) {
-              for(let registration of registrations) {
-                registration.unregister();
-              }
-              window.location.reload();
-            });
-          }} style={{ padding: 10, marginTop: 10 }}>Cache leeren und Neustarten</button>
+          <button onClick={clearAppCacheAndReload} style={{ padding: 10, marginTop: 10 }}>Cache leeren und Neustarten</button>
         </div>
       );
     }

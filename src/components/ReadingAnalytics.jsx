@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTaskContext } from '../context/TaskContext';
-import { format, subDays } from 'date-fns';
+import { format, parseISO, subDays } from 'date-fns';
 import { de } from 'date-fns/locale';
 import {
   Box, Card, Typography, Select, MenuItem, Dialog, DialogContent, DialogTitle,
@@ -83,7 +83,8 @@ const PillSwitch = ({ options, value, onChange }) => {
 };
 
 const ReadingAnalytics = () => {
-  const { readingSessions, books, readingGoalBooksPerYear } = useTaskContext();
+  const { readingSessions, books, readingGoalBooksPerYear, getTodayDateString } = useTaskContext();
+  const todayStr = getTodayDateString();
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
 
@@ -376,7 +377,7 @@ const ReadingAnalytics = () => {
       }
 
       // Check current streak ending today or yesterday
-      const today = new Date();
+      const today = parseISO(todayStr);
       let checkDate = today;
       if (!dayMap[format(checkDate, 'yyyy-MM-dd')]) {
         checkDate = subDays(today, 1);
@@ -388,7 +389,7 @@ const ReadingAnalytics = () => {
     }
 
     // Build 12-week heatmap (84 days ending today, aligned by week columns)
-    const today = new Date();
+    const today = parseISO(todayStr);
     const weeks = [];
     const totalDays = 84;
     const startDay = subDays(today, totalDays - 1);
@@ -477,7 +478,7 @@ const ReadingAnalytics = () => {
       heatmapWeeks: weeks,
       topBooks: rankedBooks,
     };
-  }, [readingSessions, filterType, filterValue, books]);
+  }, [readingSessions, filterType, filterValue, books, todayStr]);
 
   const formatTime = (totalSeconds) => {
     const h = Math.floor(totalSeconds / 3600);
@@ -985,8 +986,8 @@ const ReadingAnalytics = () => {
           </Box>
         </Box>
 
-        <Box sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', pb: 0.5 }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', py: 0.2, pr: 0.5 }}>
+        <Box sx={{ display: 'flex', gap: 0.75, pb: 0.5 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', py: 0.2, pr: { xs: 0, sm: 0.5 } }}>
             {WEEKDAY_LABELS.map((d, idx) => (
               <Typography
                 key={d}
@@ -998,9 +999,9 @@ const ReadingAnalytics = () => {
               </Typography>
             ))}
           </Box>
-          <Box sx={{ display: 'flex', gap: 0.55, flex: 1 }}>
+          <Box sx={{ display: 'flex', gap: { xs: 0.4, sm: 0.55 }, flex: 1, minWidth: 0 }}>
             {heatmapWeeks.map((week, wIdx) => (
-              <Box key={wIdx} sx={{ display: 'flex', flexDirection: 'column', gap: 0.55, flex: 1, minWidth: 14 }}>
+              <Box key={wIdx} sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 0.4, sm: 0.55 }, flex: 1, minWidth: 0 }}>
                 {week.map(day => (
                   <MuiTooltip
                     key={day.key}

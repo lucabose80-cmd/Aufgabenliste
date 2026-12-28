@@ -87,7 +87,7 @@ const ReadingSpeed = () => {
   const [endedOnPage, setEndedOnPage] = useState('');
   const [selectedBookId, setSelectedBookId] = useState(widgetSelectedBookId || '');
   const [sessionLanguage, setSessionLanguage] = useState('');
-  const [sessionDate, setSessionDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [sessionDate, setSessionDate] = useState(() => getTodayDateString());
   const [sessionTime, setSessionTime] = useState(format(new Date(), 'HH:mm'));
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [isManualEntry, setIsManualEntry] = useState(false);
@@ -165,7 +165,7 @@ const ReadingSpeed = () => {
         const lastPage = getBookLastPage(pendingWidgetFinish.bookId, defLang);
         setEndedOnPage(lastPage > 0 ? lastPage.toString() : '');
       }
-      setSessionDate(format(new Date(), 'yyyy-MM-dd'));
+      setSessionDate(getTodayDateString());
       setSessionTime(format(new Date(), 'HH:mm'));
       setSaveDialogOpen(true);
       clearPendingWidgetFinish();
@@ -221,7 +221,7 @@ const ReadingSpeed = () => {
 
   const todayReadMinutes = useMemo(() => {
     if (!readingGoalMinutesPerDay) return 0;
-    const todayStr = getTodayDateString ? getTodayDateString() : format(new Date(), 'yyyy-MM-dd');
+    const todayStr = getTodayDateString();
     const savedSec = readingSessions
       .filter((s) => s.date && String(s.date).slice(0, 10) === todayStr)
       .reduce((acc, s) => acc + (s.timeSpent || 0), 0);
@@ -280,7 +280,7 @@ const ReadingSpeed = () => {
     }
     setIsManualEntry(false);
     setSessionLanguage(effectiveSelectedLang || resolveDefaultBookLang(selectedBookId));
-    setSessionDate(format(new Date(), 'yyyy-MM-dd'));
+    setSessionDate(getTodayDateString());
     setSessionTime(format(new Date(), 'HH:mm'));
     setSaveDialogOpen(true);
   };
@@ -292,7 +292,7 @@ const ReadingSpeed = () => {
     const lang = effectiveSelectedLang || resolveDefaultBookLang(selectedBookId);
     setEndedOnPage(selectedBookId ? (getBookLastPage(selectedBookId, lang) || '').toString() : '');
     setSessionLanguage(lang);
-    setSessionDate(format(new Date(), 'yyyy-MM-dd'));
+    setSessionDate(getTodayDateString());
     setSessionTime(format(new Date(), 'HH:mm'));
     setSaveDialogOpen(true);
   };
@@ -454,7 +454,7 @@ const ReadingSpeed = () => {
 
     const finalDate = sessionDate;
     let overrideCreatedAt = null;
-    const isToday = sessionDate === format(new Date(), 'yyyy-MM-dd');
+    const isToday = sessionDate === getTodayDateString();
     if (!isToday) {
       overrideCreatedAt = `${sessionDate}T${sessionTime || '12:00'}:00.000Z`;
     }
@@ -541,7 +541,7 @@ const ReadingSpeed = () => {
     setAmount('');
     setEndedOnPage('');
     setSessionLanguage('');
-    setSessionDate(format(new Date(), 'yyyy-MM-dd'));
+    setSessionDate(getTodayDateString());
   };
 
   const handleDiscardTimer = () => {
