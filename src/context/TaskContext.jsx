@@ -32,7 +32,7 @@ import { normalizeDueTime, normalizeReminderOffsets, buildUpcomingReminders } fr
 import { normalizeDesignStyle } from '../utils/shelfStyles';
 import { buildProfile, publishProfile, subscribeProfile } from '../utils/userDirectory';
 import { requestPush } from '../utils/pushApi';
-import { computeSubTaskRatio, withUpdatedPartialCompletion } from '../utils/taskScoring';
+import { computeSubTaskRatio, withUpdatedPartialCompletion, withUpdatedSubTaskCompletions } from '../utils/taskScoring';
 import { fireSafeConfetti, resetSafeConfetti } from '../utils/safeConfetti';
 import {
   NIHONGO_SYNC_CODE_KEY,
@@ -611,6 +611,15 @@ export const TaskProvider = ({ children }) => {
             let nextPartials = task.partialCompletions && typeof task.partialCompletions === 'object'
               ? { ...task.partialCompletions }
               : {};
+            let nextSubTaskCompletions = task.subTaskCompletions || {};
+            if (
+              prevDate &&
+              prevDate !== today &&
+              !(task.completedDates || []).includes(prevDate) &&
+              !nextSubTaskCompletions[prevDate]
+            ) {
+              nextSubTaskCompletions = withUpdatedSubTaskCompletions(nextSubTaskCompletions, prevDate, task.subTasks);
+            }
             if (
               prevDate &&
               prevDate !== today &&
@@ -625,6 +634,7 @@ export const TaskProvider = ({ children }) => {
               subTasks: task.subTasks.map(st => ({ ...st, completed: false })),
               lastResetDate: today,
               partialCompletions: nextPartials,
+              subTaskCompletions: nextSubTaskCompletions,
             };
           } else if (task.lastResetDate !== today) {
             hasChanges = true;
@@ -646,7 +656,8 @@ export const TaskProvider = ({ children }) => {
             original && (
               original.lastResetDate !== t.lastResetDate ||
               JSON.stringify(original.subTasks) !== JSON.stringify(t.subTasks) ||
-              JSON.stringify(original.partialCompletions || {}) !== JSON.stringify(t.partialCompletions || {})
+              JSON.stringify(original.partialCompletions || {}) !== JSON.stringify(t.partialCompletions || {}) ||
+              JSON.stringify(original.subTaskCompletions || {}) !== JSON.stringify(t.subTaskCompletions || {})
             )
           ) {
             const ref = t.isShared 
@@ -656,6 +667,7 @@ export const TaskProvider = ({ children }) => {
               subTasks: t.subTasks,
               lastResetDate: t.lastResetDate,
               partialCompletions: t.partialCompletions || {},
+              subTaskCompletions: t.subTaskCompletions || {},
             });
           }
         });
@@ -711,6 +723,7 @@ export const TaskProvider = ({ children }) => {
       subTasks: normalizedSubTasks,
       completedDates: [],
       partialCompletions: {},
+      subTaskCompletions: {},
       timerLogs: [],
       averageSpeed: null,
       isPaused: taskData.isPaused || false,
@@ -761,6 +774,11 @@ export const TaskProvider = ({ children }) => {
             task.partialCompletions,
             today,
             computeSubTaskRatio(normalizedUpdates.subTasks)
+          );
+          normalizedUpdates.subTaskCompletions = withUpdatedSubTaskCompletions(
+            task.subTaskCompletions,
+            today,
+            normalizedUpdates.subTasks
           );
         }
       }
@@ -821,6 +839,7 @@ export const TaskProvider = ({ children }) => {
           completedDates: [], 
           completedByMap: {}, 
           partialCompletions: {},
+          subTaskCompletions: {},
           timerLogs: [], 
           createdAt: new Date().toISOString(),
           subTasks: (t.subTasks || []).map(st => ({ ...st, completed: false, completedBy: null })) 
@@ -837,6 +856,7 @@ export const TaskProvider = ({ children }) => {
             completedDates: [], 
             completedByMap: {}, 
             partialCompletions: {},
+            subTaskCompletions: {},
             timerLogs: [], 
             createdAt: new Date().toISOString(),
             subTasks: (t.subTasks || []).map(st => ({ ...st, completed: false, completedBy: null })) 
@@ -878,6 +898,7 @@ export const TaskProvider = ({ children }) => {
     let updatedCompletedDates = [...(task.completedDates || [])];
     let newCompletedByMap = { ...(task.completedByMap || {}) };
     let updatedPartialCompletions = task.partialCompletions;
+    let updatedSubTaskCompletions = task.subTaskCompletions;
 
     if (task.type === 'general') {
       if (allCompleted) { deleteTask(taskId); return; }
@@ -896,6 +917,7 @@ export const TaskProvider = ({ children }) => {
         today,
         allCompleted ? 1 : computeSubTaskRatio(updatedSubTasks)
       );
+      updatedSubTaskCompletions = withUpdatedSubTaskCompletions(task.subTaskCompletions, today, updatedSubTasks);
     }
     const updatedTask = {
       ...task,
@@ -903,6 +925,7 @@ export const TaskProvider = ({ children }) => {
       completedDates: updatedCompletedDates,
       completedByMap: newCompletedByMap,
       partialCompletions: updatedPartialCompletions || {},
+      subTaskCompletions: updatedSubTaskCompletions || {},
     };
     if (task.isShared) {
       setSharedTasks(prev => prev.map(t => t.id === taskId ? updatedTask : t));

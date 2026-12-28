@@ -42,6 +42,44 @@ export const withUpdatedPartialCompletion = (partialCompletions, dateStr, ratio)
   return next;
 };
 
+/**
+ * Remembers which subtasks were done on a day that was only partially completed.
+ * Fully completed days are covered by completedDates, so they need no entry here.
+ */
+export const withUpdatedSubTaskCompletions = (subTaskCompletions, dateStr, subTasks) => {
+  const next = subTaskCompletions && typeof subTaskCompletions === 'object'
+    ? { ...subTaskCompletions }
+    : {};
+  if (!dateStr) return next;
+  const list = Array.isArray(subTasks) ? subTasks : [];
+  const doneIds = list.filter((st) => Boolean(st?.completed)).map((st) => st.id);
+  if (doneIds.length > 0 && doneIds.length < list.length) {
+    next[dateStr] = doneIds;
+  } else {
+    delete next[dateStr];
+  }
+  return next;
+};
+
+/**
+ * 1 = done, 0 = not done, null = unknown (partially completed day from before
+ * individual subtasks were recorded).
+ */
+const getSubTaskRatioForDate = (task, subTask, dateStr, todayStr) => {
+  if (getTaskCompletionRatioForDate({ ...task, subTasks: [] }, dateStr) >= 1) return 1;
+  if (dateStr === todayStr) return subTask.completed ? 1 : 0;
+  const recorded = task.subTaskCompletions?.[dateStr];
+  if (Array.isArray(recorded)) return recorded.includes(subTask.id) ? 1 : 0;
+  return task.partialCompletions?.[dateStr] > 0 ? null : 0;
+};
+
+// Subtask ids start with their creation timestamp.
+const getSubTaskCreatedAt = (task, subTask) => {
+  const taskCreated = new Date(task.createdAt).getTime();
+  const match = /^(\d{13})-/.exec(String(subTask.id || ''));
+  return match ? Math.max(taskCreated, Number(match[1])) : taskCreated;
+};
+
 const formatLocalYmd = (date) => {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -49,11 +87,11 @@ const formatLocalYmd = (date) => {
   return `${y}-${m}-${d}`;
 };
 
-export const computeTaskConsistencyScore = (task, today) => {
-  if (!task || !task.createdAt || task.type === 'general') {
+const computeConsistencyScore = (task, today, createdAt, getRatio) => {
+  if (!task || !createdAt || task.type === 'general') {
     return { consistencyScore: null, tooltipDays: 1 };
   }
-  const createdAtDate = new Date(task.createdAt);
+  const createdAtDate = new Date(createdAt);
   if (Number.isNaN(createdAtDate.getTime())) {
     return { consistencyScore: null, tooltipDays: 1 };
   }
@@ -81,6 +119,7 @@ export const computeTaskConsistencyScore = (task, today) => {
   const evaluateWindow = (includeToday) => {
     const startOffset = includeToday ? 0 : 1;
     const windowDays = Math.min(30, includeToday ? calendarDaysPast + 1 : calendarDaysPast);
+    let countedDays = 0;
     let completedSum = 0;
     let specificDaysCount = 0;
     const specificDays = Array.isArray(task.specificDays) ? task.specificDays : [];
@@ -92,22 +131,27 @@ export const computeTaskConsistencyScore = (task, today) => {
         todayMidnight.getDate() - (startOffset + i)
       );
       const dateStr = formatLocalYmd(d);
-      completedSum += getTaskCompletionRatioForDate(task, dateStr, todayStr);
+      const ratio = getRatio(dateStr, todayStr);
+      if (ratio === null) continue;
+      countedDays += 1;
+      completedSum += ratio;
       if (task.type === 'specific-days' && specificDays.includes(d.getDay())) {
         specificDaysCount += 1;
       }
     }
 
+    if (countedDays === 0) return null;
+
     let expectedCompletions;
     switch (task.type) {
       case 'daily':
-        expectedCompletions = windowDays;
+        expectedCompletions = countedDays;
         break;
       case 'weekly':
-        expectedCompletions = Math.max(1, Math.floor(windowDays / 7));
+        expectedCompletions = Math.max(1, Math.floor(countedDays / 7));
         break;
       case 'x-times':
-        expectedCompletions = Math.max(1, Math.floor((windowDays / 7) * (Number(task.targetCount) || 1)));
+        expectedCompletions = Math.max(1, Math.floor((countedDays / 7) * (Number(task.targetCount) || 1)));
         break;
       case 'specific-days':
         expectedCompletions = Math.max(1, specificDaysCount);
@@ -119,7 +163,7 @@ export const computeTaskConsistencyScore = (task, today) => {
     return Math.min(100, Math.round((completedSum / expectedCompletions) * 100));
   };
 
-  const todayRatio = getTaskCompletionRatioForDate(task, todayStr, todayStr);
+  const todayRatio = getRatio(todayStr, todayStr);
   let score;
   if (todayRatio >= 1) {
     score = evaluateWindow(true);
@@ -135,4 +179,16 @@ export const computeTaskConsistencyScore = (task, today) => {
   }
 
   return { consistencyScore: score, tooltipDays };
+};
+
+export const computeTaskConsistencyScore = (task, today) =>
+  computeConsistencyScore(task, today, task?.createdAt, (dateStr, todayStr) =>
+    getTaskCompletionRatioForDate(task, dateStr, todayStr)
+  );
+
+export const computeSubTaskConsistencyScore = (task, subTask, today) => {
+  if (!task?.createdAt || !subTask) return { consistencyScore: null, tooltipDays: 1 };
+  return computeConsistencyScore(task, today, getSubTaskCreatedAt(task, subTask), (dateStr, todayStr) =>
+    getSubTaskRatioForDate(task, subTask, dateStr, todayStr)
+  );
 };

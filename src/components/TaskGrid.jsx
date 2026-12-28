@@ -48,7 +48,7 @@ import {
   getNextOpenSubTaskTime,
   computeReminderClockTimes,
 } from '../utils/taskReminders';
-import { getTaskCompletionRatioForDate, computeTaskConsistencyScore } from '../utils/taskScoring';
+import { getTaskCompletionRatioForDate, computeTaskConsistencyScore, computeSubTaskConsistencyScore } from '../utils/taskScoring';
 import { normalizeSyncSource, evaluateSyncStatusForDate, evaluateReadingSyncForDate, getSyncSourceMeta } from '../utils/nihongoSync';
 
 const formatLocalYmd = (date) => {
@@ -394,6 +394,27 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
       </MuiTooltip>
     );
   })() : null;
+
+  const renderSubTaskScore = (st) => {
+    const { consistencyScore: subScore, tooltipDays: subDays } = computeSubTaskConsistencyScore(task, st, today);
+    if (subScore === null) return null;
+    return (
+      <MuiTooltip title={`Zuverlässigkeit dieses Unterpunkts (${subDays === 1 ? 'letzter Tag' : `letzte ${subDays} Tage`})`}>
+        <Box
+          component="span"
+          sx={{
+            flexShrink: 0,
+            fontSize: '0.67rem',
+            fontWeight: 600,
+            fontVariantNumeric: 'tabular-nums',
+            color: subScore >= 80 ? 'success.main' : (subScore >= 50 ? 'warning.main' : 'error.main'),
+          }}
+        >
+          {subScore}%
+        </Box>
+      </MuiTooltip>
+    );
+  };
 
   const renderSubTimePill = (st) => {
     const subTime = normalizeDueTime(st?.dueTime);
@@ -961,6 +982,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                         )}
                       </Typography>
                       {renderSubTimePill(st)}
+                      {renderSubTaskScore(st)}
                     </Box>
                   ))}
                 </Box>
@@ -1293,6 +1315,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isWrongDay, isEditMode, onE
                             )}
                           </Typography>
                           {renderSubTimePill(st)}
+                          {renderSubTaskScore(st)}
                         </Box>
                       ))}
                     </Box>
