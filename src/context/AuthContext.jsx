@@ -4,6 +4,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
+  sendPasswordResetEmail,
   signOut, 
   onAuthStateChanged 
 } from 'firebase/auth';
@@ -43,6 +44,11 @@ export const AuthProvider = ({ children }) => {
     return await createUserWithEmailAndPassword(auth, email, password);
   };
 
+  const resetPassword = async (email) => {
+    auth.languageCode = 'de';
+    return await sendPasswordResetEmail(auth, email);
+  };
+
   const logout = async () => {
     try {
       await signOut(auth);
@@ -52,7 +58,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, loginWithEmail, registerWithEmail, logout }}>
+    <AuthContext.Provider value={{ user, loading, loginWithEmail, registerWithEmail, resetPassword, logout }}>
       {!loading && children}
     </AuthContext.Provider>
   );

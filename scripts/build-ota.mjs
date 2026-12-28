@@ -2,6 +2,7 @@
 // and writes dist/ota-manifest.json for offline-first Capacitor OTA updates.
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 
@@ -121,10 +122,14 @@ const commitSha = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA |
 const version = commitSha ? `1.0.${Date.now()}-${commitSha}` : `1.0.${Date.now()}`;
 
 let appVersion = null;
+let changes = [];
 try {
   const changelogSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/data/changelog.js'), 'utf8');
   const match = changelogSrc.match(/export\s+const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
   if (match?.[1]) appVersion = match[1];
+  // The App-Hub shows these highlights as "Neu in Version …"
+  const { CHANGELOG_ENTRIES } = await import(pathToFileURL(path.resolve(process.cwd(), 'src/data/changelog.js')).href);
+  changes = CHANGELOG_ENTRIES.find((entry) => entry.version === appVersion)?.highlights ?? [];
 } catch {
   // ignore if changelog cannot be read
 }
@@ -132,6 +137,7 @@ try {
 const manifest = {
   version,
   ...(appVersion ? { appVersion } : {}),
+  ...(changes.length ? { changes } : {}),
   url: `${BASE_URL}/${BUNDLE_NAME}`,
   checksum,
   builtAt: new Date().toISOString(),

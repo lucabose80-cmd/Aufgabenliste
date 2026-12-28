@@ -6,16 +6,39 @@ import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 
 const AuthModal = ({ isOpen, open, onClose }) => {
-  const { loginWithEmail, registerWithEmail } = useAuth();
+  const { loginWithEmail, registerWithEmail, resetPassword } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const handleResetPassword = async () => {
+    setError('');
+    setNotice('');
+    if (!email.trim()) {
+      setError('Gib oben zuerst deine E-Mail-Adresse ein.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await resetPassword(email.trim());
+      setNotice('Falls es zu dieser Adresse ein Konto gibt, ist eine E-Mail mit einem Link zum Zurücksetzen unterwegs. Schau auch im Spam-Ordner nach.');
+    } catch (err) {
+      console.error(err);
+      setError(err.code === 'auth/invalid-email'
+        ? 'Das ist keine gültige E-Mail-Adresse.'
+        : 'Die E-Mail konnte nicht verschickt werden. Bitte versuche es später erneut.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     setLoading(true);
 
     try {
@@ -64,6 +87,9 @@ const AuthModal = ({ isOpen, open, onClose }) => {
           {error && (
             <Alert severity="error">{error}</Alert>
           )}
+          {notice && (
+            <Alert severity="success">{notice}</Alert>
+          )}
 
           <TextField
             margin="normal"
@@ -102,7 +128,18 @@ const AuthModal = ({ isOpen, open, onClose }) => {
               },
             }}
           />
-          
+          {isLogin && (
+            <Button
+              variant="text"
+              size="small"
+              disabled={loading}
+              onClick={handleResetPassword}
+              sx={{ alignSelf: 'flex-end', mt: -1, textTransform: 'none' }}
+            >
+              Passwort vergessen?
+            </Button>
+          )}
+
           <Button
             type="submit"
             fullWidth
@@ -119,7 +156,7 @@ const AuthModal = ({ isOpen, open, onClose }) => {
               {isLogin ? "Noch keinen Account? " : "Bereits einen Account? "}
               <Button 
                 variant="text" 
-                onClick={() => { setIsLogin(!isLogin); setError(''); }}
+                onClick={() => { setIsLogin(!isLogin); setError(''); setNotice(''); }}
                 sx={{ textTransform: 'none', fontWeight: 'bold' }}
               >
                 {isLogin ? 'Hier registrieren' : 'Hier anmelden'}

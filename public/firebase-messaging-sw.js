@@ -22,7 +22,7 @@ messaging.onBackgroundMessage((payload) => {
   // die Benachrichtigung automatisch. Wir müssen sie nicht nochmal manuell zeigen,
   // sonst kommt sie doppelt!
   if (!payload.notification) {
-    const notificationTitle = payload.data?.title || "TaskMaster";
+    const notificationTitle = payload.data?.title || "Aufgabenliste";
     const notificationOptions = {
       body: payload.data?.body,
       icon: 'https://aufgabenliste-beta.vercel.app/pwa-192x192.png'

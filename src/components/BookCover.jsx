@@ -59,8 +59,11 @@ const BookCoverInner = ({ coverUrl, title, width, height, borderRadius, showTitl
     );
   }
 
+  const fallbackTint = alpha(theme.palette.primary.main, isDark ? 0.14 : 0.08);
   const fallbackIconSize = typeof width === 'number' ? Math.max(16, Math.round(width * 0.42)) : 22;
   const renderTitleText = Boolean(showTitleFallback && title && !(typeof width === 'number' && width < 64));
+  // Small covers leave out the icon, so the title stays clear of the language badge at the bottom
+  const isSmallWithTitle = renderTitleText && typeof height === 'number' && height <= 110;
 
   return (
     <Box
@@ -77,11 +80,13 @@ const BookCoverInner = ({ coverUrl, title, width, height, borderRadius, showTitl
         justifyContent: 'center',
         gap: 0.75,
         px: renderTitleText ? 0.85 : 0,
+        pt: isSmallWithTitle ? 1.25 : 0,
+        pb: isSmallWithTitle ? 2.5 : 0,
         background: showTitleFallback
           ? (isDark
             ? 'linear-gradient(165deg, #2D231D 0%, #1B1512 100%)'
             : 'linear-gradient(165deg, #F6EEE1 0%, #E7D9C4 100%)')
-          : alpha(theme.palette.primary.main, isDark ? 0.14 : 0.08),
+          : `linear-gradient(${fallbackTint}, ${fallbackTint}), ${theme.palette.background.paper}`,
         border: '1px solid',
         borderColor: alpha(theme.palette.primary.main, isDark ? 0.26 : 0.18),
         color: 'primary.main',
@@ -102,7 +107,9 @@ const BookCoverInner = ({ coverUrl, title, width, height, borderRadius, showTitl
           }}
         />
       )}
-      <MenuBookIcon sx={{ fontSize: renderTitleText ? 20 : fallbackIconSize, opacity: 0.68, mt: renderTitleText ? 1.5 : 0 }} />
+      {!isSmallWithTitle && (
+        <MenuBookIcon sx={{ fontSize: renderTitleText ? 20 : fallbackIconSize, opacity: 0.68, mt: renderTitleText ? 1.5 : 0 }} />
+      )}
       {renderTitleText && (
         <Typography
           sx={{

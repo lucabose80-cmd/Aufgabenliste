@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTaskContext } from '../context/TaskContext';
 import {
   Box, Card, Typography, Button, Select, MenuItem, FormControl, InputLabel,
@@ -15,11 +15,13 @@ import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import HistoryIcon from '@mui/icons-material/History';
 import CloseIcon from '@mui/icons-material/Close';
 import DownloadIcon from '@mui/icons-material/Download';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import SaveIcon from '@mui/icons-material/Save';
 import CategoriesManager from './CategoriesManager';
 import { isNativeAndroid, checkOtaUpdate, openExternalUrl } from '../utils/nativeBridge';
 import { checkForApkUpdate, getInstalledApkInfo } from '../utils/apkUpdateCheck';
 import { evaluateSyncStatusForDate } from '../utils/nihongoSync';
+import { parseBackup } from '../utils/backup';
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../data/changelog';
 
 const COLORS = [
@@ -41,7 +43,7 @@ const Settings = () => {
     readingGoalBooksPerYear, readingGoalMinutesPerDay, saveReadingGoals,
     tasks, categories, books, readingSessions,
     nihongoSyncCode, saveNihongoSyncCode, nihongoDailyStatus, nihongoSyncState, refreshNihongoDailySync,
-    getTodayDateString
+    getTodayDateString, calorieLogs, exportShoppingLists, importBackup
   } = useTaskContext();
   const muiTheme = useTheme();
   const isDark = muiTheme.palette.mode === 'dark';
@@ -53,6 +55,7 @@ const Settings = () => {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [backupNotice, setBackupNotice] = useState('');
+  const [backupError, setBackupError] = useState('');
   const [goalBooksInput, setGoalBooksInput] = useState(readingGoalBooksPerYear ? String(readingGoalBooksPerYear) : '');
   const [goalMinutesInput, setGoalMinutesInput] = useState(readingGoalMinutesPerDay ? String(readingGoalMinutesPerDay) : '');
   const [goalsSaved, setGoalsSaved] = useState(false);
@@ -111,7 +114,40 @@ const Settings = () => {
     setTimeout(() => setGoalsSaved(false), 2200);
   };
 
+  const backupFileInputRef = useRef(null);
+
+  const handleImportBackup = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBackupNotice('');
+    setBackupError('');
+    try {
+      const backup = parseBackup(await file.text());
+      const summary = [
+        [backup.tasks.length, 'Aufgaben'],
+        [backup.books.length, 'Bücher'],
+        [backup.readingSessions.length, 'Sessions'],
+        [backup.shoppingLists.length, 'Einkaufslisten'],
+      ].map(([count, label]) => `${count} ${label}`).join(', ');
+      if (!window.confirm(`Backup mit ${summary} einspielen? Einträge, die es noch gibt, bekommen den Stand aus dem Backup. Alles andere bleibt unverändert.`)) return;
+      await importBackup(backup);
+      setBackupNotice(`Backup eingespielt (${summary}).`);
+    } catch (err) {
+      setBackupError(err.message || 'Das Backup konnte nicht eingespielt werden.');
+    }
+  };
+
   const handleExportBackup = async () => {
+    setBackupNotice('');
+    setBackupError('');
+    let shoppingLists;
+    try {
+      shoppingLists = await exportShoppingLists();
+    } catch {
+      setBackupError('Die Einkaufslisten konnten nicht geladen werden. Bitte versuche es mit Internetverbindung erneut.');
+      return;
+    }
     const payload = {
       exportedAt: new Date().toISOString(),
       appVersion: APP_VERSION,
@@ -119,6 +155,8 @@ const Settings = () => {
       readingSessions,
       tasks,
       categories,
+      calorieLogs,
+      shoppingLists,
       settings: {
         theme,
         accentColor,
@@ -627,13 +665,13 @@ const Settings = () => {
         )}
       </Card>
 
-      {/* Daten-Backup (JSON Export) */}
+      {/* Daten-Backup (JSON) */}
       <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px' }}>
         <Typography variant="h5" fontWeight={600} sx={{ mb: 0.75 }}>
           Daten-Backup
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Sichere alle Bücher, Bewertungen, Fazits, Lese-Sessions und Aufgaben als kompakte JSON-Datei auf deinem Gerät.
+          Sichere Aufgaben, Bücher, Bewertungen, Lese-Sessions und Einkaufslisten als Datei auf deinem Gerät und spiele sie bei Bedarf wieder ein. Einstellungen werden beim Einspielen nicht verändert.
         </Typography>
         <Button
           variant="outlined"
@@ -643,6 +681,20 @@ const Settings = () => {
         >
           Backup als JSON sichern
         </Button>
+        <Button
+          variant="outlined"
+          startIcon={<UploadFileIcon fontSize="small" />}
+          onClick={() => backupFileInputRef.current?.click()}
+          sx={{ borderRadius: '10px', ml: { xs: 0, sm: 1.25 }, mt: { xs: 1, sm: 0 } }}
+        >
+          Backup einspielen
+        </Button>
+        <input ref={backupFileInputRef} type="file" accept="application/json,.json" hidden onChange={handleImportBackup} />
+        {backupError && (
+          <Typography variant="caption" color="error" role="alert" fontWeight={600} sx={{ display: 'block', mt: 1.25 }}>
+            {backupError}
+          </Typography>
+        )}
         {backupNotice && (
           <Typography variant="caption" color="success.main" fontWeight={600} sx={{ display: 'block', mt: 1.25 }}>
             ✓ {backupNotice}

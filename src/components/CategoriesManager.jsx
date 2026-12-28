@@ -8,7 +8,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 
 const CategoriesManager = ({ isEmbedded }) => {
-  const { categories, addCategory, updateCategory, deleteCategory } = useTaskContext();
+  const { categories, addCategory, updateCategory, deleteCategory, getFallbackCategory } = useTaskContext();
   const [newCatName, setNewCatName] = useState('');
   const [newCatColor, setNewCatColor] = useState('#C4633B');
   
@@ -159,7 +159,7 @@ const CategoriesManager = ({ isEmbedded }) => {
         <DialogTitle>Kategorie löschen?</DialogTitle>
         <DialogContent>
           <Typography>
-            Möchtest du diese Kategorie wirklich löschen? Alle zugehörigen Aufgaben werden nach "Allgemein" verschoben.
+            Möchtest du diese Kategorie wirklich löschen? Alle zugehörigen Aufgaben werden nach „{getFallbackCategory(catToDelete)?.name}“ verschoben.
           </Typography>
         </DialogContent>
         <DialogActions>

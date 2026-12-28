@@ -1,4 +1,6 @@
-import { format, addDays, subHours, isSameWeek } from 'date-fns';
+import { format, addDays, subHours } from 'date-fns';
+import { normalizeResetHour } from './logicalDay.js';
+import { isTaskDoneOnDate, isWeeklyQuotaReached } from './taskSchedule.js';
 
 export const DEFAULT_REMINDER_OFFSETS = [60, 15];
 
@@ -86,22 +88,40 @@ export const getDueTimestampForLogicalDay = (logicalDayDate, dueTime, resetHour 
     0,
     0
   );
-  if (hh < (Number(resetHour) || 3)) {
+  if (hh < normalizeResetHour(resetHour)) {
     dt.setDate(dt.getDate() + 1);
   }
   return dt.getTime();
 };
 
-export const getTimeStatusForToday = (dueTime, isCompleted, now = new Date(), resetHour = 3) => {
+/** When the due time of a one-off to-do (or its subtask) was set. Routines have no such moment. */
+export const getDueTimeSetAt = (task, subTask = null) => {
+  if (task?.type !== 'general') return null;
+  const subTaskCreated = /^(\d{13})-/.exec(String(subTask?.id || ''));
+  const raw = subTask
+    ? (subTaskCreated ? Number(subTaskCreated[1]) : task.createdAt)
+    : (task.dueTimeSetAt || task.createdAt);
+  const ms = new Date(raw).getTime();
+  return Number.isFinite(ms) ? ms : null;
+};
+
+/**
+ * `setAtMs`: a time that had already passed when it was entered means the next day,
+ * not a to-do that is overdue from the start.
+ */
+export const getTimeStatusForToday = (dueTime, isCompleted, now = new Date(), resetHour = 3, setAtMs = null) => {
   const cleanTime = normalizeDueTime(dueTime);
   if (!cleanTime) return null;
   if (isCompleted) {
     return { state: 'done', minutesLeft: 0, dueTime: cleanTime };
   }
-  const effectiveResetHour = Number(resetHour) || 3;
+  const effectiveResetHour = normalizeResetHour(resetHour);
   const logicalToday = subHours(now, effectiveResetHour);
-  const dueMs = getDueTimestampForLogicalDay(logicalToday, cleanTime, effectiveResetHour);
+  let dueMs = getDueTimestampForLogicalDay(logicalToday, cleanTime, effectiveResetHour);
   if (dueMs === null) return null;
+  if (setAtMs !== null && dueMs < setAtMs) {
+    dueMs = getDueTimestampForLogicalDay(addDays(logicalToday, 1), cleanTime, effectiveResetHour);
+  }
   const minutesLeft = Math.round((dueMs - now.getTime()) / 60000);
   const state = minutesLeft < 0 ? 'overdue' : (minutesLeft <= 60 ? 'soon' : 'upcoming');
   return { state, minutesLeft, dueTime: cleanTime };
@@ -109,25 +129,19 @@ export const getTimeStatusForToday = (dueTime, isCompleted, now = new Date(), re
 
 export const getNextOpenSubTaskTime = (task, resetHour = 3) => {
   if (!task || !Array.isArray(task.subTasks) || task.subTasks.length === 0) return null;
-  const effectiveResetHour = Number(resetHour) || 3;
+  const effectiveResetHour = normalizeResetHour(resetHour);
   const timedOpen = task.subTasks
     .filter((st) => !st.completed)
-    .map((st) => normalizeDueTime(st.dueTime))
-    .filter(Boolean);
+    .map((st) => ({ subTask: st, time: normalizeDueTime(st.dueTime) }))
+    .filter(({ time }) => time);
   if (timedOpen.length === 0) return null;
 
   const sortMinutes = (timeStr) => {
     const [hh, mm] = timeStr.split(':').map(Number);
     return hh < effectiveResetHour ? hh * 60 + mm + 1440 : hh * 60 + mm;
   };
-  timedOpen.sort((a, b) => sortMinutes(a) - sortMinutes(b));
-  return { earliestDueTime: timedOpen[0], count: timedOpen.length };
-};
-
-const parseIsoYmdLocal = (dateStr) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
-  if (!match) return null;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  timedOpen.sort((a, b) => sortMinutes(a.time) - sortMinutes(b.time));
+  return { earliestDueTime: timedOpen[0].time, subTask: timedOpen[0].subTask, count: timedOpen.length };
 };
 
 export const buildUpcomingReminders = (
@@ -136,24 +150,10 @@ export const buildUpcomingReminders = (
 ) => {
   if (vacationMode || !Array.isArray(tasks) || tasks.length === 0) return [];
 
-  const effectiveResetHour = Number(resetHour) || 3;
+  const effectiveResetHour = normalizeResetHour(resetHour);
   const nowMs = now.getTime();
   const logicalToday = subHours(now, effectiveResetHour);
   const todayStr = format(logicalToday, 'yyyy-MM-dd');
-
-  const isDoneOnDate = (task, dateStr) =>
-    (task.completedDates || []).includes(dateStr) ||
-    Boolean(task.isShared && task.completedByMap && task.completedByMap[dateStr]);
-
-  const isWeeklyQuotaDone = (task, dayDate) => {
-    const target = task.type === 'weekly' ? 1 : (parseInt(task.targetCount, 10) || 1);
-    const count = (task.completedDates || []).filter((dateStr) => {
-      const parsed = parseIsoYmdLocal(dateStr);
-      if (!parsed) return false;
-      return isSameWeek(parsed, dayDate, { weekStartsOn: 1 });
-    }).length;
-    return count >= target;
-  };
 
   const results = [];
 
@@ -201,13 +201,13 @@ export const buildUpcomingReminders = (
       const dow = dayDate.getDay();
 
       if (task.type === 'daily') {
-        if (dayOffset === 0 && isDoneOnDate(task, todayStr)) continue;
+        if (dayOffset === 0 && isTaskDoneOnDate(task, todayStr)) continue;
       } else if (task.type === 'specific-days') {
         if (!Array.isArray(task.specificDays) || !task.specificDays.includes(dow)) continue;
-        if (dayOffset === 0 && isDoneOnDate(task, todayStr)) continue;
+        if (dayOffset === 0 && isTaskDoneOnDate(task, todayStr)) continue;
       } else if (task.type === 'weekly' || task.type === 'x-times') {
-        if (isWeeklyQuotaDone(task, dayDate)) continue;
-        if (dayOffset === 0 && isDoneOnDate(task, todayStr)) continue;
+        if (isWeeklyQuotaReached(task, dayDate)) continue;
+        if (dayOffset === 0 && isTaskDoneOnDate(task, todayStr)) continue;
       } else if (task.type === 'general') {
         if (dayOffset > 1) continue;
       }

@@ -13,7 +13,7 @@ import SyncIcon from '@mui/icons-material/Sync';
 import { alpha } from '@mui/material/styles';
 
 const Sidebar = ({ currentView, setCurrentView, isOpen, toggleSidebar }) => {
-  const { forceSync } = useTaskContext();
+  const { forceSync, enableReadingFeature } = useTaskContext();
   const { user } = useAuth();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
@@ -26,7 +26,7 @@ const Sidebar = ({ currentView, setCurrentView, isOpen, toggleSidebar }) => {
     { id: 'settings', label: 'Einstellungen', icon: <SettingsIcon fontSize="small" /> },
   ];
 
-  const visibleMenuItems = menuItems;
+  const visibleMenuItems = menuItems.filter((item) => item.id !== 'reading-speed' || enableReadingFeature);
 
   const drawerContent = (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', bgcolor: 'background.default' }}>
@@ -46,7 +46,7 @@ const Sidebar = ({ currentView, setCurrentView, isOpen, toggleSidebar }) => {
           <CheckBoxIcon fontSize="small" />
         </Box>
         <Typography variant="h5" fontWeight={700} sx={{ letterSpacing: '-0.02em', color: 'text.primary' }}>
-          TaskMaster
+          Aufgabenliste
         </Typography>
       </Box>
       <List sx={{ flexGrow: 1, overflowY: 'auto', px: 1.5, pt: 0.5 }}>

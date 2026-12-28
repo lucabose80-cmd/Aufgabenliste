@@ -47,14 +47,15 @@ export default async function handler(req, res) {
 
         if (settingsSnap.exists && settingsSnap.data()?.vacationMode === true) continue;
 
-        const personalTasks = tasksSnap.docs.map(d => d.data());
+        // Ältere Versionen haben geteilte Aufgaben hierher kopiert, diese Kopien sind veraltet
+        const personalTasks = tasksSnap.docs.map(d => d.data()).filter(t => !t.isShared);
         const sharedTasks = sharedSnap.docs.map(d => d.data());
         const tasks = Array.from(new Map([...personalTasks, ...sharedTasks].map(t => [t.id, t])).values());
 
         // Heutiges Datum (angepasst an Europe/Berlin und den 3 Uhr Reset der App)
         const userTime = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Berlin" }));
         // Hole eventuell gespeicherte ResetHour (Fallback: 3)
-        const resetHour = userData.resetHour || 3;
+        const resetHour = userData.resetHour ?? 3;
         userTime.setHours(userTime.getHours() - resetHour);
 
         const yyyy = userTime.getFullYear();
@@ -95,7 +96,7 @@ export default async function handler(req, res) {
             await messaging.send({
               token: userData.fcmToken,
               notification: {
-                title: "TaskMaster",
+                title: "Aufgabenliste",
                 body: `Erinnerung: Du hast heute noch ${incompleteRoutines.length} offene Routine(n)!`
               },
               webpush: {

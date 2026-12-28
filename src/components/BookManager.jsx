@@ -577,7 +577,7 @@ const BookManager = ({ onStartReading }) => {
                       <Box
                         sx={{
                           position: 'absolute',
-                          bottom: !entry.completed && !entry.planned && info.total > 0 && info.pct !== null ? 8 : 5,
+                          bottom: langCode ? 22 : 8,
                           left: 5,
                           px: 0.6,
                           py: 0.1,

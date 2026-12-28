@@ -1,3 +1,5 @@
+import { isVacationDay } from './vacation.js';
+
 /**
  * Pure helpers for partial subtask scoring on Overall Scores.
  * Keeps individual task streaks/consistency strict while giving partial credit
@@ -181,14 +183,22 @@ const computeConsistencyScore = (task, today, createdAt, getRatio) => {
   return { consistencyScore: score, tooltipDays };
 };
 
-export const computeTaskConsistencyScore = (task, today) =>
-  computeConsistencyScore(task, today, task?.createdAt, (dateStr, todayStr) =>
-    getTaskCompletionRatioForDate(task, dateStr, todayStr)
-  );
+// Vacation days only count when something was done on them.
+const excuseVacation = (getRatio, vacationPeriods) => (dateStr, todayStr) => {
+  const ratio = getRatio(dateStr, todayStr);
+  return !ratio && isVacationDay(vacationPeriods, dateStr) ? null : ratio;
+};
 
-export const computeSubTaskConsistencyScore = (task, subTask, today) => {
+export const computeTaskConsistencyScore = (task, today, vacationPeriods = []) =>
+  computeConsistencyScore(task, today, task?.createdAt, excuseVacation(
+    (dateStr, todayStr) => getTaskCompletionRatioForDate(task, dateStr, todayStr),
+    vacationPeriods
+  ));
+
+export const computeSubTaskConsistencyScore = (task, subTask, today, vacationPeriods = []) => {
   if (!task?.createdAt || !subTask) return { consistencyScore: null, tooltipDays: 1 };
-  return computeConsistencyScore(task, today, getSubTaskCreatedAt(task, subTask), (dateStr, todayStr) =>
-    getSubTaskRatioForDate(task, subTask, dateStr, todayStr)
-  );
+  return computeConsistencyScore(task, today, getSubTaskCreatedAt(task, subTask), excuseVacation(
+    (dateStr, todayStr) => getSubTaskRatioForDate(task, subTask, dateStr, todayStr),
+    vacationPeriods
+  ));
 };
