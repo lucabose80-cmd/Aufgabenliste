@@ -271,6 +271,25 @@ export const requestNativeNotificationPermission = async () => {
   }
 };
 
+/** null: not Android, or an APK that is too old to know. */
+export const getAlarmScreenAccess = async () => {
+  if (!isNativeAndroid()) return null;
+  try {
+    return await NativeWidgets.getAlarmScreenAccess();
+  } catch {
+    return null;
+  }
+};
+
+export const openAlarmScreenSettings = async (access) => {
+  if (!isNativeAndroid()) return;
+  try {
+    await NativeWidgets.openAlarmScreenSettings({ access });
+  } catch (e) {
+    console.warn('openAlarmScreenSettings failed:', e);
+  }
+};
+
 export const openExternalUrl = async (url) => {
   if (typeof url !== 'string') return false;
   const cleanUrl = url.trim();

@@ -154,8 +154,9 @@ public class TaskReminderReceiver extends BroadcastReceiver {
 
         builder.addAction(0, "+10 Min", snoozePending);
 
+        Intent alarmIntent = null;
         if (isAlarm) {
-            Intent alarmIntent = new Intent(context, TaskAlarmActivity.class);
+            alarmIntent = new Intent(context, TaskAlarmActivity.class);
             alarmIntent.putExtra("notification_id", notificationId);
             alarmIntent.putExtra("task_id", taskId);
             alarmIntent.putExtra("subtask_id", subTaskId);
@@ -175,6 +176,7 @@ public class TaskReminderReceiver extends BroadcastReceiver {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setOngoing(true)
                 .setAutoCancel(false)
+                .setContentIntent(alarmPending)
                 .setFullScreenIntent(alarmPending, true);
         } else {
             builder
@@ -186,6 +188,14 @@ public class TaskReminderReceiver extends BroadcastReceiver {
         try {
             NotificationManagerCompat.from(context).notify(notificationId, builder.build());
         } catch (SecurityException ignored) {}
+
+        // Android only honours the full-screen intent while the screen is off or locked.
+        // The direct start covers a phone in use; without the overlay permission Android ignores it.
+        if (alarmIntent != null) {
+            try {
+                context.startActivity(alarmIntent);
+            } catch (Exception ignored) {}
+        }
     }
 
     private static void ensureChannels(Context ctx) {

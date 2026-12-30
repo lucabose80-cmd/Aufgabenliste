@@ -39,6 +39,7 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import ClearIcon from '@mui/icons-material/Clear';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import TaskCreator from './TaskCreator';
+import AlarmAccessHint from './AlarmAccessHint';
 import { isNativeAndroid, requestNativeNotificationPermission, openExternalUrl } from '../utils/nativeBridge';
 import {
   DEFAULT_REMINDER_OFFSETS,
@@ -1938,6 +1939,8 @@ const TaskGrid = () => {
           </Box>
         </Box>
       )}
+
+      {!vacationMode && tasks.some((t) => t?.alarmMode && !t.isPaused) && <AlarmAccessHint dismissable sx={{ mb: 2 }} />}
 
       {/* In-App Fokus-Banner for overdue or soon-due tasks (shows ALL urgent items) */}
       {!vacationMode && urgentFocusItems.length > 0 && (() => {
