@@ -1,6 +1,16 @@
-export const APP_VERSION = '2.12.0';
+export const APP_VERSION = '2.12.1';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.12.1',
+    date: '30.12.2026',
+    title: 'Vollbild-Wecker füllt wieder den Bildschirm',
+    highlights: [
+      'Die letzte Erinnerung im Wecker-Modus kann den ganzen Bildschirm jetzt auch dann füllen, wenn du das Handy gerade benutzt. Fehlt dafür eine Android-Freigabe, zeigt dir die App das an und öffnet die passende Einstellung.',
+      'Auf dem Sperrbildschirm legt sich die PIN-Abfrage nicht mehr über den Wecker. Sie kommt erst, wenn du „In App öffnen“ tippst.',
+      '„+10 Min für alle“ verschiebt jetzt wirklich jede angezeigte Aufgabe.',
+    ],
+  },
   {
     version: '2.12.0',
     date: '28.12.2026',

@@ -78,15 +78,10 @@ public class TaskAlarmActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
-            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            if (km != null) {
-                km.requestDismissKeyguard(this, null);
-            }
         } else {
             getWindow().addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                     | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                    | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
             );
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -141,12 +136,7 @@ public class TaskAlarmActivity extends AppCompatActivity {
         btnOpen.setOnClickListener(v -> {
             stopAlert();
             cancelAllNotifications();
-            Intent openIntent = new Intent(this, MainActivity.class);
-            openIntent.setAction("de.lucabose.aufgabenliste.OPEN_TAB_home");
-            openIntent.putExtra("open_tab", "home");
-            openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(openIntent);
-            finish();
+            unlockAndOpenApp();
         });
 
         ingestIntent(getIntent());
@@ -165,6 +155,30 @@ public class TaskAlarmActivity extends AppCompatActivity {
         if (ringtone == null || !ringtone.isPlaying()) {
             startAlert();
         }
+    }
+
+    // Asking for the PIN only here keeps the PIN prompt from covering the alarm itself
+    private void unlockAndOpenApp() {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && km != null && km.isKeyguardLocked()) {
+            km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                @Override
+                public void onDismissSucceeded() {
+                    openApp();
+                }
+            });
+            return;
+        }
+        openApp();
+    }
+
+    private void openApp() {
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setAction("de.lucabose.aufgabenliste.OPEN_TAB_home");
+        openIntent.putExtra("open_tab", "home");
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        startActivity(openIntent);
+        finish();
     }
 
     private void addOrUpdateEntry(AlarmEntry entry) {

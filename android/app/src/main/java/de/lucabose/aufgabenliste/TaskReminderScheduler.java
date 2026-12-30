@@ -115,7 +115,9 @@ public class TaskReminderScheduler {
         if (alarmManager == null) return;
 
         long triggerAtMs = System.currentTimeMillis() + Math.max(1, minutes) * 60_000L;
-        int reqCode = 160000 + (int) ((System.currentTimeMillis() / 1000L) % 30000);
+        // One code per task: "+10 Min für alle" snoozes several within the same second
+        String snoozeKey = taskId + "|" + subTaskId + "|" + title + "|" + body;
+        int reqCode = 160000 + Math.abs(snoozeKey.hashCode() % 30000);
 
         Intent intent = new Intent(ctx.getApplicationContext(), TaskReminderReceiver.class);
         intent.setAction(TaskReminderReceiver.ACTION_FIRE_REMINDER);

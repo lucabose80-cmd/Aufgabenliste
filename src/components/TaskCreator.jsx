@@ -19,6 +19,7 @@ import AlarmRoundedIcon from '@mui/icons-material/AlarmRounded';
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOutlined';
 import InviteByEmail from './InviteByEmail';
+import AlarmAccessHint from './AlarmAccessHint';
 import { isNativeAndroid, requestNativeNotificationPermission } from '../utils/nativeBridge';
 import {
   DEFAULT_REMINDER_OFFSETS,
@@ -684,6 +685,7 @@ const TaskCreatorInner = ({ initialTask = null, draft = null, onClose = null, is
                       />
                     </Box>
                   )}
+                  {reminderOffsets.length > 0 && alarmMode && <AlarmAccessHint />}
                 </Box>
               </Collapse>
             </Box>

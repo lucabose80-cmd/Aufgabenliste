@@ -1,11 +1,13 @@
 package de.lucabose.aufgabenliste;
 
 import android.Manifest;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
@@ -178,6 +180,42 @@ public class NativeWidgetsPlugin extends Plugin {
                     new String[]{Manifest.permission.POST_NOTIFICATIONS},
                     1001
                 );
+            }
+        }
+        call.resolve();
+    }
+
+    /** Whether Android lets the alarm fill the screen: locked (full-screen intent) and in use (overlay). */
+    @PluginMethod
+    public void getAlarmScreenAccess(PluginCall call) {
+        Context ctx = getContext();
+        boolean whenLocked = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            whenLocked = manager == null || manager.canUseFullScreenIntent();
+        }
+        JSObject ret = new JSObject();
+        ret.put("whenLocked", whenLocked);
+        ret.put("whenInUse", Settings.canDrawOverlays(ctx));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openAlarmScreenSettings(PluginCall call) {
+        boolean forLocked = "whenLocked".equals(call.getString("access", ""));
+        String action = forLocked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+            ? Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT
+            : Settings.ACTION_MANAGE_OVERLAY_PERMISSION;
+        Uri appUri = Uri.fromParts("package", getContext().getPackageName(), null);
+        try {
+            getActivity().startActivity(new Intent(action, appUri));
+        } catch (Exception e) {
+            // Some manufacturers lack the dedicated page
+            try {
+                getActivity().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri));
+            } catch (Exception e2) {
+                call.reject("Failed to open settings: " + e2.getMessage());
+                return;
             }
         }
         call.resolve();
