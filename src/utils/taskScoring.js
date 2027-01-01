@@ -111,10 +111,16 @@ const computeConsistencyScore = (task, today, createdAt, getRatio) => {
     createdAtDate.getDate()
   );
 
-  const calendarDaysPast = Math.max(0, Math.round((todayMidnight - createdDay) / (1000 * 60 * 60 * 24)));
+  // Percentages start over on January 1st; streaks (taskSchedule.js) carry on.
+  const yearStart = new Date(todayMidnight.getFullYear(), 0, 1);
+  const carriedOver = createdDay < yearStart;
+  const startDay = carriedOver ? yearStart : createdDay;
+
+  const calendarDaysPast = Math.max(0, Math.round((todayMidnight - startDay) / (1000 * 60 * 60 * 24)));
   const tooltipDays = Math.min(30, Math.max(1, calendarDaysPast));
 
-  if (calendarDaysPast === 0) {
+  // A brand new task starts at 100; an older one has no percentage on January 1st until something is done.
+  if (calendarDaysPast === 0 && !carriedOver) {
     return { consistencyScore: 100, tooltipDays };
   }
 
@@ -176,6 +182,8 @@ const computeConsistencyScore = (task, today, createdAt, getRatio) => {
       return { consistencyScore: null, tooltipDays };
     }
     score = Math.max(pastScore, withTodayScore);
+  } else if (calendarDaysPast === 0) {
+    score = null;
   } else {
     score = evaluateWindow(false);
   }

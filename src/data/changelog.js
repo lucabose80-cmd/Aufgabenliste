@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.12.1';
+export const APP_VERSION = '2.13.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.13.0',
+    date: '01.01.2027',
+    title: 'Neues Jahr, neue Prozente',
+    highlights: [
+      'Alle Prozentwerte gelten jetzt immer nur für das laufende Jahr und beginnen am 1. Januar neu. Deine Serien bleiben stehen.',
+      'Im Januar zeigt dir ein kleiner Jahresrückblick dein vergangenes Jahr. Du findest ihn später auch in der Trophäen-Wand.',
+    ],
+  },
   {
     version: '2.12.1',
     date: '30.12.2026',
