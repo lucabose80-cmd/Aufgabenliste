@@ -22,6 +22,7 @@ import { isNativeAndroid, checkOtaUpdate, openExternalUrl } from '../utils/nativ
 import { checkForApkUpdate, getInstalledApkInfo } from '../utils/apkUpdateCheck';
 import { evaluateSyncStatusForDate } from '../utils/nihongoSync';
 import { parseBackup } from '../utils/backup';
+import AlarmSettingsCard from './AlarmSettingsCard';
 import { APP_VERSION, CHANGELOG_ENTRIES } from '../data/changelog';
 
 const COLORS = [
@@ -449,6 +450,8 @@ const Settings = () => {
           </Box>
         </Box>
       </Card>
+
+      <AlarmSettingsCard />
 
       {/* Kategorien verwalten */}
       <Card sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: '18px' }}>

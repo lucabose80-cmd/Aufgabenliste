@@ -11,6 +11,15 @@ export const CHANGELOG_ENTRIES = [
     ],
   },
   {
+    version: '2.12.2',
+    date: '01.01.2027',
+    title: 'Wecker zuverlässig ausschalten',
+    highlights: [
+      'Der Wecker klingelt jetzt, bis du ihn ausschaltest (höchstens 5 Minuten). Auch wenn das Handy den Vollbild-Wecker blockiert, steht in der Benachrichtigung „Ausschalten“.',
+      'Unter Einstellungen › Wecker siehst du, ob alle Android-Freigaben da sind, und kannst den Wecker in 10 Sekunden testen.',
+    ],
+  },
+  {
     version: '2.12.1',
     date: '30.12.2026',
     title: 'Vollbild-Wecker füllt wieder den Bildschirm',
