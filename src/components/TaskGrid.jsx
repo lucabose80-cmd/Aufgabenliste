@@ -1,6 +1,6 @@
 import { memo, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useTaskContext } from '../context/TaskContext';
-import { eachDayOfInterval, endOfMonth, format, isSameWeek, min, parseISO, startOfMonth, subDays, subMonths } from 'date-fns';
+import { eachDayOfInterval, endOfMonth, format, isSameWeek, max, min, parseISO, startOfMonth, startOfYear, subDays, subMonths } from 'date-fns';
 import { de } from 'date-fns/locale';
 import {
   DndContext,
@@ -40,6 +40,8 @@ import ClearIcon from '@mui/icons-material/Clear';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import TaskCreator from './TaskCreator';
 import AlarmAccessHint from './AlarmAccessHint';
+import YearWrapped from './YearWrapped';
+import { getWrappedYears } from '../utils/yearWrapped';
 import { isNativeAndroid, requestNativeNotificationPermission, openExternalUrl } from '../utils/nativeBridge';
 import {
   DEFAULT_REMINDER_OFFSETS,
@@ -1534,12 +1536,41 @@ const TaskGrid = () => {
     return { perfectDays: days, allPerfect: days.every(d => d.perfect) };
   }, [tasks, today, vacationPeriods]);
 
-  const { monthScore, badgeInfo } = useMemo(() => {
+  const { monthScore, badgeInfo, scoreLabel } = useMemo(() => {
     const todayDate = parseISO(today);
-    const last30Days = eachDayOfInterval({ start: subDays(todayDate, 29), end: todayDate });
-    const score = computePeriodScore(tasks, last30Days, today, vacationPeriods);
-    return { monthScore: score, badgeInfo: score === null ? null : getScoreBadge(score) };
+    const thirtyDaysAgo = subDays(todayDate, 29);
+    const yearStart = startOfYear(todayDate);
+    const days = eachDayOfInterval({ start: max([thirtyDaysAgo, yearStart]), end: todayDate });
+    const score = computePeriodScore(tasks, days, today, vacationPeriods);
+    return {
+      monthScore: score,
+      badgeInfo: score === null ? null : getScoreBadge(score),
+      scoreLabel: thirtyDaysAgo < yearStart ? String(todayDate.getFullYear()) : '30 Tage',
+    };
   }, [tasks, today, vacationPeriods]);
+
+  const wrappedYears = useMemo(() => getWrappedYears(tasks, today), [tasks, today]);
+  const [wrappedYear, setWrappedYear] = useState(null);
+
+  // In January the review of the past year opens by itself, once per device.
+  useEffect(() => {
+    const lastYear = Number(today.slice(0, 4)) - 1;
+    if (today.slice(5, 7) !== '01' || !wrappedYears.includes(lastYear)) return;
+    try {
+      if (!localStorage.getItem(`wrapped_seen_${lastYear}`)) setWrappedYear(lastYear);
+    } catch {
+      // ignore storage errors
+    }
+  }, [today, wrappedYears]);
+
+  const closeWrapped = () => {
+    try {
+      localStorage.setItem(`wrapped_seen_${wrappedYear}`, '1');
+    } catch {
+      // ignore storage errors
+    }
+    setWrappedYear(null);
+  };
 
   const handleEditTask = useCallback((t) => setTaskToEdit(t), []);
   const handleDeleteTask = useCallback((t) => {
@@ -1552,7 +1583,8 @@ const TaskGrid = () => {
 
   const getHistoricalMonths = () => {
     const todayDate = parseISO(today);
-    return [...Array(12)].flatMap((_, monthsAgo) => {
+    // Only months of the current year; earlier years are in their yearly review.
+    return [...Array(todayDate.getMonth() + 1)].flatMap((_, monthsAgo) => {
       const monthStart = startOfMonth(subMonths(todayDate, monthsAgo));
       const days = eachDayOfInterval({ start: monthStart, end: min([endOfMonth(monthStart), todayDate]) });
       const score = computePeriodScore(tasks, days, today, vacationPeriods);
@@ -1910,12 +1942,12 @@ const TaskGrid = () => {
             </MuiTooltip>
 
             {badgeInfo && (
-              <MuiTooltip title={`Deine Konstanz der letzten 30 Tage liegt bei ${monthScore}% (inkl. erledigter Unterpunkte). Klicken für Trophäen-Wand.`}>
+              <MuiTooltip title={`Deine Konstanz ${scoreLabel === '30 Tage' ? 'der letzten 30 Tage' : `seit dem 1. Januar ${scoreLabel}`} liegt bei ${monthScore}% (inkl. erledigter Unterpunkte). Klicken für Trophäen-Wand.`}>
                 <Chip
                   onClick={() => setHistoryModalOpen(true)}
                   size="small"
                   icon={<span style={{ fontSize: '13px', marginLeft: 8 }}>{badgeInfo.icon}</span>}
-                  label={`30 Tage: ${monthScore}% ${badgeInfo.label}`}
+                  label={`${scoreLabel}: ${monthScore}% ${badgeInfo.label}`}
                   sx={{
                     height: 28,
                     px: 0.5,
@@ -3198,7 +3230,7 @@ const TaskGrid = () => {
               Trophäen-Wand
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Deine Leistung in diesem und den vergangenen Kalendermonaten
+              Deine Monate in {today.slice(0, 4)}. Am 1. Januar beginnen die Prozente neu.
             </Typography>
           </Box>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
@@ -3239,6 +3271,19 @@ const TaskGrid = () => {
           <Button fullWidth sx={{ mt: 2.5, borderRadius: 9999 }} onClick={() => openAppTab('past-review')}>
             Monate und Jahre vergleichen
           </Button>
+          {wrappedYears.map((year) => (
+            <Button
+              key={year}
+              fullWidth
+              sx={{ mt: 1, borderRadius: 9999 }}
+              onClick={() => {
+                setHistoryModalOpen(false);
+                setWrappedYear(year);
+              }}
+            >
+              Jahresrückblick {year}
+            </Button>
+          ))}
           <Button
             fullWidth
             variant="outlined"
@@ -3249,6 +3294,16 @@ const TaskGrid = () => {
           </Button>
         </DialogContent>
       </Dialog>
+
+      {wrappedYear && (
+        <YearWrapped
+          year={wrappedYear}
+          tasks={tasks}
+          today={today}
+          vacationPeriods={vacationPeriods}
+          onClose={closeWrapped}
+        />
+      )}
     </Box>
   );
 };
