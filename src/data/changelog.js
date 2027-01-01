@@ -1,6 +1,14 @@
-export const APP_VERSION = '2.13.0';
+export const APP_VERSION = '2.13.1';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.13.1',
+    date: '01.01.2027',
+    title: 'Updates nach neuer APK',
+    highlights: [
+      'Nach dem Installieren einer neuen APK lädt die App die neuesten Neuerungen wieder selbst nach. Vorher konnte sie auf dem Stand der APK hängen bleiben.',
+    ],
+  },
   {
     version: '2.13.0',
     date: '01.01.2027',

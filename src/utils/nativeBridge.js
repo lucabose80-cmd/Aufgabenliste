@@ -7,10 +7,12 @@ import {
   getBookCoverForLanguage,
 } from './bookLanguages';
 import { computeBookEditionStats } from './bookStats';
+import { isOtaUpToDate } from './otaState';
 
 const NativeWidgets = registerPlugin('NativeWidgets');
 const OTA_MANIFEST_URL = 'https://aufgabenliste-beta.vercel.app/ota-manifest.json';
 const OTA_VERSION_STORAGE_KEY = 'aufgabenliste_ota_version';
+const OTA_NATIVE_STORAGE_KEY = 'aufgabenliste_ota_native_version';
 const cachedCoverUriMap = new Map();
 let pendingOtaCheck = null;
 
@@ -341,8 +343,15 @@ export const checkOtaUpdate = async () => {
         return { status: 'error', message: 'Ungültiges Update-Manifest' };
       }
 
-      const currentVersion = localStorage.getItem(OTA_VERSION_STORAGE_KEY);
-      if (currentVersion === manifest.version) {
+      const { bundle: running, native: nativeVersion } = await CapacitorUpdater.current();
+      const upToDate = isOtaUpToDate({
+        manifestVersion: manifest.version,
+        runningVersion: running?.version,
+        nativeVersion,
+        storedVersion: localStorage.getItem(OTA_VERSION_STORAGE_KEY),
+        storedNativeVersion: localStorage.getItem(OTA_NATIVE_STORAGE_KEY),
+      });
+      if (upToDate) {
         return { status: 'up-to-date', version: manifest.version, message: 'App ist auf dem neuesten Stand' };
       }
 
@@ -364,6 +373,7 @@ export const checkOtaUpdate = async () => {
           console.warn('setMultiDelay failed:', delayErr);
         }
         localStorage.setItem(OTA_VERSION_STORAGE_KEY, manifest.version);
+        localStorage.setItem(OTA_NATIVE_STORAGE_KEY, nativeVersion);
         return {
           status: 'ready',
           version: manifest.version,
