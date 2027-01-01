@@ -290,6 +290,17 @@ export const openAlarmScreenSettings = async (access) => {
   }
 };
 
+/** False: this APK is too old for the test alarm. */
+export const startTestAlarm = async () => {
+  if (!isNativeAndroid()) return false;
+  try {
+    await NativeWidgets.testAlarm();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const openExternalUrl = async (url) => {
   if (typeof url !== 'string') return false;
   const cleanUrl = url.trim();

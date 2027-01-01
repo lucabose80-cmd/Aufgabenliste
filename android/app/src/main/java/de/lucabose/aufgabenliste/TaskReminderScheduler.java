@@ -141,6 +141,22 @@ public class TaskReminderScheduler {
         scheduleAlarm(alarmManager, triggerAtMs, pending);
     }
 
+    /** Fires a sample alarm so that the lock screen can be tried out. */
+    public static void scheduleTestAlarm(Context ctx, int seconds) {
+        AlarmManager alarmManager = (AlarmManager) ctx.getApplicationContext().getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+        Intent intent = new Intent(ctx.getApplicationContext(), TaskReminderReceiver.class);
+        intent.setAction(TaskReminderReceiver.ACTION_FIRE_REMINDER);
+        intent.putExtra("title", "Test-Wecker");
+        intent.putExtra("body", "So sieht dein Wecker aus");
+        intent.putExtra("is_final", true);
+        intent.putExtra("alarm_mode", true);
+        intent.putExtra("notification_id", 49999);
+        PendingIntent pending = PendingIntent.getBroadcast(ctx.getApplicationContext(), 49999, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        scheduleAlarm(alarmManager, System.currentTimeMillis() + seconds * 1000L, pending);
+    }
+
     private static void scheduleAlarm(AlarmManager alarmManager, long triggerAtMs, PendingIntent pending) {
         boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms();
         try {

@@ -44,6 +44,16 @@
                 android:value="Live reading session timer displayed on lockscreen and status bar" />
         </service>
 
+        <!-- Rings an urgent task alarm until it is turned off -->
+        <service
+            android:name=".TaskAlarmService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Task alarm ringing until the user turns it off" />
+        </service>
+
         <!-- Widget 1: Lese-Timer Widget -->
         <receiver
             android:name=".ReadingTimerWidgetProvider"
