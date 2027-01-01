@@ -3,15 +3,8 @@ package de.lucabose.aufgabenliste;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioAttributes;
-import android.media.Ringtone;
-import android.media.RingtoneManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
-import android.os.VibratorManager;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
@@ -23,6 +16,7 @@ import androidx.core.app.NotificationManagerCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashSet;
@@ -56,8 +50,14 @@ public class TaskAlarmActivity extends AppCompatActivity {
         }
     }
 
-    private Ringtone ringtone;
-    private Vibrator vibrator;
+    private static WeakReference<TaskAlarmActivity> current;
+
+    /** Closes the screen when the alarm was turned off from the notification. */
+    static void dismiss() {
+        TaskAlarmActivity activity = current != null ? current.get() : null;
+        if (activity != null) activity.finish();
+    }
+
     private final List<AlarmEntry> activeAlarms = new ArrayList<>();
     private final Set<Integer> notificationIds = new HashSet<>();
 
@@ -87,6 +87,7 @@ public class TaskAlarmActivity extends AppCompatActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         setContentView(R.layout.activity_task_alarm);
+        current = new WeakReference<>(this);
 
         tvEyebrow = findViewById(R.id.tv_alarm_eyebrow);
         layoutSingle = findViewById(R.id.layout_alarm_single);
@@ -139,22 +140,39 @@ public class TaskAlarmActivity extends AppCompatActivity {
             unlockAndOpenApp();
         });
 
-        ingestIntent(getIntent());
-        ingestDueTasksFromStore();
+        findViewById(R.id.btn_alarm_stop).setOnClickListener(v -> {
+            stopAlert();
+            cancelAllNotifications();
+            finish();
+        });
+
+        ingestAlarms(getIntent());
         renderAlarms();
-        startAlert();
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        ingestIntent(intent);
-        ingestDueTasksFromStore();
+        ingestAlarms(intent);
         renderAlarms();
-        if (ringtone == null || !ringtone.isPlaying()) {
-            startAlert();
+    }
+
+    private void ingestAlarms(Intent intent) {
+        List<Intent> ringing = TaskAlarmService.activeAlarms();
+        for (Intent alarm : ringing) {
+            ingestIntent(alarm);
         }
+        // Without the service (fallback notification) the alarm travels with the screen intent
+        if (intent != null && intent.hasExtra("title")) {
+            ingestIntent(intent);
+            if (!TaskAlarmService.isRinging()) TaskAlarmService.ring(this, intent);
+        }
+        ingestDueTasksFromStore();
+    }
+
+    private void stopAlert() {
+        TaskAlarmService.stop(this);
     }
 
     // Asking for the PIN only here keeps the PIN prompt from covering the alarm itself
@@ -339,6 +357,7 @@ public class TaskAlarmActivity extends AppCompatActivity {
                     notificationIds.remove(entry.notificationId);
                 }
                 activeAlarms.remove(entry);
+                TaskAlarmService.remove(entry.taskId, entry.subTaskId);
                 renderAlarms();
             });
 
@@ -356,65 +375,6 @@ public class TaskAlarmActivity extends AppCompatActivity {
         FocusDeadlineWidgetProvider.refreshAll(this);
     }
 
-    private void startAlert() {
-        try {
-            Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (alarmUri == null) {
-                alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            }
-            if (alarmUri != null) {
-                ringtone = RingtoneManager.getRingtone(getApplicationContext(), alarmUri);
-                if (ringtone != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                        ringtone.setAudioAttributes(
-                            new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ALARM)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                .build()
-                        );
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        ringtone.setLooping(true);
-                    }
-                    ringtone.play();
-                }
-            }
-        } catch (Exception ignored) {}
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-                if (vm != null) vibrator = vm.getDefaultVibrator();
-            } else {
-                vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-            }
-            if (vibrator != null && vibrator.hasVibrator()) {
-                long[] pattern = new long[]{0, 450, 350, 450, 900};
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
-                } else {
-                    vibrator.vibrate(pattern, 0);
-                }
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void stopAlert() {
-        try {
-            if (ringtone != null && ringtone.isPlaying()) {
-                ringtone.stop();
-            }
-        } catch (Exception ignored) {}
-        ringtone = null;
-
-        try {
-            if (vibrator != null) {
-                vibrator.cancel();
-            }
-        } catch (Exception ignored) {}
-        vibrator = null;
-    }
-
     private void cancelAllNotifications() {
         NotificationManagerCompat nm = NotificationManagerCompat.from(this);
         for (Integer id : notificationIds) {
@@ -429,7 +389,7 @@ public class TaskAlarmActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        stopAlert();
+        if (current != null && current.get() == this) current = null;
         super.onDestroy();
     }
 }

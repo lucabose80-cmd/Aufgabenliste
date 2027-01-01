@@ -98,6 +98,9 @@ public class TaskReminderReceiver extends BroadcastReceiver {
 
         int notificationId = intent.getIntExtra("notification_id", (int) (System.currentTimeMillis() & 0x7fffffff));
 
+        // The service rings until turned off. The plain notification below is the fallback.
+        if (isAlarm && TaskAlarmService.ring(context, intent)) return;
+
         Intent openIntent = new Intent(context, MainActivity.class);
         openIntent.setAction("de.lucabose.aufgabenliste.OPEN_TAB_home");
         openIntent.putExtra("open_tab", "home");
@@ -198,7 +201,7 @@ public class TaskReminderReceiver extends BroadcastReceiver {
         }
     }
 
-    private static void ensureChannels(Context ctx) {
+    static void ensureChannels(Context ctx) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager == null) return;

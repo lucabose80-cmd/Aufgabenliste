@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -197,18 +198,29 @@ public class NativeWidgetsPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("whenLocked", whenLocked);
         ret.put("whenInUse", Settings.canDrawOverlays(ctx));
+        ret.put("notifications", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
+        ret.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+        ret.put("android", Build.VERSION.RELEASE);
         call.resolve(ret);
     }
 
     @PluginMethod
     public void openAlarmScreenSettings(PluginCall call) {
-        boolean forLocked = "whenLocked".equals(call.getString("access", ""));
-        String action = forLocked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-            ? Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT
-            : Settings.ACTION_MANAGE_OVERLAY_PERMISSION;
+        String access = call.getString("access", "");
         Uri appUri = Uri.fromParts("package", getContext().getPackageName(), null);
+        Intent target;
+        if ("whenLocked".equals(access) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            target = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appUri);
+        } else if ("whenInUse".equals(access)) {
+            target = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri);
+        } else if ("notifications".equals(access) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            target = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        } else {
+            target = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri);
+        }
         try {
-            getActivity().startActivity(new Intent(action, appUri));
+            getActivity().startActivity(target);
         } catch (Exception e) {
             // Some manufacturers lack the dedicated page
             try {
@@ -218,6 +230,12 @@ public class NativeWidgetsPlugin extends Plugin {
                 return;
             }
         }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void testAlarm(PluginCall call) {
+        TaskReminderScheduler.scheduleTestAlarm(getContext(), 10);
         call.resolve();
     }
 
