@@ -1,6 +1,7 @@
 import { format, addDays, subHours } from 'date-fns';
 import { normalizeResetHour } from './logicalDay.js';
 import { isTaskDoneOnDate, isWeeklyQuotaReached } from './taskSchedule.js';
+import { isSamePeriod } from './taskPeriod.js';
 
 export const DEFAULT_REMINDER_OFFSETS = [60, 15];
 
@@ -204,7 +205,8 @@ export const buildUpcomingReminders = (
         if (dayOffset === 0 && isTaskDoneOnDate(task, todayStr)) continue;
       } else if (task.type === 'specific-days') {
         if (!Array.isArray(task.specificDays) || !task.specificDays.includes(dow)) continue;
-        if (dayOffset === 0 && isTaskDoneOnDate(task, todayStr)) continue;
+        // Also covers the remaining days of a finished period.
+        if (isTaskDoneOnDate(task, dateStr)) continue;
       } else if (task.type === 'weekly' || task.type === 'x-times') {
         if (isWeeklyQuotaReached(task, dayDate)) continue;
         if (dayOffset === 0 && isTaskDoneOnDate(task, todayStr)) continue;
@@ -215,7 +217,8 @@ export const buildUpcomingReminders = (
       targets.forEach((target) => {
         const targetKey = `${target.kind}:${target.subTaskId}`;
         if (task.type === 'general' && scheduledGeneralKeys.has(targetKey)) return;
-        if (dayOffset === 0 && target.kind === 'subtask' && target.subCompletedToday) return;
+        if (target.kind === 'subtask' && target.subCompletedToday &&
+          (dayOffset === 0 || isSamePeriod(task, todayStr, dateStr))) return;
 
         const dueMs = getDueTimestampForLogicalDay(dayDate, target.dueTime, effectiveResetHour);
         if (dueMs === null) return;

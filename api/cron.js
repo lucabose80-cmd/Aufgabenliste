@@ -2,6 +2,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { hasCronSecret } from './_lib/auth.js';
+import { isPeriodPending, isTaskDoneOnDate } from '../src/utils/taskPeriod.js';
 import { isInvalidFcmTokenError } from './_lib/push.js';
 
 // Initialize Firebase Admin (Only once)
@@ -84,8 +85,9 @@ export default async function handler(req, res) {
           if (!isRelevantToday) return false;
 
           // Ist sie heute schon erledigt?
-          if ((t.completedDates || []).includes(todayStr)) return false;
-          if (t.isShared && t.completedByMap && t.completedByMap[todayStr]) return false;
+          if (isTaskDoneOnDate(t, todayStr)) return false;
+          // Fr/Sa/So mit Unterpunkten: erst am letzten Tag erinnern
+          if (isPeriodPending(t, todayStr, todayStr)) return false;
 
           return true;
         });

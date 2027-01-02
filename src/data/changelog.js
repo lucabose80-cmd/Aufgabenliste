@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.13.1';
+export const APP_VERSION = '2.14.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.14.0',
+    date: '02.01.2027',
+    title: 'Mehrere Tage am Stück Zeit',
+    highlights: [
+      'Wählst du bei „An bestimmten Tagen“ aufeinanderfolgende Tage (z. B. Fr, Sa, So) und die Aufgabe hat Unterpunkte, bleiben die Häkchen über diesen Zeitraum stehen.',
+      'Serie und Prozente zählen den Zeitraum erst am letzten Tag. Bist du früher fertig, gilt er sofort als erledigt.',
+    ],
+  },
   {
     version: '2.13.1',
     date: '01.01.2027',

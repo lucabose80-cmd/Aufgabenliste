@@ -173,7 +173,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelet
     zIndex: isDragging ? 999 : 1,
   };
 
-  const isCompleted = task.type === 'general' ? (task.completedDates || []).length > 0 : (task.completedDates || []).includes(today);
+  const isCompleted = task.type === 'general' ? (task.completedDates || []).length > 0 : isTaskDoneOnDate(task, today);
 
   const totalSubTasksCount = task.subTasks.length;
   const completedSubTasksCount = task.subTasks.filter(st => st.completed).length;
@@ -919,7 +919,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelet
                       const baseDate = getLogicalNow(resetHour);
                       const d = subDays(baseDate, daysAgo);
                       const dateStr = format(d, 'yyyy-MM-dd');
-                      const isDone = (task.completedDates || []).includes(dateStr);
+                      const isDone = isTaskDoneOnDate(task, dateStr);
                       const isScheduled = task.type !== 'specific-days' || (task.specificDays || []).includes(d.getDay());
                       const shortDay = format(d, 'EE', { locale: de });
                       const shortDate = format(d, 'dd.MM');
@@ -1257,7 +1257,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelet
                           const baseDate = getLogicalNow(resetHour);
                           const d = subDays(baseDate, daysAgo);
                           const dateStr = format(d, 'yyyy-MM-dd');
-                          const isDone = (task.completedDates || []).includes(dateStr);
+                          const isDone = isTaskDoneOnDate(task, dateStr);
                           const isScheduled = task.type !== 'specific-days' || (task.specificDays || []).includes(d.getDay());
                           const shortDay = format(d, 'EE', { locale: de });
                           const shortDate = format(d, 'dd.MM');

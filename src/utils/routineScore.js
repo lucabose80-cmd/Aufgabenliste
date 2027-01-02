@@ -2,6 +2,7 @@ import { format } from 'date-fns';
 import { getTaskCompletionRatioForDate } from './taskScoring.js';
 import { isDailyRoutine } from './taskSchedule.js';
 import { isVacationDay } from './vacation.js';
+import { isPeriodPending } from './taskPeriod.js';
 
 const toYmd = (date) => format(date, 'yyyy-MM-dd');
 
@@ -17,6 +18,7 @@ const getDayRatios = (tasks, day, today, vacationPeriods) => {
       if (!isDailyRoutine(task)) return false;
       if (task.type === 'specific-days' && !(task.specificDays || []).includes(day.getDay())) return false;
       const created = task.createdAt ? new Date(task.createdAt) : null;
+      if (isPeriodPending(task, dateStr, today)) return false;
       return !created || Number.isNaN(created.getTime()) || dateStr >= toYmd(created);
     })
     .map((task) => getTaskCompletionRatioForDate(task, dateStr, today))

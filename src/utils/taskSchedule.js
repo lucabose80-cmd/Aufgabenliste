@@ -1,5 +1,8 @@
 import { format, isSameWeek, parseISO, startOfWeek, subDays } from 'date-fns';
 import { isVacationDay } from './vacation.js';
+import { getPeriodDates, isPeriodPending, isTaskDoneOnDate } from './taskPeriod.js';
+
+export { isTaskDoneOnDate };
 
 const toYmd = (date) => format(date, 'yyyy-MM-dd');
 
@@ -14,10 +17,6 @@ export const normalizeTask = (task) => ({
   completedDates: Array.isArray(task.completedDates) ? task.completedDates.filter((d) => typeof d === 'string') : [],
   timerLogs: Array.isArray(task.timerLogs) ? task.timerLogs : [],
 });
-
-export const isTaskDoneOnDate = (task, dateStr) =>
-  (task.completedDates || []).includes(dateStr) ||
-  Boolean(task.isShared && task.completedByMap && task.completedByMap[dateStr]);
 
 const getWeeklyTarget = (task) => (task.type === 'weekly' ? 1 : (parseInt(task.targetCount, 10) || 1));
 
@@ -54,12 +53,13 @@ const computeDayStreak = (task, today, createdStr, vacationPeriods) => {
     const day = subDays(today, i);
     const dateStr = toYmd(day);
     if (createdStr && dateStr < createdStr && i > 0) break;
-    if (completed.has(dateStr)) {
+    if (completed.has(dateStr) || (getPeriodDates(task, dateStr) && isTaskDoneOnDate(task, dateStr))) {
       count += 1;
       continue;
     }
     const scheduled = task.type === 'daily' || (task.specificDays || []).includes(day.getDay());
-    const excused = dateStr === todayStr || isVacationDay(vacationPeriods, dateStr);
+    const excused = dateStr === todayStr || isVacationDay(vacationPeriods, dateStr) ||
+      isPeriodPending(task, dateStr, todayStr);
     if (scheduled && !excused) break;
   }
   return count;
