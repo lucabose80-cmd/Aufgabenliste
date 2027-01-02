@@ -1,6 +1,15 @@
-export const APP_VERSION = '2.13.1';
+export const APP_VERSION = '2.14.0';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '2.14.0',
+    date: '02.01.2027',
+    title: 'Neue Aufgabenart „Zeitraum“',
+    highlights: [
+      'Lege eine Aufgabe für einen Zeitraum an, z. B. Fr bis So. Die Häkchen der Unterpunkte bleiben darin stehen.',
+      'Serie und Prozente zählen den Zeitraum erst am letzten Tag. Bist du früher fertig, gilt er sofort als erledigt.',
+    ],
+  },
   {
     version: '2.13.1',
     date: '01.01.2027',

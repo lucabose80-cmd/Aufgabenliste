@@ -1,4 +1,7 @@
 import { isVacationDay } from './vacation.js';
+import {
+  getPeriodDates, getPeriodRecord, hasWeekdays, isPeriodPending, isTaskDoneOnDate,
+} from './taskPeriod.js';
 
 /**
  * Pure helpers for partial subtask scoring on Overall Scores.
@@ -16,16 +19,14 @@ export const computeSubTaskRatio = (subTasks) => {
 
 export const getTaskCompletionRatioForDate = (task, dateStr, todayStr = null) => {
   if (!task || !dateStr) return 0;
-  if (
-    (task.completedDates || []).includes(dateStr) ||
-    Boolean(task.isShared && task.completedByMap && task.completedByMap[dateStr])
-  ) {
-    return 1;
-  }
+  if (isTaskDoneOnDate(task, dateStr)) return 1;
   if (todayStr && dateStr === todayStr && Array.isArray(task.subTasks) && task.subTasks.length > 0) {
     return computeSubTaskRatio(task.subTasks);
   }
-  const recorded = task.partialCompletions?.[dateStr];
+  const period = getPeriodDates(task, dateStr);
+  const recorded = period
+    ? getPeriodRecord(task.partialCompletions, period)
+    : task.partialCompletions?.[dateStr];
   if (typeof recorded === 'number' && Number.isFinite(recorded) && recorded > 0) {
     return Math.min(1, recorded);
   }
@@ -68,11 +69,16 @@ export const withUpdatedSubTaskCompletions = (subTaskCompletions, dateStr, subTa
  * individual subtasks were recorded).
  */
 const getSubTaskRatioForDate = (task, subTask, dateStr, todayStr) => {
-  if (getTaskCompletionRatioForDate({ ...task, subTasks: [] }, dateStr) >= 1) return 1;
-  if (dateStr === todayStr) return subTask.completed ? 1 : 0;
-  const recorded = task.subTaskCompletions?.[dateStr];
+  if (isTaskDoneOnDate(task, dateStr)) return 1;
+  const period = getPeriodDates(task, dateStr);
+  // The checkboxes show the running period, also on its earlier days.
+  if (dateStr === todayStr || period?.includes(todayStr)) return subTask.completed ? 1 : 0;
+  const recorded = period
+    ? getPeriodRecord(task.subTaskCompletions, period)
+    : task.subTaskCompletions?.[dateStr];
   if (Array.isArray(recorded)) return recorded.includes(subTask.id) ? 1 : 0;
-  return task.partialCompletions?.[dateStr] > 0 ? null : 0;
+  const partial = period ? getPeriodRecord(task.partialCompletions, period) : task.partialCompletions?.[dateStr];
+  return partial > 0 ? null : 0;
 };
 
 // Subtask ids start with their creation timestamp.
@@ -143,7 +149,7 @@ const computeConsistencyScore = (task, today, createdAt, getRatio) => {
       if (ratio === null) continue;
       countedDays += 1;
       completedSum += ratio;
-      if (task.type === 'specific-days' && specificDays.includes(d.getDay())) {
+      if (hasWeekdays(task) && specificDays.includes(d.getDay())) {
         specificDaysCount += 1;
       }
     }
@@ -162,6 +168,7 @@ const computeConsistencyScore = (task, today, createdAt, getRatio) => {
         expectedCompletions = Math.max(1, Math.floor((countedDays / 7) * (Number(task.targetCount) || 1)));
         break;
       case 'specific-days':
+      case 'period':
         expectedCompletions = Math.max(1, specificDaysCount);
         break;
       default:
@@ -197,16 +204,29 @@ const excuseVacation = (getRatio, vacationPeriods) => (dateStr, todayStr) => {
   return !ratio && isVacationDay(vacationPeriods, dateStr) ? null : ratio;
 };
 
+// A running period counts once it is finished, or from its last day on.
+const excusePending = (task, isDone, getRatio) => (dateStr, todayStr) =>
+  (isPeriodPending(task, dateStr, todayStr) && !isDone(todayStr) ? null : getRatio(dateStr, todayStr));
+
 export const computeTaskConsistencyScore = (task, today, vacationPeriods = []) =>
-  computeConsistencyScore(task, today, task?.createdAt, excuseVacation(
-    (dateStr, todayStr) => getTaskCompletionRatioForDate(task, dateStr, todayStr),
-    vacationPeriods
+  computeConsistencyScore(task, today, task?.createdAt, excusePending(
+    task,
+    (todayStr) => isTaskDoneOnDate(task, todayStr),
+    excuseVacation(
+      (dateStr, todayStr) => getTaskCompletionRatioForDate(task, dateStr, todayStr),
+      vacationPeriods
+    )
   ));
 
 export const computeSubTaskConsistencyScore = (task, subTask, today, vacationPeriods = []) => {
   if (!task?.createdAt || !subTask) return { consistencyScore: null, tooltipDays: 1 };
-  return computeConsistencyScore(task, today, getSubTaskCreatedAt(task, subTask), excuseVacation(
-    (dateStr, todayStr) => getSubTaskRatioForDate(task, subTask, dateStr, todayStr),
-    vacationPeriods
+  return computeConsistencyScore(task, today, getSubTaskCreatedAt(task, subTask), excusePending(
+    task,
+    // A checked subtask counts right away.
+    () => Boolean(subTask.completed),
+    excuseVacation(
+      (dateStr, todayStr) => getSubTaskRatioForDate(task, subTask, dateStr, todayStr),
+      vacationPeriods
+    )
   ));
 };

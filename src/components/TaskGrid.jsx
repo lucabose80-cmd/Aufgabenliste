@@ -57,6 +57,7 @@ import {
 import { computeTaskConsistencyScore, computeSubTaskConsistencyScore } from '../utils/taskScoring';
 import { getLogicalNow } from '../utils/logicalDay';
 import { computeTaskStreak, isTaskDoneOnDate, isTaskDueOnDay } from '../utils/taskSchedule';
+import { hasWeekdays } from '../utils/taskPeriod';
 import { computeDayProgress, computePeriodScore, getScoreBadge, isPerfectDay } from '../utils/routineScore';
 import { normalizeSyncSource, evaluateSyncStatusForDate, evaluateReadingSyncForDate, getSyncSourceMeta } from '../utils/nihongoSync';
 
@@ -173,7 +174,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelet
     zIndex: isDragging ? 999 : 1,
   };
 
-  const isCompleted = task.type === 'general' ? (task.completedDates || []).length > 0 : (task.completedDates || []).includes(today);
+  const isCompleted = task.type === 'general' ? (task.completedDates || []).length > 0 : isTaskDoneOnDate(task, today);
 
   const totalSubTasksCount = task.subTasks.length;
   const completedSubTasksCount = task.subTasks.filter(st => st.completed).length;
@@ -181,9 +182,12 @@ const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelet
   const progressPercentage = totalSubTasksCount > 0 ? Math.round((completedSubTasksCount / totalSubTasksCount) * 100) : 0;
 
   const daysMap = { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa', 0: 'So' };
-  const specificDaysString = task.type === 'specific-days' && task.specificDays
-    ? task.specificDays.map(d => daysMap[d]).join(', ')
-    : '';
+  let specificDaysString = '';
+  if (task.type === 'period' && task.specificDays.length > 0) {
+    specificDaysString = `${daysMap[task.specificDays[0]]} bis ${daysMap[task.specificDays[task.specificDays.length - 1]]}`;
+  } else if (task.type === 'specific-days' && task.specificDays) {
+    specificDaysString = task.specificDays.map(d => daysMap[d]).join(', ');
+  }
 
   const completedByToday = task.isShared && task.completedByMap && task.completedByMap[today];
 
@@ -206,6 +210,7 @@ const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelet
         return `${count}/${task.targetCount}x pro Woche`;
       }
       case 'specific-days': return 'Bestimmte Tage';
+      case 'period': return 'Zeitraum';
       case 'general': return 'Allgemeines To-Do';
       default: return task.type;
     }
@@ -919,8 +924,8 @@ const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelet
                       const baseDate = getLogicalNow(resetHour);
                       const d = subDays(baseDate, daysAgo);
                       const dateStr = format(d, 'yyyy-MM-dd');
-                      const isDone = (task.completedDates || []).includes(dateStr);
-                      const isScheduled = task.type !== 'specific-days' || (task.specificDays || []).includes(d.getDay());
+                      const isDone = isTaskDoneOnDate(task, dateStr);
+                      const isScheduled = !hasWeekdays(task) || (task.specificDays || []).includes(d.getDay());
                       const shortDay = format(d, 'EE', { locale: de });
                       const shortDate = format(d, 'dd.MM');
                       const isToday = daysAgo === 0;
@@ -1257,8 +1262,8 @@ const SortableTaskItem = memo(({ task, today, nowMs, isEditMode, onEdit, onDelet
                           const baseDate = getLogicalNow(resetHour);
                           const d = subDays(baseDate, daysAgo);
                           const dateStr = format(d, 'yyyy-MM-dd');
-                          const isDone = (task.completedDates || []).includes(dateStr);
-                          const isScheduled = task.type !== 'specific-days' || (task.specificDays || []).includes(d.getDay());
+                          const isDone = isTaskDoneOnDate(task, dateStr);
+                          const isScheduled = !hasWeekdays(task) || (task.specificDays || []).includes(d.getDay());
                           const shortDay = format(d, 'EE', { locale: de });
                           const shortDate = format(d, 'dd.MM');
                           const isToday = daysAgo === 0;

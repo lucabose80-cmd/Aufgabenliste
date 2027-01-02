@@ -21,6 +21,7 @@ import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOu
 import InviteByEmail from './InviteByEmail';
 import AlarmAccessHint from './AlarmAccessHint';
 import { isNativeAndroid, requestNativeNotificationPermission } from '../utils/nativeBridge';
+import { getWeekdayRange } from '../utils/taskPeriod';
 import {
   DEFAULT_REMINDER_OFFSETS,
   REMINDER_PRESETS,
@@ -73,6 +74,9 @@ const TaskCreatorInner = ({ initialTask = null, draft = null, onClose = null, is
   const [targetCount, setTargetCount] = useState(initialTask?.targetCount || 1);
   const [specificDays, setSpecificDays] = useState(() => initialTask?.specificDays || []);
   const [showDaysError, setShowDaysError] = useState(false);
+  const initialRange = initialTask?.type === 'period' ? initialTask.specificDays || [] : [];
+  const [periodFrom, setPeriodFrom] = useState(initialRange[0] ?? 5);
+  const [periodTo, setPeriodTo] = useState(initialRange[initialRange.length - 1] ?? 0);
   const [dueTime, setDueTime] = useState(() => normalizeDueTime(initialTask?.dueTime || draft?.dueTime) || '');
   const [reminderOffsets, setReminderOffsets] = useState(() =>
     normalizeReminderOffsets(initialTask?.reminderOffsets)
@@ -217,7 +221,7 @@ const TaskCreatorInner = ({ initialTask = null, draft = null, onClose = null, is
       categoryId,
       type,
       targetCount: type === 'x-times' ? (parseInt(targetCount, 10) || 1) : (type === 'weekly' ? 1 : 0),
-      specificDays,
+      specificDays: type === 'period' ? getWeekdayRange(periodFrom, periodTo) : specificDays,
       dueTime: cleanDueTime,
       reminderOffsets: normalizeReminderOffsets(reminderOffsets),
       alarmMode: Boolean(alarmMode),
@@ -250,6 +254,10 @@ const TaskCreatorInner = ({ initialTask = null, draft = null, onClose = null, is
     setType(task.type || 'daily');
     setTargetCount(task.targetCount || 1);
     setSpecificDays(task.specificDays || []);
+    if (task.type === 'period' && task.specificDays?.length) {
+      setPeriodFrom(task.specificDays[0]);
+      setPeriodTo(task.specificDays[task.specificDays.length - 1]);
+    }
     setDueTime(normalizeDueTime(task.dueTime) || '');
     setReminderOffsets(normalizeReminderOffsets(task.reminderOffsets));
     setAlarmMode(Boolean(task.alarmMode));
@@ -344,6 +352,7 @@ const TaskCreatorInner = ({ initialTask = null, draft = null, onClose = null, is
                   <MenuItem value="weekly">Einmal pro Woche (Weekly)</MenuItem>
                   <MenuItem value="x-times">X-Mal pro Woche</MenuItem>
                   <MenuItem value="specific-days">An bestimmten Tagen</MenuItem>
+                  <MenuItem value="period">Zeitraum (z. B. Fr bis So)</MenuItem>
                   <MenuItem value="general">Allgemeines To-Do</MenuItem>
                 </TextField>
               </Box>
@@ -359,6 +368,32 @@ const TaskCreatorInner = ({ initialTask = null, draft = null, onClose = null, is
                   onChange={(e) => setTargetCount(e.target.value)}
                   sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'background.paper', borderRadius: '14px' } }}
                 />
+              )}
+
+              {type === 'period' && (
+                <Box>
+                  <Box sx={{ display: 'flex', gap: 1.25 }}>
+                    {[['Von', periodFrom, setPeriodFrom], ['Bis', periodTo, setPeriodTo]].map(([label, value, setValue]) => (
+                      <TextField
+                        key={label}
+                        select
+                        label={label}
+                        size="small"
+                        fullWidth
+                        value={value}
+                        onChange={(e) => setValue(Number(e.target.value))}
+                        sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'background.paper', borderRadius: '14px' } }}
+                      >
+                        {DAYS_OF_WEEK.map((day) => (
+                          <MenuItem key={day.id} value={day.id}>{day.label}</MenuItem>
+                        ))}
+                      </TextField>
+                    ))}
+                  </Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.85 }}>
+                    Häkchen bleiben über den Zeitraum stehen. Fertig sein muss die Aufgabe erst am letzten Tag.
+                  </Typography>
+                </Box>
               )}
 
               {type === 'specific-days' && (

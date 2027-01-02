@@ -35,6 +35,7 @@ import { requestPush } from '../utils/pushApi';
 import { computeSubTaskRatio, withUpdatedPartialCompletion, withUpdatedSubTaskCompletions } from '../utils/taskScoring';
 import { DEFAULT_RESET_HOUR, getLogicalDateString, getLogicalNow } from '../utils/logicalDay';
 import { hasOpenSubTasks, isDailyRoutine, isTaskDoneOnDate, isTaskDueOnDay, normalizeTask } from '../utils/taskSchedule';
+import { getPeriodDates, isPeriodPending, isSamePeriod, withoutOtherPeriodDays } from '../utils/taskPeriod';
 import { endVacation, hasOpenVacation, normalizeVacationPeriods, startVacation } from '../utils/vacation';
 import { UNCHOSEN_RESET_HOUR_AT, loadLocalResetHour, pushResetHourIfNewer, readResetHour, saveLocalResetHour } from '../utils/resetHourSync';
 import { buildUserWrites, clearGuestData, commitInChunks, countGuestEntries, mergeCategories, readGuestData } from '../utils/localDataTransfer';
@@ -680,11 +681,18 @@ export const TaskProvider = ({ children }) => {
     const updatedTasks = tasks.map(task => {
       const today = getTodayDateString(task);
       if (task.type !== 'general' && task.subTasks && task.subTasks.length > 0) {
-        if (!(task.completedDates || []).includes(today) && task.lastResetDate !== today) {
+        const lastDay = task.lastResetDate || format(subDays(parseISO(today), 1), 'yyyy-MM-dd');
+        if (isSamePeriod(task, lastDay, today)) {
+          // Checks carry over to the next day of the same period.
+          if (task.lastResetDate !== today) {
+            hasChanges = true;
+            return { ...task, lastResetDate: today };
+          }
+        } else if (!isTaskDoneOnDate(task, today) && task.lastResetDate !== today) {
           const needsReset = task.subTasks.some(st => st.completed);
           if (needsReset) {
             hasChanges = true;
-            const prevDate = task.lastResetDate || format(subDays(parseISO(today), 1), 'yyyy-MM-dd');
+            const prevDate = lastDay;
             let nextPartials = task.partialCompletions && typeof task.partialCompletions === 'object'
               ? { ...task.partialCompletions }
               : {};
@@ -692,16 +700,16 @@ export const TaskProvider = ({ children }) => {
             if (
               prevDate &&
               prevDate !== today &&
-              !(task.completedDates || []).includes(prevDate) &&
-              !nextSubTaskCompletions[prevDate]
+              !isTaskDoneOnDate(task, prevDate) &&
+              !(getPeriodDates(task, prevDate) || [prevDate]).some(date => nextSubTaskCompletions[date])
             ) {
               nextSubTaskCompletions = withUpdatedSubTaskCompletions(nextSubTaskCompletions, prevDate, task.subTasks);
             }
             if (
               prevDate &&
               prevDate !== today &&
-              !(task.completedDates || []).includes(prevDate) &&
-              task.partialCompletions?.[prevDate] == null
+              !isTaskDoneOnDate(task, prevDate) &&
+              !(getPeriodDates(task, prevDate) || [prevDate]).some(date => task.partialCompletions?.[date] != null)
             ) {
               const prevRatio = computeSubTaskRatio(task.subTasks);
               nextPartials = withUpdatedPartialCompletion(nextPartials, prevDate, prevRatio);
@@ -850,14 +858,14 @@ export const TaskProvider = ({ children }) => {
       }));
       if ((normalizedUpdates.type || task.type) !== 'general') {
         const today = getTodayDateString(task);
-        if (!(task.completedDates || []).includes(today)) {
+        if (!isTaskDoneOnDate(task, today)) {
           normalizedUpdates.partialCompletions = withUpdatedPartialCompletion(
-            task.partialCompletions,
+            withoutOtherPeriodDays(task.partialCompletions, task, today),
             today,
             computeSubTaskRatio(normalizedUpdates.subTasks)
           );
           normalizedUpdates.subTaskCompletions = withUpdatedSubTaskCompletions(
-            task.subTaskCompletions,
+            withoutOtherPeriodDays(task.subTaskCompletions, task, today),
             today,
             normalizedUpdates.subTasks
           );
@@ -984,21 +992,25 @@ export const TaskProvider = ({ children }) => {
     if (task.type === 'general') {
       if (allCompleted) { deleteTask(taskId); return; }
     } else {
-      const isMainCompletedToday = (task.completedDates || []).includes(today);
+      const isMainCompletedToday = isTaskDoneOnDate(task, today);
       if (allCompleted && !isMainCompletedToday) {
         updatedCompletedDates.push(today);
         newCompletedByMap[today] = myName;
       }
       else if (!allCompleted && isMainCompletedToday) {
-        updatedCompletedDates = updatedCompletedDates.filter(d => d !== today);
-        delete newCompletedByMap[today];
+        // The completion may sit on an earlier day of the same period.
+        (getPeriodDates(task, today) || [today]).forEach((date) => {
+          updatedCompletedDates = updatedCompletedDates.filter(d => d !== date);
+          delete newCompletedByMap[date];
+        });
       }
       updatedPartialCompletions = withUpdatedPartialCompletion(
-        task.partialCompletions,
+        withoutOtherPeriodDays(task.partialCompletions, task, today),
         today,
         allCompleted ? 1 : computeSubTaskRatio(updatedSubTasks)
       );
-      updatedSubTaskCompletions = withUpdatedSubTaskCompletions(task.subTaskCompletions, today, updatedSubTasks);
+      updatedSubTaskCompletions = withUpdatedSubTaskCompletions(
+        withoutOtherPeriodDays(task.subTaskCompletions, task, today), today, updatedSubTasks);
     }
     const updatedTask = {
       ...task,
@@ -1162,15 +1174,16 @@ export const TaskProvider = ({ children }) => {
     }
 
     const myName = userDisplayName || user?.email || 'Unbekannt';
-    const isCompletedOnDate = (task.completedDates || []).includes(effectiveDate);
-    const newCompletedDates = isCompletedOnDate ? (task.completedDates || []).filter(d => d !== effectiveDate) : [...(task.completedDates || []), effectiveDate];
+    const isCompletedOnDate = isTaskDoneOnDate(task, effectiveDate);
+    const affectedDates = getPeriodDates(task, effectiveDate) || [effectiveDate];
+    const newCompletedDates = isCompletedOnDate ? (task.completedDates || []).filter(d => !affectedDates.includes(d)) : [...(task.completedDates || []), effectiveDate];
 
     const newCompletedByMap = { ...(task.completedByMap || {}) };
     if (!isCompletedOnDate) {
       if (!silent) playDing();
       newCompletedByMap[effectiveDate] = myName;
     } else {
-      delete newCompletedByMap[effectiveDate];
+      affectedDates.forEach((date) => delete newCompletedByMap[date]);
     }
 
     const newPartialCompletions = !isCompletedOnDate
@@ -2245,7 +2258,7 @@ export const TaskProvider = ({ children }) => {
       tasks.forEach((t) => {
         const isDone = t.type === 'general' ? t.completedDates.length > 0 : isTaskDoneOnDate(t, today);
         const isDue = isTaskDueOnDay(t, logicalToday);
-        if (isDailyRoutine(t) && isDue) {
+        if (isDailyRoutine(t) && isDue && !isPeriodPending(t, today, today)) {
           totalToday += 1;
           if (isDone) doneToday += 1;
         }
@@ -2743,7 +2756,7 @@ export const TaskProvider = ({ children }) => {
       if (!source || task.type === 'general') continue;
       const today = getTodayDateString(task);
       const key = `${task.id}:${today}`;
-      if ((task.completedDates || []).includes(today)) {
+      if (isTaskDoneOnDate(task, today)) {
         autoCompletedTodayRef.current.add(key);
         continue;
       }
