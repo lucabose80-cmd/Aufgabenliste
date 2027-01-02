@@ -1,7 +1,7 @@
 import { format, addDays, subHours } from 'date-fns';
 import { normalizeResetHour } from './logicalDay.js';
 import { isTaskDoneOnDate, isWeeklyQuotaReached } from './taskSchedule.js';
-import { isSamePeriod } from './taskPeriod.js';
+import { hasWeekdays, isSamePeriod } from './taskPeriod.js';
 
 export const DEFAULT_REMINDER_OFFSETS = [60, 15];
 
@@ -203,7 +203,7 @@ export const buildUpcomingReminders = (
 
       if (task.type === 'daily') {
         if (dayOffset === 0 && isTaskDoneOnDate(task, todayStr)) continue;
-      } else if (task.type === 'specific-days') {
+      } else if (hasWeekdays(task)) {
         if (!Array.isArray(task.specificDays) || !task.specificDays.includes(dow)) continue;
         // Also covers the remaining days of a finished period.
         if (isTaskDoneOnDate(task, dateStr)) continue;

@@ -1,6 +1,6 @@
 import { format, isSameWeek, parseISO, startOfWeek, subDays } from 'date-fns';
 import { isVacationDay } from './vacation.js';
-import { getPeriodDates, isPeriodPending, isTaskDoneOnDate } from './taskPeriod.js';
+import { getPeriodDates, hasWeekdays, isPeriodPending, isTaskDoneOnDate } from './taskPeriod.js';
 
 export { isTaskDoneOnDate };
 
@@ -34,12 +34,12 @@ export const isWeeklyQuotaReached = (task, day) => {
 
 /** True when the task still belongs on the given day's list (regardless of being done that day). */
 export const isTaskDueOnDay = (task, day) => {
-  if (task.type === 'specific-days') return (task.specificDays || []).includes(day.getDay());
+  if (hasWeekdays(task)) return (task.specificDays || []).includes(day.getDay());
   return !isWeeklyQuotaReached(task, day);
 };
 
 /** Routines that count towards the daily goal, the rhythm and the monthly score. */
-export const isDailyRoutine = (task) => task.type === 'daily' || task.type === 'specific-days';
+export const isDailyRoutine = (task) => task.type === 'daily' || hasWeekdays(task);
 
 export const hasOpenSubTasks = (task) => (task.subTasks || []).some((st) => !st.completed);
 

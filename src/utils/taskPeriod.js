@@ -1,6 +1,6 @@
 /**
- * "An bestimmten Tagen" with subtasks: neighbouring weekdays (e.g. Fr/Sa/So) form one period.
- * The checks carry over inside it and it only has to be finished by its last day.
+ * Task type "period" (e.g. Fr to So): the checks carry over inside the time span and the task
+ * only has to be finished by its last day. `specificDays` holds the weekdays in order, start first.
  * No imports, so the cron function can use this file too.
  */
 
@@ -17,19 +17,19 @@ const weekdayOf = (dateStr) => {
   return new Date(y, m - 1, d).getDay();
 };
 
+/** Types that are only due on the weekdays in `specificDays`. */
+export const hasWeekdays = (task) => task?.type === 'specific-days' || task?.type === 'period';
+
+/** Weekdays from `from` to `to` (0 = Sunday), also across the week end. */
+export const getWeekdayRange = (from, to) =>
+  Array.from({ length: ((to - from + 7) % 7) + 1 }, (_, i) => (from + i) % 7);
+
 /** All days of the period the date belongs to, oldest first; null when the date is not part of one. */
 export const getPeriodDates = (task, dateStr) => {
-  if (task?.type !== 'specific-days' || !dateStr || !(task.subTasks?.length > 0)) return null;
-  const selected = new Set(task.specificDays || []);
-  // All seven days is the same as "daily".
-  if (selected.size >= 7 || !selected.has(weekdayOf(dateStr))) return null;
-
-  const dates = [dateStr];
-  while (selected.has(weekdayOf(addDaysToYmd(dates[0], -1)))) dates.unshift(addDaysToYmd(dates[0], -1));
-  while (selected.has(weekdayOf(addDaysToYmd(dates[dates.length - 1], 1)))) {
-    dates.push(addDaysToYmd(dates[dates.length - 1], 1));
-  }
-  return dates.length > 1 ? dates : null;
+  const days = task?.type === 'period' ? task.specificDays || [] : [];
+  if (!dateStr || days.length < 2) return null;
+  const position = days.indexOf(weekdayOf(dateStr));
+  return position < 0 ? null : days.map((_, i) => addDaysToYmd(dateStr, i - position));
 };
 
 export const isSamePeriod = (task, dateA, dateB) => Boolean(getPeriodDates(task, dateA)?.includes(dateB));

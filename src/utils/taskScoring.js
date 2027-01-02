@@ -1,6 +1,6 @@
 import { isVacationDay } from './vacation.js';
 import {
-  getPeriodDates, getPeriodRecord, isPeriodPending, isTaskDoneOnDate,
+  getPeriodDates, getPeriodRecord, hasWeekdays, isPeriodPending, isTaskDoneOnDate,
 } from './taskPeriod.js';
 
 /**
@@ -149,7 +149,7 @@ const computeConsistencyScore = (task, today, createdAt, getRatio) => {
       if (ratio === null) continue;
       countedDays += 1;
       completedSum += ratio;
-      if (task.type === 'specific-days' && specificDays.includes(d.getDay())) {
+      if (hasWeekdays(task) && specificDays.includes(d.getDay())) {
         specificDaysCount += 1;
       }
     }
@@ -168,6 +168,7 @@ const computeConsistencyScore = (task, today, createdAt, getRatio) => {
         expectedCompletions = Math.max(1, Math.floor((countedDays / 7) * (Number(task.targetCount) || 1)));
         break;
       case 'specific-days':
+      case 'period':
         expectedCompletions = Math.max(1, specificDaysCount);
         break;
       default:

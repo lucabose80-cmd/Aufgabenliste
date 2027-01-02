@@ -4,9 +4,9 @@ export const CHANGELOG_ENTRIES = [
   {
     version: '2.14.0',
     date: '02.01.2027',
-    title: 'Mehrere Tage am Stück Zeit',
+    title: 'Neue Aufgabenart „Zeitraum“',
     highlights: [
-      'Wählst du bei „An bestimmten Tagen“ aufeinanderfolgende Tage (z. B. Fr, Sa, So) und die Aufgabe hat Unterpunkte, bleiben die Häkchen über diesen Zeitraum stehen.',
+      'Lege eine Aufgabe für einen Zeitraum an, z. B. Fr bis So. Die Häkchen der Unterpunkte bleiben darin stehen.',
       'Serie und Prozente zählen den Zeitraum erst am letzten Tag. Bist du früher fertig, gilt er sofort als erledigt.',
     ],
   },

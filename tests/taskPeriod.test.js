@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPeriodDates, isTaskDoneOnDate } from '../src/utils/taskPeriod.js';
+import { getPeriodDates, getWeekdayRange, isTaskDoneOnDate } from '../src/utils/taskPeriod.js';
 import { computeSubTaskConsistencyScore, computeTaskConsistencyScore } from '../src/utils/taskScoring.js';
 import { computeDayProgress } from '../src/utils/routineScore.js';
 import { computeTaskStreak } from '../src/utils/taskSchedule.js';
@@ -10,7 +10,7 @@ const [fri, sat, sun, mon] = ['2027-01-08', '2027-01-09', '2027-01-10', '2027-01
 const day = (ymd) => new Date(`${ymd}T12:00:00`);
 const clean = (extra = {}) => ({
   id: 't',
-  type: 'specific-days',
+  type: 'period',
   specificDays: [5, 6, 0],
   createdAt: new Date(2027, 0, 8, 8).toISOString(),
   completedDates: [],
@@ -21,12 +21,19 @@ const clean = (extra = {}) => ({
 });
 const score = (task, today) => computeTaskConsistencyScore(task, today).consistencyScore;
 
-test('neighbouring days form one period, also across the week end', () => {
+test('a period spans its weekdays, also across the week end and over a whole week', () => {
+  assert.deepEqual(getWeekdayRange(5, 0), [5, 6, 0]);
   assert.deepEqual(getPeriodDates(clean(), sat), [fri, sat, sun]);
-  assert.deepEqual(getPeriodDates(clean({ specificDays: [6, 0, 1] }), sun), [sat, sun, mon]);
-  assert.equal(getPeriodDates(clean({ specificDays: [1, 4] }), mon), null);
-  assert.equal(getPeriodDates(clean({ subTasks: [] }), sat), null);
-  assert.equal(getPeriodDates(clean({ specificDays: [0, 1, 2, 3, 4, 5, 6] }), sat), null);
+  assert.deepEqual(getPeriodDates(clean({ specificDays: getWeekdayRange(6, 1) }), sun), [sat, sun, mon]);
+  assert.equal(getPeriodDates(clean({ specificDays: getWeekdayRange(1, 0) }), sun).length, 7);
+  assert.equal(getPeriodDates(clean(), mon), null);
+});
+
+test('specific days stay as before: every day on its own', () => {
+  const task = clean({ type: 'specific-days', completedDates: [sat] });
+  assert.equal(getPeriodDates(task, sat), null);
+  assert.ok(!isTaskDoneOnDate(task, sun));
+  assert.equal(computeDayProgress([task], day(fri), sat).total, 1);
 });
 
 test('a running period does not count against anything', () => {
